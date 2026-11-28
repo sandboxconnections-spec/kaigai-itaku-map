@@ -139,3 +139,34 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
  .nav .wrap{gap:4px}
  .tab{padding:6px 10px;font-size:14px}
 }
+/* 海外展示会マップ */
+.fairForm{display:grid;grid-template-columns:minmax(200px,1fr) minmax(240px,2fr) auto;gap:12px;align-items:end;margin-top:18px;background:var(--card);border:2px solid var(--ink);border-radius:14px;padding:16px;box-shadow:5px 5px 0 var(--shadow)}
+.fairForm .go .btn{background:var(--ink);color:var(--bg);min-height:46px;padding:0 20px}
+.examples{margin:12px 0 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:14px}
+.fsum{font-size:18px;margin:0 0 14px}
+.fctl{display:flex;gap:24px;flex-wrap:wrap;margin-bottom:12px}
+.fgrid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(320px,1fr);gap:24px;align-items:start}
+.wmap{width:100%;height:auto;display:block;background:var(--panel);border-radius:12px;transition:all .3s}
+.wmap #wc path{fill:var(--c0);stroke:var(--bg);stroke-width:.4}
+.wmap #wc path.on{fill:var(--c2)}
+.wmap .pin{cursor:pointer}
+.wmap .pin circle{fill:var(--ink);stroke:var(--bg);stroke-width:1.2;vector-effect:non-scaling-stroke}
+.wmap .pin.top circle{fill:var(--mag)}
+.wmap .pin.past circle{fill:var(--sub);opacity:.7}
+.wmap .pin.sel circle{fill:var(--yel);stroke:var(--ink)}
+.wmap .pin text{fill:#fff;text-anchor:middle;dominant-baseline:central;font-weight:900;pointer-events:none}
+.wmap .pin.sel text{fill:#231F20}
+.wmap .pin:focus-visible circle{stroke:var(--yel);stroke-width:3}
+.lg{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:4px;vertical-align:-2px}
+.lg.on{background:var(--c2)}.lg.pinl{background:var(--mag);border-radius:50%}.lg.pastl{background:var(--sub);border-radius:50%;opacity:.7}
+.fair .rank{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:999px;background:var(--mag);color:#fff;font-weight:900;font-size:13px;margin-right:6px}
+.fair.past{opacity:.7}
+.fair .why{font-size:14px}
+.fair .why b{color:var(--mag)}
+.fair .ftags{font-size:13px;color:var(--sub)}
+.fair .ftags .hit{color:#231F20;font-weight:900;background:var(--yel);padding:0 3px;border-radius:3px}
+#wtip{max-width:260px;white-space:normal;line-height:1.5}
+@media (max-width:900px){.fgrid{grid-template-columns:1fr}.fairForm{grid-template-columns:1fr}}
+#fMapBox .fig{aspect-ratio:1000/520;max-height:none}
+#fMapBox{position:sticky;top:76px}
+@media (max-width:900px){#fMapBox{position:static}}

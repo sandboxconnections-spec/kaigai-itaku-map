@@ -20,5 +20,11 @@
     "label": "経済産業省 公募情報（要確認）",
     "url": "https://www.meti.go.jp/information/publicoffer/index.html",
     "pref": "00"
+  },
+  {
+    "label": "ジェトロ 展示会の出展募集（海外展示会マップ用・要確認）",
+    "url": "https://www.jetro.go.jp/events/",
+    "pref": "00",
+    "pick": "出展募集.*(パビリオン|ブース|見本市|Expo|EXPO|Show|SHOW|Fair|FAIR)"
   }
 ]

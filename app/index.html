@@ -22,6 +22,7 @@
  <div class="wrap">
   <a class="brand" href="#map" aria-label="委託案件マップ トップへ"><img src="img/logo.png" alt="まるごと海外事業部" width="1000" height="350"><span class="tool">委託案件マップ<small>社内ツール</small></span></a>
   <button class="tab" data-tab="map" aria-current="page">地図と一覧</button>
+  <button class="tab" data-tab="fairs">海外展示会</button>
   <button class="tab" data-tab="inbox" id="tabInbox" hidden>新着候補<span class="badge" id="inboxN" hidden></span></button>
   <span class="who" id="who"></span>
   <button class="btn" id="bLogin">ログイン</button>
@@ -118,6 +119,50 @@
   </details>
  </div>
 </section>
+</div>
+
+
+<div id="viewFairs" hidden>
+<header class="band top">
+ <div class="wrap">
+  <p class="kicker">ジェトロの出展支援情報から作成</p>
+  <h1>海外展示会マップ</h1>
+  <p class="lead">業態と商品を入れると、合う海外展示会を世界地図と一覧で出す。</p>
+  <p class="meta">ジェトロがジャパンパビリオン等で出展を支援する展示会が対象。食品はジェトロが示す「有望商品」と照らし合わせる。<span id="fAsOf"></span>時点。</p>
+  <form id="fForm" class="fairForm" role="search">
+   <div><label class="f" for="fBiz">業態</label><select id="fBiz"></select></div>
+   <div class="wide"><label class="f" for="fQ">商品・キーワード（読点やスペースで区切る）</label><input id="fQ" type="search" placeholder="例：日本酒、味噌、ビーガン、九谷焼"></div>
+   <div class="go"><button class="btn" type="submit">合う展示会を探す</button></div>
+  </form>
+  <p class="examples">例：
+   <button type="button" class="chip" data-ex="drink|日本酒、梅酒">酒蔵</button>
+   <button type="button" class="chip" data-ex="health|味噌、麹、ビーガン">発酵食品・ビーガン</button>
+   <button type="button" class="chip" data-ex="sea|ホタテ、ブリ、冷凍">水産加工</button>
+   <button type="button" class="chip" data-ex="craft|九谷焼、輪島塗、ギフト">伝統工芸</button>
+   <button type="button" class="chip" data-ex="beauty|スキンケア">化粧品</button>
+  </p>
+ </div>
+</header>
+<main class="band">
+ <div class="wrap">
+  <p class="fsum" id="fSum" role="status"></p>
+  <div class="fctl">
+   <div><span class="f">地域（押すと地図が寄る）</span><div class="chips" id="fRegions"></div></div>
+   <div><span class="f">時期</span><div class="chips" id="fWhen"></div></div>
+  </div>
+  <div class="fgrid">
+   <section id="fMapBox" aria-label="世界地図">
+    <div class="fig"><svg id="wmap" class="wmap" role="group" aria-label="展示会の開催都市"></svg><div class="tip" id="wtip"></div></div>
+    <div class="legend"><span><i class="lg on"></i>該当する展示会がある国</span><span><i class="lg pinl"></i>開催都市（数字は合う順位）</span><span><i class="lg pastl"></i>終了した回</span></div>
+   </section>
+   <section class="panel" aria-label="展示会の一覧">
+    <div class="selhead"><h3>展示会</h3><span id="fCount"></span> <button class="btn" id="fClear" hidden>都市の選択を解除</button></div>
+    <div class="list" id="fList"></div>
+   </section>
+  </div>
+  <p class="note" style="margin-top:16px">出典：<span id="fSrc"></span>。会期・募集は変わることがあるので、申し込み前にジェトロの募集ページで確認する。ジェトロの見本市データベース（J-messe）は、ジェトロのサイトが暫定運用中のため今回は使えていない（要確認）。</p>
+ </div>
+</main>
 </div>
 
 <div id="viewInbox" hidden>

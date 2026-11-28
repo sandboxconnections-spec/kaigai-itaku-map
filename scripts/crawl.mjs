@@ -77,7 +77,7 @@ for (const s of sources) {
       if (i > 0) { try { ls = links(await getHtml(p), p); } catch (err) { report.push(`失敗 ${s.label} の下のページ ${p}：${err.message}`); continue; } }
       for (const l of ls) {
         if (l.text.length < 8 || l.text.length > 200) continue;
-        if (!TOPIC.test(l.text) || !CALL.test(l.text)) continue;
+        if (s.pick ? !new RegExp(s.pick).test(l.text) : (!TOPIC.test(l.text) || !CALL.test(l.text))) continue;
         if (known.has(l.link) || found.has(l.link)) continue;
         found.set(l.link, { link: l.link, title: l.text.slice(0, 200), source_label: s.label, pref: guessPref(l.text, s.pref) });
         n++;

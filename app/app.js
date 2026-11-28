@@ -209,8 +209,9 @@ function render() {
 }
 function pick(c) { S.sel = c; render(); }
 function setTab(t) {
-  S.tab = t === 'inbox' && S.member ? 'inbox' : 'map';
-  $('#viewMap').hidden = S.tab !== 'map'; $('#viewInbox').hidden = S.tab !== 'inbox';
+  S.tab = t === 'inbox' && S.member ? 'inbox' : t === 'fairs' ? 'fairs' : 'map';
+  $('#viewMap').hidden = S.tab !== 'map'; $('#viewInbox').hidden = S.tab !== 'inbox'; $('#viewFairs').hidden = S.tab !== 'fairs';
+  if (S.tab === 'fairs') import('./fairs.js').then((m) => m.show()).catch((err) => state('展示会データを読み込めなかった：' + (err.message || '')));
   document.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === S.tab ? 'page' : 'false'));
   if (location.hash !== '#' + S.tab) history.replaceState(null, '', '#' + S.tab);
   render();
