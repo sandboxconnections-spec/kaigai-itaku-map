@@ -170,3 +170,22 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 #fMapBox .fig{aspect-ratio:1000/520;max-height:none}
 #fMapBox{position:sticky;top:76px}
 @media (max-width:900px){#fMapBox{position:static}}
+/* 入口（ログイン前） */
+.gate{min-height:70vh;display:flex;align-items:center}
+.gate .wrap{text-align:left}
+.gateLogo{width:min(420px,80vw);height:auto;display:block;margin-bottom:16px}
+.gateBtn{background:var(--ink);color:var(--bg);font-size:18px;min-height:52px;padding:0 28px;margin-top:8px}
+/* 海外インポーター */
+.ext{margin-top:16px;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:14px}
+.ext h3{margin:0 0 6px;font-size:18px}
+.extLinks{display:flex;flex-wrap:wrap;gap:8px}
+.extLinks .note{flex-basis:100%;margin:0 0 4px}
+.extLinks a.btn{text-decoration:none}
+.chk{display:inline-flex;align-items:center;gap:4px;font-size:14px;margin-right:10px;min-height:36px}
+#iMapBox .fig{aspect-ratio:1000/520;max-height:none}
+#iMapBox{position:sticky;top:76px}
+@media (max-width:900px){#iMapBox{position:static}}
+.wmap .wc path{fill:var(--c0);stroke:var(--bg);stroke-width:.4}
+.wmap .wc path.on{fill:var(--c2)}
+.wmap .pin.jp circle{fill:var(--blue)}
+.wmap .pin.top.jp circle{fill:var(--mag)}

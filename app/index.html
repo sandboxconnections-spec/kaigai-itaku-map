@@ -21,8 +21,9 @@
 <nav class="nav" aria-label="メニュー">
  <div class="wrap">
   <a class="brand" href="#map" aria-label="委託案件マップ トップへ"><img src="img/logo.png" alt="まるごと海外事業部" width="1000" height="350"><span class="tool">委託案件マップ<small>社内ツール</small></span></a>
-  <button class="tab" data-tab="map" aria-current="page">国内自治体案件</button>
-  <button class="tab" data-tab="fairs">海外展示会</button>
+  <button class="tab" data-tab="map" aria-current="page" hidden>国内自治体案件</button>
+  <button class="tab" data-tab="fairs" hidden>海外展示会</button>
+  <button class="tab" data-tab="importers" hidden>海外インポーター</button>
   <button class="tab" data-tab="inbox" id="tabInbox" hidden>新着候補<span class="badge" id="inboxN" hidden></span></button>
   <span class="who" id="who"></span>
   <button class="btn" id="bLogin">ログイン</button>
@@ -30,7 +31,20 @@
 </nav>
 <div class="demo" id="demo" hidden>デモモードで動いています。状況やメモはこの端末にだけ保存されます（config.js に Supabase を設定すると共有されます）。</div>
 
-<div id="viewMap">
+<div id="viewGate">
+ <header class="band top gate">
+  <div class="wrap">
+   <img class="gateLogo" src="img/logo.png" alt="まるごと海外事業部" width="1000" height="350">
+   <p class="kicker">社内ツール</p>
+   <h1>委託案件・海外展示会・インポーター</h1>
+   <p class="lead" id="gateMsg">読み込み中…</p>
+   <p><button class="btn gateBtn" id="gateLogin">ログインする</button></p>
+   <p class="meta">国内自治体の委託案件、ジェトロの海外展示会・商談会、海外インポーターをまとめて管理する、まるごと海外事業部の社内ツール。</p>
+  </div>
+ </header>
+</div>
+
+<div id="viewMap" hidden>
 <header class="band top">
  <div class="wrap">
   <div class="hero">
@@ -125,10 +139,10 @@
 <div id="viewFairs" hidden>
 <header class="band top">
  <div class="wrap">
-  <p class="kicker">ジェトロの出展支援情報から作成</p>
+  <p class="kicker">ジェトロの展示会・商談会（全件）から作成</p>
   <h1>海外展示会マップ</h1>
-  <p class="lead">業態と商品を入れると、合う海外展示会を世界地図と一覧で出す。</p>
-  <p class="meta">ジェトロがジャパンパビリオン等で出展を支援する展示会が対象。食品はジェトロが示す「有望商品」と照らし合わせる。<span id="fAsOf"></span>時点。</p>
+  <p class="lead">業態と商品を入れると、合う展示会・商談会を世界地図と一覧で出す。</p>
+  <p class="meta">ジェトロの「展示会・商談会」に載っている全件（海外の見本市・ジャパンパビリオン、国内での海外バイヤー招へい商談会、テスト販売、ミッションなど）と、出展支援の年間予定の見本市が対象。食品はジェトロが示す「有望商品」と照らし合わせる。<span id="fAsOf"></span>更新。</p>
   <form id="fForm" class="fairForm" role="search">
    <div><label class="f" for="fBiz">業態</label><select id="fBiz"></select></div>
    <div class="wide"><label class="f" for="fQ">商品・キーワード（読点やスペースで区切る）</label><input id="fQ" type="search" placeholder="例：日本酒、味噌、ビーガン、九谷焼"></div>
@@ -148,7 +162,8 @@
   <p class="fsum" id="fSum" role="status"></p>
   <div class="fctl">
    <div><span class="f">地域（押すと地図が寄る）</span><div class="chips" id="fRegions"></div></div>
-   <div><span class="f">時期</span><div class="chips" id="fWhen"></div></div>
+   <div><span class="f">種類</span><div class="chips" id="fKinds"></div></div>
+   <div><span class="f">時期・受付</span><div class="chips" id="fWhen"></div></div>
   </div>
   <div class="fgrid">
    <section id="fMapBox" aria-label="世界地図">
@@ -160,7 +175,69 @@
     <div class="list" id="fList"></div>
    </section>
   </div>
-  <p class="note" style="margin-top:16px">出典：<span id="fSrc"></span>。会期・募集は変わることがあるので、申し込み前にジェトロの募集ページで確認する。ジェトロの見本市データベース（J-messe）は、ジェトロのサイトが暫定運用中のため今回は使えていない（要確認）。</p>
+  <p class="note" style="margin-top:16px">出典：<a href="https://www.jetro.go.jp/events/tradefair.html" target="_blank" rel="noopener">ジェトロ 展示会・商談会</a>、<a href="https://www.jetro.go.jp/services/tradefair/list.html" target="_blank" rel="noopener">ジェトロが出展支援する展示会（年間予定）</a>、農林水産食品部の出品案内。会期・募集は変わることがあるので、申し込み前にジェトロのページで確認する。</p>
+ </div>
+</main>
+</div>
+
+
+<div id="viewImporters" hidden>
+<header class="band top">
+ <div class="wrap">
+  <p class="kicker">ジェトロの参加バイヤー一覧＋社内で追加</p>
+  <h1>海外インポーター</h1>
+  <p class="lead">品目を入れると、その品目に関心のある海外の輸入業者・卸・小売を、関心の高い順に出す。</p>
+  <p class="meta">ジェトロ食品輸出商談会などで公開された「参加バイヤー一覧」の企業（国・業種・関心品目・ウェブサイト）が元データ。見つけた企業は社内で追加でき、担当とメモを残せる。</p>
+  <form id="iForm" class="fairForm" role="search">
+   <div><label class="f" for="iCat">関心品目</label><select id="iCat"></select></div>
+   <div class="wide"><label class="f" for="iQ">商品・キーワード（例：味噌、日本酒、冷凍ホタテ）</label><input id="iQ" type="search" placeholder="例：味噌、日本酒、ビーガン"></div>
+   <div class="go"><button class="btn" type="submit">インポーターを探す</button></div>
+  </form>
+  <p class="examples">例：
+   <button type="button" class="chip" data-iex="味噌、醤油">調味料</button>
+   <button type="button" class="chip" data-iex="日本酒、梅酒">酒類</button>
+   <button type="button" class="chip" data-iex="ビーガン、健康食品">健康食品</button>
+   <button type="button" class="chip" data-iex="冷凍ホタテ">水産</button>
+   <button type="button" class="chip" data-iex="せんべい、抹茶">菓子・お茶</button>
+  </p>
+ </div>
+</header>
+<main class="band">
+ <div class="wrap">
+  <p class="fsum" id="iSum" role="status"></p>
+  <div class="fctl">
+   <div><span class="f">地域</span><div class="chips" id="iRegions"></div></div>
+   <div><span class="f">業種</span><div class="chips" id="iTypes"></div></div>
+   <div><span class="f">社内の状況</span><div class="chips" id="iSts"></div></div>
+  </div>
+  <div class="fgrid">
+   <section id="iMapBox" aria-label="世界地図">
+    <div class="fig"><svg id="imap" class="wmap" role="group" aria-label="インポーターの所在地"></svg><div class="tip" id="itip"></div></div>
+    <div class="legend"><span><i class="lg pinl"></i>所在地（数字は合う順位）</span></div>
+    <div class="ext"><h3>外部で探す</h3><div id="iLinks" class="extLinks"></div></div>
+   </section>
+   <section class="panel" aria-label="インポーターの一覧">
+    <div class="selhead"><h3>インポーター</h3><span id="iCount"></span> <button class="btn" id="iClear" hidden>都市の選択を解除</button></div>
+    <div class="list" id="iList"></div>
+   </section>
+  </div>
+  <details id="iaBox" style="margin-top:24px">
+   <summary>インポーターを追加する</summary>
+   <form id="iaForm" class="form">
+    <div class="wide"><label class="f" for="iaName">企業名</label><input id="iaName" required maxlength="120"></div>
+    <div><label class="f" for="iaCountry">国</label><input id="iaCountry" required maxlength="40" placeholder="例：タイ"></div>
+    <div><label class="f" for="iaCity">都市</label><input id="iaCity" maxlength="40" placeholder="例：バンコク"></div>
+    <div><label class="f" for="iaRegion">地域</label><select id="iaRegion"></select></div>
+    <div class="wide"><span class="f">業種</span><div id="iaTypes" class="chips"></div></div>
+    <div><label class="f" for="iaC1">関心品目1位</label><select id="iaC1"></select></div>
+    <div><label class="f" for="iaC2">2位</label><select id="iaC2"></select></div>
+    <div><label class="f" for="iaC3">3位</label><select id="iaC3"></select></div>
+    <div class="wide"><label class="f" for="iaDetail">具体的な関心・特徴</label><input id="iaDetail" maxlength="200" placeholder="例：ハラール調味料、業務用"></div>
+    <div class="wide"><label class="f" for="iaUrl">ウェブサイト</label><input id="iaUrl" type="url" placeholder="https://"></div>
+    <div class="wide"><button class="btn" type="submit" id="iaBtn">追加する</button> <span class="note" id="iaMsg" role="status"></span></div>
+   </form>
+  </details>
+  <p class="note" style="margin-top:16px">出典：ジェトロ食品輸出商談会（FOODEX JAPAN 2026・2027、東京2026、SMTS 2025・2026）の参加バイヤー一覧。企業の情報は各商談会の時点のもの。連絡の前にウェブサイトで最新の状況を確かめる。</p>
  </div>
 </main>
 </div>

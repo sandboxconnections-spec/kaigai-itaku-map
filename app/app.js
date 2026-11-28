@@ -74,6 +74,7 @@ const api = {
 };
 
 /* ---------- 表示の補助 ---------- */
+const PREFS = ['北海道','青森県','岩手県','宮城県','秋田県','山形県','福島県','茨城県','栃木県','群馬県','埼玉県','千葉県','東京都','神奈川県','新潟県','富山県','石川県','福井県','山梨県','長野県','岐阜県','静岡県','愛知県','三重県','滋賀県','京都府','大阪府','兵庫県','奈良県','和歌山県','鳥取県','島根県','岡山県','広島県','山口県','徳島県','香川県','愛媛県','高知県','福岡県','佐賀県','長崎県','熊本県','大分県','宮崎県','鹿児島県','沖縄県'];
 const all = () => S.cases;
 const pname = (c) => (c === '00' ? '国' : S.prefs[+c - 1] || '');
 const stOf = (c) => S.tracking[c.id]?.status || '未検討';
@@ -209,9 +210,13 @@ function render() {
 }
 function pick(c) { S.sel = c; render(); }
 function setTab(t) {
-  S.tab = t === 'inbox' && S.member ? 'inbox' : t === 'fairs' ? 'fairs' : 'map';
-  $('#viewMap').hidden = S.tab !== 'map'; $('#viewInbox').hidden = S.tab !== 'inbox'; $('#viewFairs').hidden = S.tab !== 'fairs';
-  if (S.tab === 'fairs') import('./fairs.js').then((m) => m.show()).catch((err) => state('展示会データを読み込めなかった：' + (err.message || '')));
+  if (!S.member) { showGate(); return; }
+  S.tab = ['inbox', 'fairs', 'importers'].includes(t) ? t : 'map';
+  $('#viewGate').hidden = true;
+  $('#viewMap').hidden = S.tab !== 'map'; $('#viewInbox').hidden = S.tab !== 'inbox'; $('#viewFairs').hidden = S.tab !== 'fairs'; $('#viewImporters').hidden = S.tab !== 'importers';
+  const ctx = { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo' };
+  if (S.tab === 'fairs') import('./fairs.js').then((m) => m.show(ctx)).catch((err) => state('展示会データを読み込めなかった：' + (err.message || '')));
+  if (S.tab === 'importers') import('./importers.js').then((m) => m.show(ctx)).catch((err) => state('インポーターを読み込めなかった：' + (err.message || '')));
   document.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === S.tab ? 'page' : 'false'));
   if (location.hash !== '#' + S.tab) history.replaceState(null, '', '#' + S.tab);
   render();
@@ -305,6 +310,11 @@ $('#bLogin').addEventListener('click', async () => {
   if (S.user) { await S.sb.auth.signOut(); return; }
   $('#lMsg').textContent = ''; $('#dLogin').showModal();
 });
+$('#gateLogin').addEventListener('click', async () => {
+  if (S.user) await S.sb.auth.signOut();
+  if (S.demo) return;
+  $('#lMsg').textContent = ''; $('#dLogin').showModal();
+});
 $('#lCancel').addEventListener('click', () => $('#dLogin').close());
 $('#loginForm').addEventListener('submit', async (e) => {
   e.preventDefault(); const email = $('#lEmail').value.trim(); if (!email) return;
@@ -314,12 +324,26 @@ $('#loginForm').addEventListener('submit', async (e) => {
   $('#lSend').disabled = false;
 });
 
+// 社内ツールなので、メンバー以外には入口だけを見せる
+function showGate() {
+  ['#viewMap', '#viewInbox', '#viewFairs', '#viewImporters'].forEach((v) => { $(v).hidden = true; });
+  $('#viewGate').hidden = false;
+  $('#gateMsg').textContent = S.user
+    ? `${S.user.email} はメンバーに登録されていない。管理者（中村）に登録を依頼してほしい。`
+    : '社内ツールのため、登録メンバーだけが使える。登録したメールアドレスでログインしてほしい。';
+  $('#gateLogin').textContent = S.user ? '別のアドレスでログインし直す' : 'ログインする';
+}
+let booted = false;
 async function refreshPrivate() {
   S.member = S.demo;
   if (S.user && !S.demo) { S.members = await api.members(); S.member = S.members.some((m) => m.email.toLowerCase() === S.user.email.toLowerCase()); }
+  document.querySelectorAll('.nav .tab').forEach((b) => { b.hidden = !S.member || (b.id === 'tabInbox'); });
+  authUi();
+  if (!S.member) { S.cases = []; S.tracking = {}; S.candidates = []; showGate(); return; }
+  S.cases = await api.cases(S.seedCases);
   [S.tracking, S.candidates] = await Promise.all([api.tracking(), api.candidates()]);
-  authUi(); setTab(location.hash.slice(1) || 'map');
-  if (S.user && !S.member) state('このメールアドレスはメンバーに登録されていないため、閲覧だけできる。');
+  if (!booted) { buildMap(); form(); booted = true; }
+  setTab(location.hash.slice(1) || 'map');
 }
 
 /* ---------- 起動 ---------- */
@@ -327,20 +351,22 @@ new MutationObserver(() => { for (const c of document.querySelectorAll('.stack t
 
 async function start() {
   try {
-    const [seed, map] = await Promise.all([fetch('data/seed.json').then((r) => r.json()), fetch('data/japan.json').then((r) => r.json())]);
-    S.prefs = seed.prefs; S.map = map;
+    S.map = await fetch('data/japan.json').then((r) => r.json());
+    S.prefs = PREFS;
     if (CFG.supabaseUrl && CFG.supabaseAnonKey) {
       const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm');
       S.sb = createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
       const { data } = await S.sb.auth.getSession(); S.user = data.session?.user || null;
       S.sb.auth.onAuthStateChange((_ev, session) => { const u = session?.user || null; if ((u?.id || null) !== (S.user?.id || null)) { S.user = u; refreshPrivate().catch((err) => state(err.message)); } });
-    } else { S.demo = true; $('#demo').hidden = false; }
-    S.cases = await api.cases(seed.cases);
-    buildMap(); form(); await refreshPrivate();
+    } else {
+      S.demo = true; $('#demo').hidden = false;
+      S.seedCases = await fetch('data/seed.json').then((r) => r.json()).then((d) => d.cases).catch(() => []);
+    }
+    await refreshPrivate();
     window.addEventListener('hashchange', () => setTab(location.hash.slice(1)));
-    window.addEventListener('focus', async () => { if (S.demo) return; try { S.cases = await api.cases(); [S.tracking, S.candidates] = await Promise.all([api.tracking(), api.candidates()]); render(); } catch { /* 次の機会に */ } });
+    window.addEventListener('focus', async () => { if (S.demo || !S.member) return; try { S.cases = await api.cases(); [S.tracking, S.candidates] = await Promise.all([api.tracking(), api.candidates()]); render(); } catch { /* 次の機会に */ } });
   } catch (err) {
-    $('#list').innerHTML = '<div class="empty">データを読み込めなかった。ページを開き直してほしい。</div>';
+    $('#viewGate').hidden = false; $('#gateMsg').textContent = 'データを読み込めなかった。ページを開き直してほしい。';
     state(String(err.message || err));
   }
 }

@@ -9,7 +9,7 @@ if (!DRY) need('SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY');
 
 const here = new URL('.', import.meta.url);
 const sources = JSON.parse(await readFile(new URL('sources.json', here), 'utf8'));
-const seed = JSON.parse(await readFile(new URL('../app/data/seed.json', here), 'utf8'));
+const seed = JSON.parse(await readFile(new URL('../dev-data/seed.json', here), 'utf8'));
 const PREFS = seed.prefs; // 47都道府県名
 
 // 海外展開に関係する語（どれか1つ）と、公募らしさを示す語（どれか1つ）の両方を含むものを拾う

@@ -1,27 +1,29 @@
-// 海外展示会マップ：業態・商品から、ジェトロが出展支援する海外展示会を探して世界地図に出す
-const $ = (s, r = document) => r.querySelector(s);
-const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// 海外展示会：ジェトロの展示会・商談会（全件）と出展支援の見本市を、業態・商品から探して世界地図と一覧に出す
+import { esc, loadWorld, drawWorld, wirePins } from './worldmap.js';
 
-// 業態 → 分野と、合いやすい品目タグ
+const $ = (s, r = document) => r.querySelector(s);
+
+// 業態 → ジェトロの産業分類と、合いやすい品目タグ
 const BIZ = [
   ['', '選ばない（キーワードだけで探す）', [], []],
   ['food', '食品メーカー（加工食品・調味料・菓子）', ['農林水産物・食品'], ['加工食品', '調味料', '菓子', '食品全般', '冷凍食品', 'インスタント食品']],
   ['drink', '酒類・飲料・お茶', ['農林水産物・食品'], ['酒類', '茶', '梅酒']],
   ['sea', '水産・水産加工', ['農林水産物・食品'], ['水産物', 'ホタテ', 'ハマチ', 'マグロ', 'サバ', 'カニカマ', '海藻', '海苔', '寿司']],
-  ['agri', '農産物・果物・畜産（和牛など）', ['農林水産物・食品'], ['果物', '牛肉', 'コメ']],
+  ['agri', '農産物・果物・畜産（和牛など）', ['農林水産物・食品'], ['果物', '牛肉', 'コメ', '農業・水産業']],
   ['health', '健康食品・ビーガン・オーガニック', ['農林水産物・食品'], ['健康志向', 'ビーガン', 'オーガニック', 'グルテンフリー', 'サプリメント', '有機JAS', 'ハラール']],
   ['beauty', '化粧品・美容', ['デザイン（日用品）'], ['化粧品・美容']],
-  ['craft', '工芸品・雑貨・インテリア・ギフト', ['デザイン（日用品）', '消費財・ライフスタイル'], ['雑貨・インテリア', '工芸', 'ギフト', '食器', '日用品', '消費財']],
+  ['craft', '工芸品・雑貨・インテリア・ギフト', ['デザイン（日用品）', '消費財・ライフスタイル'], ['雑貨・インテリア', '工芸', 'ギフト', '食器', '日用品', '消費財', '文具', '玩具']],
   ['textile', 'ファッション・繊維', ['ファッション・繊維'], ['繊維']],
   ['machine', '機械・部品・電子', ['機械・機器'], ['工作機械', '産業機械', '自動化', '電子部品', '半導体', '自動車部品', '金属加工']],
-  ['med', '医療・介護・ヘルスケア', ['ライフサイエンス'], ['医療機器', '介護・高齢者', 'バイオ', '介護食']],
-  ['tech', 'IT・スタートアップ', ['イノベーション'], ['テック']],
+  ['med', '医療・介護・ヘルスケア', ['ライフサイエンス'], ['医療機器', '介護・高齢者', 'バイオ', '介護食', '健康志向']],
+  ['tech', 'IT・スタートアップ・サービス', ['イノベーション', 'サービス'], ['テック']],
   ['content', 'アニメ・ゲーム・コンテンツ', ['コンテンツ'], ['コンテンツ']],
-  ['env', '環境・エネルギー・インフラ', ['環境・エネルギー'], ['環境・エネルギー', 'インフラ']],
+  ['env', '環境・エネルギー・インフラ', ['環境・エネルギー', 'インフラ・プラント'], ['環境・エネルギー', 'インフラ']],
+  ['inbound', 'インバウンド・越境EC', [], ['インバウンド', '越境EC']],
 ];
 
 // 入力された言葉 → 品目タグ
-const SYN = [
+export const SYN = [
   [/日本酒|酒|焼酎|ウイスキー|ワイン|ビール|泡盛|ジン|リキュール|サワー/, ['酒類']],
   [/梅酒/, ['梅酒', '酒類']],
   [/茶|抹茶|煎茶|ほうじ茶|玉露/, ['茶']],
@@ -41,16 +43,20 @@ const SYN = [
   [/ビーガン|ヴィーガン|プラントベース|植物性|大豆ミート|代替肉/, ['ビーガン', '健康志向']],
   [/オーガニック|有機/, ['オーガニック', '有機JAS']],
   [/グルテンフリー|米粉/, ['グルテンフリー', '健康志向']],
-  [/健康|機能性|サプリ|発酵|麹|こうじ|甘酒|酵素|プロテイン|ダイエット/, ['健康志向', 'サプリメント']],
+  [/健康|機能性|サプリ|発酵|麹|こうじ|甘酒|酵素|プロテイン|ダイエット|ウェルネス/, ['健康志向', 'サプリメント']],
   [/ハラール|ハラル|ムスリム/, ['ハラール']],
   [/介護食|やわらか/, ['介護食']],
-  [/加工食品|総菜|惣菜|レトルト|インスタント/, ['加工食品', 'インスタント食品']],
+  [/加工食品|総菜|惣菜|レトルト|インスタント|食品/, ['加工食品', 'インスタント食品', '食品全般']],
   [/OEM|PB|プライベートブランド/, ['OEM']],
   [/外食|レストラン|業務用/, ['外食']],
   [/化粧品|コスメ|スキンケア|美容|ヘアケア|ネイル|香水/, ['化粧品・美容']],
-  [/雑貨|インテリア|家具|照明|ギフト|日用品|生活用品/, ['雑貨・インテリア', 'ギフト', '日用品']],
-  [/工芸|伝統工芸|漆|陶器|陶磁器|焼き物|焼物|九谷|輪島|金箔|和紙|木工|器/, ['工芸', '雑貨・インテリア']],
+  [/雑貨|インテリア|家具|照明|ギフト|日用品|生活用品|ライフスタイル/, ['雑貨・インテリア', 'ギフト', '日用品']],
+  [/工芸|伝統工芸|漆|陶器|陶磁器|焼き物|焼物|九谷|輪島|金箔|和紙|木工|器|クラフト/, ['工芸', '雑貨・インテリア']],
   [/食器|テーブルウェア|箸|包丁|刃物/, ['食器', '雑貨・インテリア']],
+  [/文具|文房具/, ['文具']],
+  [/玩具|おもちゃ|ホビー/, ['玩具']],
+  [/ペット/, ['ペット']],
+  [/真珠|パール|宝飾|ジュエリー/, ['宝飾']],
   [/繊維|生地|テキスタイル|アパレル|衣料|服|着物|和装/, ['繊維']],
   [/工作機械|機械|設備|ロボット|自動化/, ['工作機械', '産業機械', '自動化']],
   [/部品|金属加工|板金|鋳造|樹脂/, ['金属加工', '産業機械']],
@@ -61,36 +67,39 @@ const SYN = [
   [/バイオ|創薬|再生医療/, ['バイオ']],
   [/アニメ|ゲーム|マンガ|漫画|キャラクター|コンテンツ/, ['コンテンツ']],
   [/IT|DX|AI|アプリ|スタートアップ|テック|ソフトウェア/i, ['テック']],
-  [/環境|エネルギー|水素|再エネ|太陽光|インフラ|建設|復興/, ['環境・エネルギー', 'インフラ']],
+  [/環境|エネルギー|水素|再エネ|太陽光|インフラ|建設|復興|水処理/, ['環境・エネルギー', 'インフラ']],
+  [/インバウンド|観光|クルーズ/, ['インバウンド']],
+  [/越境EC|EC|ネット通販|SNS/, ['越境EC']],
+  [/フードテック/, ['フードテック']],
 ];
 
-const REGIONS = ['すべて', 'ASEAN', '南アジア', '東アジア', '中東・アフリカ', '欧州', '北米', '中南米', '中央アジア'];
-const F = { data: null, world: null, biz: '', q: '', region: 'すべて', when: 'future', sel: null, ready: false };
-const R = Math.PI / 180;
-const today = (() => { const d = new Date(Date.now() + 9 * 3600e3); return d.toISOString().slice(0, 10); })();
+const REGIONS = ['すべて', 'ASEAN', '南アジア', '東アジア', '中東・アフリカ', '欧州', '北米', '中南米', 'オセアニア', '中央アジア', '日本', 'オンライン・複数'];
+const KINDS = ['すべて', '展示会', '商談会', '販促・テスト販売', 'ミッション', '支援プログラム'];
+const F = { data: null, biz: '', q: '', region: 'すべて', kind: 'すべて', when: 'future', open: false, sel: null, ctx: null, wired: false };
+const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
-function proj(lng, lat) {
-  const w = F.world; const l = lng * R; const p = lat * R; const p2 = p * p; const p4 = p2 * p2;
-  const x = l * (0.8707 - 0.131979 * p2 + p4 * (-0.013791 + p4 * (0.003971 * p2 - 0.001529 * p4)));
-  const y = p * (1.007226 + p2 * (0.015085 + p4 * (-0.044475 + 0.028874 * p2 - 0.005916 * p4)));
-  return [w.tx + w.k * x, w.ty - w.k * y];
-}
-const endOf = (f) => f.end || (f.start.length === 7 ? f.start + '-28' : f.start);
-const isFuture = (f) => endOf(f) >= today;
+const endOf = (f) => f.end || (f.start ? (f.start.length === 7 ? f.start + '-28' : f.start) : null);
+const isFuture = (f) => { const e = endOf(f); return e ? e >= today : f.status !== '受付終了'; };
 const fmtDate = (f) => {
+  if (!f.start) return '会期はジェトロのページで確認';
   const d = (s) => { const [y, m, dd] = s.split('-'); return dd ? `${y}年${+m}月${+dd}日` : `${y}年${+m}月`; };
   if (!f.end) return d(f.start);
   const [y1, m1] = f.start.split('-'); const [y2, m2, d2] = f.end.split('-');
   return y1 === y2 && m1 === m2 ? `${d(f.start)}〜${+d2}日` : `${d(f.start)}〜${d(f.end)}`;
 };
 
-function wanted() {
-  const b = BIZ.find((x) => x[0] === F.biz) || BIZ[0];
-  const tags = new Set(b[3]); const words = [];
-  for (const raw of F.q.split(/[、,，・\s／/]+/).map((s) => s.trim()).filter(Boolean)) {
+export function expand(text) {
+  const tags = new Set(); const words = [];
+  for (const raw of text.split(/[、,，・\s／/]+/).map((s) => s.trim()).filter(Boolean)) {
     words.push(raw);
     for (const [re, ts] of SYN) if (re.test(raw)) ts.forEach((t) => tags.add(t));
   }
+  return { tags, words };
+}
+function wanted() {
+  const b = BIZ.find((x) => x[0] === F.biz) || BIZ[0];
+  const { tags, words } = expand(F.q);
+  b[3].forEach((t) => tags.add(t));
   return { cats: b[2], tags, words, any: !!(F.biz || words.length) };
 }
 
@@ -98,121 +107,107 @@ function scoreAll() {
   const w = wanted();
   return F.data.fairs.map((f) => {
     let s = 0; const why = [];
-    if (w.cats.includes(f.cat)) { s += 3; why.push(f.cat); }
+    const catHit = f.cats.filter((c) => w.cats.includes(c));
+    if (catHit.length) { s += 3; why.push(...catHit); }
     const hit = f.tags.filter((t) => w.tags.has(t));
     s += Math.min(hit.length, 5) * 2; why.push(...hit);
-    if (f.tags.includes('食品全般') && w.cats.includes('農林水産物・食品') && !hit.includes('食品全般')) { s += 1; why.push('食品全般'); }
-    if (f.tags.includes('総合') && w.any) { s += 1; }
+    if (f.tags.includes('総合') && w.any) s += 1;
     for (const word of w.words) {
-      if ((f.name + f.note + f.country + f.city).toLowerCase().includes(word.toLowerCase())) { s += 2; why.push(word); }
+      if ((f.name + f.note + f.country + f.city + f.market).toLowerCase().includes(word.toLowerCase())) { s += 2; why.push(word); }
     }
-    const fut = isFuture(f);
-    return { f, s: w.any ? s : 1, why: [...new Set(why)], fut };
+    return { f, s: w.any ? s : 1, why: [...new Set(why)], fut: isFuture(f) };
   }).filter((x) => (!w.any || x.s > 0)
-    && (F.region === 'すべて' || x.f.region === F.region || x.f.country === F.region)
+    && (F.region === 'すべて' || x.f.region === F.region || x.f.market_region === F.region || x.f.country === F.region)
+    && (F.kind === 'すべて' || x.f.kind === F.kind)
+    && (!F.open || x.f.status === '受付中')
     && (F.when === 'all' || x.fut))
-    .sort((a, b) => (b.s - a.s) || (Number(b.fut) - Number(a.fut)) || (a.f.start < b.f.start ? -1 : 1));
+    .sort((a, b) => (b.s - a.s) || (Number(b.f.status === '受付中') - Number(a.f.status === '受付中')) || (Number(b.fut) - Number(a.fut)) || String(a.f.start || '9').localeCompare(String(b.f.start || '9')));
 }
 
 function drawMap(list) {
-  const svg = $('#wmap'); const w = F.world;
-  const isoHit = new Map();
-  for (const x of list) isoHit.set(String(x.f.iso), (isoHit.get(String(x.f.iso)) || 0) + 1);
-  if (!F.ready) {
-    svg.innerHTML = `<g id="wc">${w.countries.map((c) => `<path data-iso="${esc(c.id)}" d="${c.d}"><title>${esc(c.n)}</title></path>`).join('')}</g><g id="wp"></g>`;
-    F.ready = true;
-  }
-  svg.querySelectorAll('#wc path').forEach((p) => p.classList.toggle('on', isoHit.has(p.dataset.iso)));
-  // 都市ごとにまとめる
+  const w = wanted();
   const byCity = new Map();
-  list.forEach((x, i) => { const k = x.f.city; if (!byCity.has(k)) byCity.set(k, []); byCity.get(k).push({ ...x, rank: i + 1 }); });
-  const pts = [...byCity.values()].map((arr) => ({ arr, xy: proj(arr[0].f.lng, arr[0].f.lat), best: arr[0].rank, fut: arr.some((a) => a.fut) }));
-  // 表示範囲：該当する点にあわせて寄せる
-  let vb = [0, 0, w.w, w.h];
-  if (pts.length && F.region !== 'すべて') {
-    const xs = pts.map((p) => p.xy[0]); const ys = pts.map((p) => p.xy[1]);
-    let x0 = Math.min(...xs); let x1 = Math.max(...xs); let y0 = Math.min(...ys); let y1 = Math.max(...ys);
-    const cw = Math.max(x1 - x0, 160); const ch = Math.max(y1 - y0, 90);
-    const cx = (x0 + x1) / 2; const cy = (y0 + y1) / 2; let vw = cw * 1.6; let vh = ch * 1.6;
-    if (vw / vh > w.w / w.h) vh = vw * w.h / w.w; else vw = vh * w.w / w.h;
-    vb = [cx - vw / 2, cy - vh / 2, vw, vh];
-  }
-  svg.setAttribute('viewBox', vb.map((v) => v.toFixed(1)).join(' '));
-  const k = vb[2] / (svg.clientWidth || w.w); // 画面上の大きさ（px）を保つ
-  pts.sort((a, b) => b.best - a.best);
-  $('#wp').innerHTML = pts.map((p) => {
-    const top = p.best <= 10 && wanted().any; const r = (top ? 11 : 7) * k;
-    const label = top ? String(p.best) : (p.arr.length > 1 ? String(p.arr.length) : '');
-    return `<g class="pin${top ? ' top' : ''}${p.fut ? '' : ' past'}${F.sel === p.arr[0].f.city ? ' sel' : ''}" data-city="${esc(p.arr[0].f.city)}" tabindex="0" role="button" aria-label="${esc(p.arr[0].f.city)} ${p.arr.length}件">
-      <circle cx="${p.xy[0].toFixed(1)}" cy="${p.xy[1].toFixed(1)}" r="${r.toFixed(2)}"></circle>
-      ${label ? `<text x="${p.xy[0].toFixed(1)}" y="${p.xy[1].toFixed(1)}" font-size="${(12 * k).toFixed(2)}">${label}</text>` : ''}</g>`;
-  }).join('');
+  list.forEach((x, i) => { if (x.f.lat == null) return; const k = x.f.city; if (!byCity.has(k)) byCity.set(k, []); byCity.get(k).push({ ...x, rank: i + 1 }); });
+  const points = [...byCity.values()].map((arr) => {
+    const best = arr[0].rank; const top = w.any && best <= 10;
+    return { key: arr[0].f.city, lng: arr[0].f.lng, lat: arr[0].f.lat, label: top ? String(best) : (arr.length > 1 ? String(arr.length) : ''), cls: `${top ? 'top' : ''}${arr.some((a) => a.fut) ? '' : ' past'}${arr[0].f.country === '日本' ? ' jp' : ''}`, title: `${arr[0].f.city} ${arr.length}件` };
+  });
+  drawWorld($('#wmap'), { on: new Set(list.map((x) => String(x.f.iso))), points, zoom: F.region !== 'すべて' && F.region !== 'オンライン・複数', sel: F.sel });
 }
 
 function cards(list) {
   const w = wanted();
   const shown = F.sel ? list.filter((x) => x.f.city === F.sel) : list;
   $('#fCount').textContent = `${shown.length}件` + (F.sel ? `（${F.sel}）` : '');
-  $('#fList').innerHTML = shown.length ? shown.map((x) => {
+  const stCls = { 受付中: 'fit3', 受付開始予定: 'money' };
+  $('#fList').innerHTML = shown.length ? shown.slice(0, 200).map((x) => {
     const f = x.f; const rank = list.indexOf(x) + 1;
-    return `<article class="case fair${x.fut ? '' : ' past'}" id="fair-${esc(f.id)}">
-      <div class="org">${w.any ? `<span class="rank">${rank}</span>` : ''}${esc(f.country)}・${esc(f.city)}｜${esc(f.cat)}</div>
+    return `<article class="case fair${x.fut ? '' : ' past'}">
+      <div class="org">${w.any ? `<span class="rank">${rank}</span>` : ''}${esc(f.country)}${f.city ? '・' + esc(f.city) : ''}｜${esc(f.kind)}｜${esc(f.cats.join('・'))}</div>
       <h4>${esc(f.name)}</h4>
-      <div class="tags"><span class="tag money">${esc(fmtDate(f))}</span>${x.fut ? '' : '<span class="tag">終了（次回は公式サイトで確認）</span>'}<span class="tag">募集開始：${esc(f.recruit)}</span><span class="tag fit3">ジェトロ出展支援</span></div>
-      <p>${esc(f.note)}</p>
+      <div class="tags"><span class="tag money">${esc(fmtDate(f))}</span>${f.status ? `<span class="tag ${stCls[f.status] || ''}">${esc(f.status)}</span>` : ''}${f.market ? `<span class="tag">対象：${esc(f.market)}</span>` : ''}${f.recruit ? `<span class="tag">募集開始：${esc(f.recruit)}</span>` : ''}${x.fut ? '' : '<span class="tag">終了（次回は公式サイトで確認）</span>'}</div>
+      ${f.note ? `<p>${esc(f.note)}</p>` : ''}
       ${x.why.length && w.any ? `<p class="why">合う理由：${x.why.map((t) => `<b>${esc(t)}</b>`).join('・')}</p>` : ''}
-      <p class="ftags">有望品目・分野：${f.tags.map((t) => `<span${w.tags.has(t) ? ' class="hit"' : ''}>${esc(t)}</span>`).join('、')}</p>
-      <div class="row">${/^https:\/\//.test(f.jetro) ? `<a href="${esc(f.jetro)}" target="_blank" rel="noopener">ジェトロ募集ページ</a>` : ''}${/^https:\/\//.test(f.url) ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">公式サイト</a>` : ''}${f.contact ? `<span class="note">問合せ：ジェトロ${esc(f.contact)}</span>` : ''}</div>
+      ${f.tags.length ? `<p class="ftags">品目・分野：${f.tags.map((t) => `<span${w.tags.has(t) ? ' class="hit"' : ''}>${esc(t)}</span>`).join('、')}</p>` : ''}
+      <div class="row">${/^https:\/\//.test(f.jetro) ? `<a href="${esc(f.jetro)}" target="_blank" rel="noopener">ジェトロのページ</a>` : ''}${/^https?:\/\//.test(f.url) ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">公式サイト</a>` : ''}${f.contact ? `<span class="note">問合せ：ジェトロ${esc(f.contact)}</span>` : ''}</div>
     </article>`;
-  }).join('') : '<div class="empty">条件に合う展示会がない。地域を「すべて」にするか、「終了分も表示」を選ぶか、言葉を変えてみてほしい。</div>';
+  }).join('') + (shown.length > 200 ? '<div class="empty">上位200件まで表示。条件を絞ってほしい。</div>' : '')
+    : '<div class="empty">条件に合うものがない。地域・種類を「すべて」にするか、「終了分も表示」を選ぶか、言葉を変えてみてほしい。</div>';
 }
 
 function summary(list) {
-  const w = wanted();
-  if (!w.any) { $('#fSum').textContent = 'ジェトロが出展を支援する海外展示会の一覧。業態か商品を入れると、合う順に並べ替える。'; return; }
-  const fut = list.filter((x) => x.fut);
-  const top = fut[0] || list[0];
+  const w = wanted(); const open = list.filter((x) => x.f.status === '受付中').length;
+  if (!w.any) { $('#fSum').innerHTML = `ジェトロの展示会・商談会と出展支援の見本市、計<b>${F.data.fairs.length}件</b>。この条件では<b>${list.length}件</b>（うち受付中${open}件）。業態か商品を入れると、合う順に並べ替える。`; return; }
+  const top = list.find((x) => x.fut) || list[0];
   $('#fSum').innerHTML = list.length
-    ? `合いそうな展示会は<b>${list.length}件</b>${F.when === 'future' ? '（これから開催）' : ''}。いちばん合うのは<b>${esc(top.f.name)}</b>（${esc(top.f.country)}、${esc(fmtDate(top.f))}）。`
-    : '合う展示会が見つからなかった。';
+    ? `合いそうなものは<b>${list.length}件</b>（うち受付中${open}件）。いちばん合うのは<b>${esc(top.f.name)}</b>（${esc(top.f.country)}、${esc(fmtDate(top.f))}）。`
+    : '合うものが見つからなかった。';
 }
 
+function chipsHtml(items, attr, cur) { return items.map((v) => `<button class="chip" data-${attr}="${esc(v)}" aria-pressed="${cur === v}">${esc(v)}</button>`).join(''); }
 function render() {
   const list = scoreAll();
-  $('#fRegions').innerHTML = REGIONS.map((r) => `<button class="chip" data-freg="${esc(r)}" aria-pressed="${F.region === r}">${esc(r)}</button>`).join('');
-  $('#fWhen').innerHTML = [['future', 'これから開催'], ['all', '終了分も表示']].map(([v, t]) => `<button class="chip" data-fwhen="${v}" aria-pressed="${F.when === v}">${t}</button>`).join('');
+  $('#fRegions').innerHTML = chipsHtml(REGIONS, 'freg', F.region);
+  $('#fKinds').innerHTML = chipsHtml(KINDS, 'fkind', F.kind);
+  $('#fWhen').innerHTML = [['future', 'これから開催'], ['all', '終了分も表示']].map(([v, t]) => `<button class="chip" data-fwhen="${v}" aria-pressed="${F.when === v}">${t}</button>`).join('')
+    + `<button class="chip" data-fopen="1" aria-pressed="${F.open}">受付中だけ</button>`;
   if (F.sel && !list.some((x) => x.f.city === F.sel)) F.sel = null;
   drawMap(list); cards(list); summary(list);
   $('#fClear').hidden = !F.sel;
 }
 
-export async function show() {
+async function load(ctx) {
+  if (ctx.demo) return fetch('data/fairs.json').then((r) => r.json());
+  const { data, error } = await ctx.sb.from('fairs').select('*').order('start_date', { nullsFirst: false });
+  if (error) throw error;
+  return { meta: { asOf: data.reduce((m, r) => (r.updated_at > m ? r.updated_at : m), '').slice(0, 10) }, fairs: data.map((r) => ({ ...r, start: r.start_date, end: r.end_date, cats: r.cats || [], tags: r.tags || [] })) };
+}
+
+export async function show(ctx) {
+  F.ctx = ctx;
   if (F.data) { render(); return; }
-  const [data, world] = await Promise.all([fetch('data/fairs.json').then((r) => r.json()), fetch('data/world.json').then((r) => r.json())]);
-  F.data = data; F.world = world;
+  await loadWorld();
+  F.data = await load(ctx);
   $('#fBiz').innerHTML = BIZ.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
-  $('#fSrc').innerHTML = data.meta.sources.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>`).join('、');
-  { const [y, m, d] = data.meta.asOf.split('-'); $('#fAsOf').textContent = `${y}年${+m}月${+d}日`; }
-  $('#fBiz').addEventListener('change', (e) => { F.biz = e.target.value; F.sel = null; render(); });
-  let t; $('#fQ').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { F.q = e.target.value.trim(); F.sel = null; render(); }, 250); });
-  $('#fForm').addEventListener('submit', (e) => { e.preventDefault(); F.q = $('#fQ').value.trim(); render(); $('#fMapBox').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-  document.querySelectorAll('[data-ex]').forEach((b) => b.addEventListener('click', () => { const [biz, q] = b.dataset.ex.split('|'); F.biz = biz; F.q = q; $('#fBiz').value = biz; $('#fQ').value = q; F.sel = null; render(); }));
-  $('#viewFairs').addEventListener('click', (e) => {
-    const r = e.target.closest('[data-freg]'); if (r) { F.region = r.dataset.freg; F.sel = null; render(); return; }
-    const wv = e.target.closest('[data-fwhen]'); if (wv) { F.when = wv.dataset.fwhen; render(); return; }
-    const p = e.target.closest('.pin'); if (p) { F.sel = F.sel === p.dataset.city ? null : p.dataset.city; render(); $('#fList').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
-    if (e.target.closest('#fClear')) { F.sel = null; render(); }
-  });
-  $('#wmap').addEventListener('keydown', (e) => { const p = e.target.closest('.pin'); if (p && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); p.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
-  const tip = $('#wtip'); const fig = $('#fMapBox .fig');
-  $('#wmap').addEventListener('pointermove', (e) => {
-    const p = e.target.closest('.pin'); if (!p) { tip.style.opacity = 0; return; }
-    const list = scoreAll().filter((x) => x.f.city === p.dataset.city);
-    const rc = fig.getBoundingClientRect();
-    tip.innerHTML = `<b>${esc(p.dataset.city)}</b><br>${list.slice(0, 4).map((x) => esc(x.f.name)).join('<br>')}${list.length > 4 ? `<br>ほか${list.length - 4}件` : ''}`;
-    tip.style.left = `${e.clientX - rc.left}px`; tip.style.top = `${e.clientY - rc.top}px`; tip.style.opacity = 1;
-  });
-  $('#wmap').addEventListener('pointerleave', () => { tip.style.opacity = 0; });
-  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (!$('#viewFairs').hidden) render(); }, 200); });
+  if (F.data.meta.asOf) { const [y, m, d] = F.data.meta.asOf.split('-'); $('#fAsOf').textContent = `${y}年${+m}月${+d}日`; }
+  if (!F.wired) {
+    F.wired = true;
+    $('#fBiz').addEventListener('change', (e) => { F.biz = e.target.value; F.sel = null; render(); });
+    let t; $('#fQ').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { F.q = e.target.value.trim(); F.sel = null; render(); }, 250); });
+    $('#fForm').addEventListener('submit', (e) => { e.preventDefault(); F.q = $('#fQ').value.trim(); render(); $('#fMapBox').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    document.querySelectorAll('#viewFairs [data-ex]').forEach((b) => b.addEventListener('click', () => { const [biz, q] = b.dataset.ex.split('|'); F.biz = biz; F.q = q; $('#fBiz').value = biz; $('#fQ').value = q; F.sel = null; render(); }));
+    $('#viewFairs').addEventListener('click', (e) => {
+      const r = e.target.closest('[data-freg]'); if (r) { F.region = r.dataset.freg; F.sel = null; render(); return; }
+      const k = e.target.closest('[data-fkind]'); if (k) { F.kind = k.dataset.fkind; render(); return; }
+      const wv = e.target.closest('[data-fwhen]'); if (wv) { F.when = wv.dataset.fwhen; render(); return; }
+      if (e.target.closest('[data-fopen]')) { F.open = !F.open; render(); return; }
+      if (e.target.closest('#fClear')) { F.sel = null; render(); }
+    });
+    wirePins($('#wmap'), $('#wtip'), $('#fMapBox .fig'), {
+      onPick: (key) => { F.sel = F.sel === key ? null : key; render(); $('#fList').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
+      tipHtml: (key) => { const l = scoreAll().filter((x) => x.f.city === key); return `<b>${esc(key)}</b><br>${l.slice(0, 4).map((x) => esc(x.f.name)).join('<br>')}${l.length > 4 ? `<br>ほか${l.length - 4}件` : ''}`; },
+    });
+    let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (!$('#viewFairs').hidden) render(); }, 200); });
+  }
   render();
 }

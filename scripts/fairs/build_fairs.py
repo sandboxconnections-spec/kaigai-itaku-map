@@ -50,6 +50,39 @@ CITY = {
  'ラゴス': (6.52, 3.38, 'ナイジェリア', 566, '中東・アフリカ'),
  'ロサンゼルス': (34.05, -118.24, '米国', 840, '北米'),
  'ワルシャワ': (52.23, 21.01, 'ポーランド', 616, '欧州'),
+ # ---- 追加（展示会・商談会ページ） ----
+ 'チェンナイ': (13.08, 80.27, 'インド', 356, '南アジア'),
+ 'ハイデラバード': (17.39, 78.49, 'インド', 356, '南アジア'),
+ 'オースティン': (30.27, -97.74, '米国', 840, '北米'),
+ 'グリーンビル': (34.85, -82.40, '米国', 840, '北米'),
+ 'ノバイ': (42.48, -83.48, '米国', 840, '北米'),
+ 'ビエンチャン': (17.97, 102.63, 'ラオス', 418, 'ASEAN'),
+ 'キト': (-0.18, -78.47, 'エクアドル', 218, '中南米'),
+ 'バグダッド': (33.31, 44.36, 'イラク', 368, '中東・アフリカ'),
+ 'マニラ': (14.60, 120.98, 'フィリピン', 608, 'ASEAN'),
+ '海口': (20.04, 110.32, '中国', 156, '東アジア'),
+ 'クアラルンプール': (3.14, 101.69, 'マレーシア', 458, 'ASEAN'),
+ 'プーケット': (7.88, 98.39, 'タイ', 764, 'ASEAN'),
+ 'ブリュッセル': (50.85, 4.35, 'ベルギー', 56, '欧州'),
+ 'ティラナ': (41.33, 19.82, 'アルバニア', 8, '欧州'),
+ # ---- 国内開催（海外バイヤー招へい商談会など） ----
+ '函館': (41.77, 140.73, '日本', 392, '日本'), '札幌': (43.06, 141.35, '日本', 392, '日本'),
+ '仙台': (38.27, 140.87, '日本', 392, '日本'), '山形': (38.24, 140.36, '日本', 392, '日本'),
+ '新潟': (37.92, 139.04, '日本', 392, '日本'), '水戸': (36.37, 140.47, '日本', 392, '日本'),
+ '前橋': (36.39, 139.06, '日本', 392, '日本'), 'さいたま': (35.86, 139.65, '日本', 392, '日本'),
+ '東京': (35.68, 139.69, '日本', 392, '日本'), '千葉': (35.65, 140.04, '日本', 392, '日本'),
+ '甲府': (35.66, 138.57, '日本', 392, '日本'), '諏訪': (36.04, 138.11, '日本', 392, '日本'),
+ '静岡': (34.98, 138.38, '日本', 392, '日本'), '名古屋': (35.18, 136.91, '日本', 392, '日本'),
+ '岐阜': (35.42, 136.76, '日本', 392, '日本'), '福井': (36.06, 136.22, '日本', 392, '日本'),
+ '大津': (35.00, 135.87, '日本', 392, '日本'), '草津': (35.02, 135.96, '日本', 392, '日本'),
+ '奈良': (34.69, 135.80, '日本', 392, '日本'), '大阪': (34.69, 135.50, '日本', 392, '日本'),
+ '神戸': (34.69, 135.20, '日本', 392, '日本'), '和歌山': (34.23, 135.17, '日本', 392, '日本'),
+ '米子': (35.43, 133.33, '日本', 392, '日本'), '境港': (35.54, 133.23, '日本', 392, '日本'),
+ '松江': (35.47, 133.05, '日本', 392, '日本'), '広島': (34.39, 132.46, '日本', 392, '日本'),
+ '高松': (34.34, 134.05, '日本', 392, '日本'), '北九州': (33.88, 130.88, '日本', 392, '日本'),
+ '福岡': (33.59, 130.40, '日本', 392, '日本'), '久留米': (33.32, 130.51, '日本', 392, '日本'),
+ '有田': (33.21, 129.85, '日本', 392, '日本'), '大分': (33.24, 131.61, '日本', 392, '日本'),
+ '鹿児島': (31.60, 130.56, '日本', 392, '日本'), '那覇': (26.21, 127.68, '日本', 392, '日本'),
 }
 
 AFB = '農林水産食品部 事業推進課 03-3582-5546'
@@ -133,18 +166,103 @@ SRC = {
  4: 'ジェトロ イベント情報（出展募集ページ）',
 }
 
-out = []
+
+IND = {'F': '農林水産物・食品', 'D': 'デザイン（日用品）', 'C': 'コンテンツ', 'E': '環境・エネルギー', 'A': 'ファッション・繊維',
+       'I': 'インフラ・プラント', 'L': 'ライフサイエンス', 'M': '機械・機器', 'S': 'サービス'}
+STATUS = {'o': '受付中', 's': '受付開始予定', 'x': '受付終了'}
+# 展示会・商談会ページの No → 開催都市（None はオンライン・複数地域）
+PLACE = {0:'チェンナイ',1:'函館',2:'福岡',3:'米子',4:'新潟',5:'前橋',6:'和歌山',7:'北九州',8:'ニューデリー',9:'水戸',10:'オースティン',11:'東京',
+ 12:'ビエンチャン',13:'さいたま',14:'キト',15:'ニューデリー',16:'大阪',17:'名古屋',18:'千葉',19:None,20:None,21:'ドバイ',22:'名古屋',23:'神戸',
+ 24:'バグダッド',25:'諏訪',26:'マニラ',27:'松江',28:'香港',29:'海口',30:'上海',31:'上海',32:'福井',33:'甲府',34:'バンコク',35:'仙台',36:'草津',
+ 37:None,38:'久留米',39:'グリーンビル',40:'クアラルンプール',41:'ドバイ',42:'奈良',43:'ホーチミン',44:'ロサンゼルス',45:None,46:'北京',47:'高松',
+ 48:'岐阜',49:'上海',50:'有田',51:'サンディエゴ',52:'大津',53:'ノバイ',54:'シカゴ',55:None,56:'久留米',57:'大阪',58:'バルセロナ',59:'松江',
+ 60:'リヤド',61:'デュッセルドルフ',62:'シンガポール',63:'バンコク',64:'有田',65:'大分',66:'山形',67:'鹿児島',68:'静岡',69:'プーケット',70:'チェンナイ',
+ 71:'仙台',72:'ドバイ',73:'境港',74:'クアラルンプール',75:None,76:'ニュルンベルク',77:'ハイデラバード',78:'広州',79:'静岡',80:'ミラノ',81:'ボストン',
+ 82:None,83:'ボストン',84:'ブリュッセル',85:'ラゴス',86:'ワルシャワ',87:'東京',88:'広島',89:'東京',90:'ケルン',91:None,92:'ティラナ',93:'香港',
+ 94:'上海',95:'クアラルンプール',96:'広島',97:'デュッセルドルフ',98:'香港',99:'ニュルンベルク',100:'東京',101:'仙台',102:'北京',103:'那覇',104:'パリ',
+ 105:'那覇',106:'アナハイム',107:None,108:'札幌',109:'デュッセルドルフ',110:'リヨン',111:'ニューヨーク',112:'ミュンヘン',113:'ニューヨーク',114:None,115:None}
+# 年間予定の見本市と同じもの（No → 年間予定の名称）
+SAME = {15:'Medical Fair India 2027',34:'THAIFEX 2027',41:'Gulfood 2027',58:'Seafood Expo Global 2027',62:'FHA 2027',80:'Milano Unica 2028SS',
+ 83:'Seafood Expo North America 2027',85:'ラゴス国際見本市 2026',86:'Rebuild Ukraine 2026',90:'BIO Europe 2026',94:'第9回 中国国際輸入博覧会（CIIE）',
+ 98:'Cosmoprof Asia Hong Kong 2026',99:'BIOFACH 2027',104:'Maison＆Objet Paris 2027年1月展',106:'Natural Products Expo West 2027',109:'MEDICA 2026',
+ 110:'Sirha 2027',112:'electronica 2026'}
+import re
+KIND = [(r'見本市|パビリオン|ブース|Expo|EXPO|Show|SHOW|展示会|Summit|Week|ウニカ', '展示会'), (r'ミッション', 'ミッション'),
+        (r'テストマーケティング|販促|プロモーション|フェア|テスト販売|PR', '販促・テスト販売'), (r'商談会|マッチング|ネットワーキング', '商談会'),
+        (r'.', '支援プログラム')]
+TAGRE = [(r'日本酒|酒類|酒', ['酒類']), (r'食品|食材|フード', ['食品全般']), (r'テキスタイル', ['繊維']), (r'陶磁器|美濃焼', ['工芸', '食器']),
+         (r'ハラール', ['ハラール']), (r'ウェルネス|ヘルスケア', ['健康志向']), (r'介護', ['介護・高齢者']), (r'医療機器|MEDICA|Health', ['医療機器']),
+         (r'水素|燃料電池|環境|グリーン|Water|Hydrogen', ['環境・エネルギー']), (r'自動車|オートモーティブ|モーターショー|MEMA', ['自動車部品']),
+         (r'ペット', ['ペット']), (r'ギフト', ['ギフト']), (r'ライフスタイル|生活用品', ['雑貨・インテリア', '日用品']), (r'玩具|ホビー', ['玩具']),
+         (r'コンテンツ|Steam|アニメ', ['コンテンツ']), (r'フードテック', ['フードテック']), (r'クラフト|工芸|Craftsmanship', ['工芸']),
+         (r'化粧品', ['化粧品・美容']), (r'文具', ['文具']), (r'パール|Pearl|Gem', ['宝飾']), (r'商社', ['国内商社']), (r'インバウンド|クルーズ', ['インバウンド']),
+         (r'スタートアップ|起業|SXSW|GITEX|IGNITE|Innovation|AABC|IPTC', ['テック']), (r'農業|水産業', ['農業・水産業']),
+         (r'越境EC|SNS|KOL|アフィリエイト|JAPAN MALL|快団団', ['越境EC'])]
+MKT = [('台湾', '台湾'), ('タイ', 'タイ'), ('マレーシア', 'マレーシア'), ('インド', 'インド'), ('ブラジル', 'ブラジル'), ('カンボジア', 'カンボジア'),
+       ('ASEAN', 'ASEAN'), ('中国', '中国'), ('韓国', '韓国'), ('米国', '米国'), ('北欧', '欧州'), ('欧州', '欧州')]
+MKT_REGION = {'台湾': '東アジア', 'タイ': 'ASEAN', 'マレーシア': 'ASEAN', 'インド': '南アジア', 'ブラジル': '中南米', 'カンボジア': 'ASEAN',
+              'ASEAN': 'ASEAN', '中国': '東アジア', '韓国': '東アジア', '米国': '北米', '欧州': '欧州'}
+
+def date(s):
+    return f'20{s[:2]}-{s[2:4]}-{s[4:6]}'
+
+rows = {}
 for i, (name, cat, city, start, end, rec, jet, off, tags, note, src) in enumerate(F, 1):
-    lat, lng, country, iso, region = CITY[city]
-    out.append(dict(id=f'f{i:03d}', name=name, cat=cat, city=city, country=country, iso=iso, region=region,
-                    lat=lat, lng=lng, start=start, end=end or None, recruit=rec, jetro=jet, url=off,
-                    tags=tags, note=note, contact=AFB if cat == '農林水産物・食品' else '', src=SRC[src]))
+    rows[name] = dict(id=f'f{i:03d}', name=name, cats=[cat], kind='展示会', city=city, start=start, end=end or None, recruit=rec,
+                      status='', jetro=jet, url=off, tags=tags, note=note, market='', src=SRC[src])
+TF = 'ジェトロ「展示会・商談会」一覧（2026年11月28日取得）'
+for line in (ROOT / 'scripts/fairs/jetro_tradefair_20261128.txt').read_text(encoding='utf-8').splitlines():
+    if not line or line.startswith('#'):
+        continue
+    no, ov, ind, st, d, place, path, title = line.split('|', 7)
+    no = int(no)
+    start = end = None
+    if d:
+        a = d.split('-'); start = date(a[0]); end = date(a[1]) if len(a) > 1 else None
+    cats = [IND[c] for c in ind] or ['その他']
+    kind = next(k for r, k in KIND if re.search(r, title))
+    tags = sorted({t for r, ts in TAGRE if re.search(r, title) for t in ts})
+    mk = next((m for k, m in MKT if k in title), '')
+    j = 'https://www.jetro.go.jp/events/' + path + '.html'
+    if no in SAME:
+        r = rows[SAME[no]]
+        r.update(status=STATUS[st], jetro=j, start=start or r['start'], end=end or r['end'])
+        r['src'] = r['src'] + '／' + TF
+        continue
+    rows[title] = dict(id='j_' + path.replace('/', '_'), name=title, cats=cats, kind=kind, city=PLACE[no], start=start, end=end, recruit='',
+                       status=STATUS[st], jetro=j, url='', tags=tags, note='開催地：' + place, market=mk, src=TF)
+
+out = []
+for r in rows.values():
+    c = CITY.get(r['city']) if r['city'] else None
+    lat, lng, country, iso, region = c if c else (None, None, 'オンライン・複数地域', None, 'オンライン・複数')
+    out.append(dict(r, country=country, iso=iso, region=region, lat=lat, lng=lng,
+                    market_region=MKT_REGION.get(r['market'], ''), contact=AFB if r['cats'][0] == '農林水産物・食品' and r['id'].startswith('f') else ''))
 
 meta = dict(asOf='2026-11-28', sources=[
+  dict(label='ジェトロ 展示会・商談会（全件）', url='https://www.jetro.go.jp/events/tradefair.html'),
   dict(label='ジェトロが出展支援する展示会（年間予定）', url='https://www.jetro.go.jp/services/tradefair/list.html'),
   dict(label='ジェトロ 海外見本市 ジャパンパビリオン 出品案内（農林水産物・食品）', url='https://www.jetro.go.jp/ext_images/industry/foods/pdf/mihonichi_261111.pdf'),
   dict(label='ジェトロ 2027年度海外見本市（農林水産物・食品）', url='https://www.jetro.go.jp/ext_images/industry/foods/pdf/event_schedule_2027_20261102.pdf'),
-  dict(label='ジェトロ イベント情報', url='https://www.jetro.go.jp/events/'),
 ])
-(ROOT / 'app/data/fairs.json').write_text(json.dumps(dict(meta=meta, fairs=out), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-print(len(out), 'fairs;', len({f['iso'] for f in out}), 'countries')
+(ROOT / 'dev-data').mkdir(exist_ok=True)
+(ROOT / 'dev-data/fairs.json').write_text(json.dumps(dict(meta=meta, fairs=out), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+
+def q(v):
+    if v is None: return 'null'
+    if isinstance(v, bool): return 'true' if v else 'false'
+    if isinstance(v, (int, float)): return str(v)
+    if isinstance(v, list): return "array[" + ",".join(q(x) for x in v) + "]::text[]" if v else "'{}'::text[]"
+    return "'" + str(v).replace("'", "''") + "'"
+cols = ['id', 'name', 'kind', 'cats', 'country', 'city', 'region', 'iso', 'lat', 'lng', 'start_date', 'end_date', 'recruit', 'status',
+        'jetro', 'url', 'tags', 'note', 'market', 'market_region', 'contact', 'src']
+vals = []
+for r in out:
+    rr = dict(r, start_date=r['start'], end_date=r['end'])
+    vals.append('(' + ','.join(q(rr[c]) for c in cols) + ')')
+sql = ('-- 海外展示会・商談会（ジェトロ公開情報、2026-11-28）。fairs_schema のあとに実行。何度実行しても上書きで揃う\n'
+       'insert into public.fairs (' + ','.join(cols) + ') values\n' + ',\n'.join(vals) +
+       '\non conflict (id) do update set ' + ','.join(f'{c}=excluded.{c}' for c in cols[1:]) + ', updated_at=now();\n')
+(ROOT / 'supabase/fairs_seed.sql').write_text(sql, encoding='utf-8')
+import collections
+print(len(out), 'events;', collections.Counter(r['kind'] for r in out), collections.Counter(r['region'] for r in out).most_common())
