@@ -15,6 +15,15 @@ S = {  # 出典
  'TH26': ('ジェトロ食品輸出商談会 in東海（2027年2月）参加バイヤー一覧', 'https://www.jetro.go.jp/ext_images/_Events/gif/buyerlist_tokai.pdf'),
  'HR26': ('ジェトロ食品輸出商談会 in広島（2026年11月）参加バイヤー一覧', 'https://www.jetro.go.jp/ext_images/_Events/hir/hir26buyerlist.pdf'),
  'SK26': ('日本酒海外バイヤー招へい商談会 in九州（2026年11月）バイヤー一覧', 'https://www.jetro.go.jp/ext_images/_Events/fuk/2026/buyerslist_sake_kyushu.pdf'),
+ 'SN26': ('海外酒類バイヤー招へい商談会 in 山陰（2027年3月）参加バイヤー一覧', 'https://www.jetro.go.jp/ext_images/_Events/afg/2026sakebuyerinvitation/buyerlist_Sanin.pdf'),
+ 'SG26': ('日本産酒類海外バイヤー招へい商談会 in 奈良・滋賀（2026年11月）参加バイヤー一覧', 'https://www.jetro.go.jp/ext_images/_Events/afg/2026sakebuyerinvitation/buyerlist.pdf'),
+ 'BR26': ('ブラジル向け食品輸出商談会 in 仙台（2026年12月）参加バイヤー一覧', 'https://www.jetro.go.jp/ext_images/_Events/sen/buyerprofile_brazil_1204.pdf'),
+ 'TW26': ('台湾食品バイヤー招へい商談会（仙台、2026年10月）参加バイヤー一覧', 'https://www.jetro.go.jp/ext_images/_Events/sen/126915115738.pdf'),
+ 'AS26': ('海外バイヤー招聘商談会（ASEAN）久留米（2026年11月）参加バイヤー一覧', 'https://www.jetro.go.jp/ext_images/_Events/fuk/2026/buyers_fsj2026.pdf'),
+ 'IB27': ('タイ業務向け食品バイヤー招へい商談会 in茨城（2027年1月）バイヤー概要', 'https://www.jetro.go.jp/ext_images/_Events/ibr/26012728_kobe-ya.pdf'),
+ 'SH26': ('ジェトロ 中国（上海）引き合い情報一覧（2026年10月2日）', 'https://www.jetro.go.jp/ext_images/_Events/aff/Trade_Inquiry_List_Shanghai.pdf'),
+ 'CE27': ('日本産陶磁器 海外バイヤー招へい商談会（美濃焼新春見本市・佐賀、2027年1月）参加バイヤー一覧', 'https://www5.jetro.go.jp/newsletter/gif/2026/buyerlist_gif.pdf'),
+ 'TX26': ('バイヤー招へい型テキスタイル商談会 in神戸（2026年12月）参加予定バイヤー', 'https://www.jetro.go.jp/ext_images/_Events/kob/2026Textile/Textile_invitation26_buyer_r.pdf'),
  'H226': ('水素・燃料電池分野 バイヤー招へい商談会 2026（大阪）バイヤー一覧', 'https://www.jetro.go.jp/ext_images/_Events/osa/2026/buyerprofile-2.pdf'),
 }
 
@@ -47,6 +56,10 @@ C = {
  'オークランド': (-36.85, 174.76, 'ニュージーランド', 'オセアニア'), 'クアラルンプール': (3.14, 101.69, 'マレーシア', 'ASEAN'),
  'ビルバオ': (43.26, -2.93, 'スペイン', '欧州'), 'ニーダーエースターライヒ州': (48.20, 15.63, 'オーストリア', '欧州'),
  'ブリティッシュコロンビア州': (49.28, -123.12, 'カナダ', '北米'), 'アムステルダム': (52.37, 4.90, 'オランダ', '欧州'),
+ 'ベトナム': (10.82, 106.63, 'ベトナム', 'ASEAN'), 'ジャカルタ北': (-6.14, 106.86, 'インドネシア', 'ASEAN'), 'マニラ首都圏': (14.60, 121.03, 'フィリピン', 'ASEAN'),
+ 'ニュージーランド': (-36.85, 174.76, 'ニュージーランド', 'オセアニア'), '新北': (25.01, 121.47, '台湾', '東アジア'), '台北': (25.03, 121.56, '台湾', '東アジア'),
+ '桃園': (24.99, 121.30, '台湾', '東アジア'), '許昌': (34.04, 113.85, '中国', '東アジア'), 'サンフランシスコ': (37.77, -122.42, '米国', '北米'),
+ 'トロント': (43.65, -79.38, 'カナダ', '北米'), 'ミラノ': (45.46, 9.19, 'イタリア', '欧州'), 'ボローニャ': (44.49, 11.34, 'イタリア', '欧州'),
 }
 
 # 都市｜企業名｜業種｜関心品目（1位,2位,3位）｜具体品目｜URL｜出典
@@ -113,7 +126,7 @@ R = '''
 ダッカ|NOOR TRADE HOUSE|商社・卸売業|魚介類,調味料,菓子類||https://www.noortradebd.com/|FX26
 ジャカルタ|CV. LIBRA FOOD SERVICE|商社・卸売業,小売業,外食|菓子類,レトルト食品,調味料||https://www.libra-food.com/id/|FX26,SM27
 セランゴール|Daisho Food (M) Sdn Bhd|商社・卸売業,小売業,外食|冷凍食品,酒類,水産加工品,調味料,缶詰・瓶詰・粉類・乾物,菓子類|和牛・シーフード・Ready to Eat|https://shojikiya.com.my/|FX26,SM25
-パラニャケ|Hightower Inc|商社・卸売業,小売業,外食|冷凍食品,菓子類,調味料||https://www.hightower.com.ph/|FX26
+パラニャケ|Hightower Inc|商社・卸売業,小売業,外食|冷凍食品,菓子類,調味料,酒類||https://www.hightower.com.ph/|FX26,SG26
 ホーチミン|Gourmet Distribution Co.,LTD (Annam Gourmet Market)|小売業|健康食品,菓子類,魚介類||https://shop.annam-gourmet.com/|FX26
 メルボルン|Lam Brothers Pty Ltd|商社・卸売業|飲料,菓子類,米・雑穀・麺類||https://www.lambrothers.com.au/|FX26
 シドニー|NIPPON FOOD SUPPLIES|商社・卸売業|菓子類,冷凍食品,調味料||https://www.nipponfoodsupplies.com.au/|FX26
@@ -128,6 +141,29 @@ R = '''
 バンコク|PRAIRIE MARKETING LIMITED|商社・卸売業|菓子類,米・雑穀・麺類,調味料||https://www.prairiem.com|SM25,SM27
 プノンペン|Chip Mong Retail Co., Ltd|商社・卸売業,小売業,食品加工業,外食|菓子類,酒類,飲料||https://www.chipmong.com/en/chip-mong-retail/|SM25
 スラバヤ|PT Yobo Food Indonesia|商社・卸売業,食品加工業|菓子類,魚介類,飲料|||SM25
+ホーチミン|PHAN THANH AKURUHI CO. LTD.|商社・卸売業,小売業,外食|酒類|日本酒・リキュール・焼酎・ウイスキー・ジン|https://www.akuruhi.com|SN26
+バンコク|Shibataya (Thailand) Co., Ltd.|商社・卸売業|酒類|日本酒・リキュール・焼酎・泡盛・ウイスキー・ジン|https://shibataya-th-web.jimdosite.com/|SN26
+クアラルンプール|Spirited Sdn Bhd|商社・卸売業|酒類|日本酒・リキュール・焼酎・泡盛・ウイスキー・ジン|https://www.spirited.com.my|SN26
+シンガポール|The Wine Distribution Company Pte. Ltd.|商社・卸売業,小売業,外食|酒類|日本酒・リキュール・梅酒|https://twdc.com.sg/|SN26
+マニラ首都圏|Estate Wine|商社・卸売業,小売業|酒類|日本酒|https://www.estatewine.com.ph|SN26
+ジャカルタ|PT Pantja Artha Niaga|商社・卸売業|酒類|日本酒・リキュール・焼酎・泡盛・ウイスキー・ジン|http://www.paniaga.com/|SN26
+シドニー|Cellar Mates|商社・卸売業|酒類|日本酒・ワイン|https://cellarmates.au/|SN26
+ニュージーランド|Somm Cellars Ltd|商社・卸売業,小売業|酒類|日本酒・リキュール・焼酎・ウイスキー・ジン|https://www.sommcellars.co.nz/|SN26
+ベトナム|TAKAHIRO CORPORATION|商社・卸売業,外食|酒類|日本酒・ウイスキー（寿司店も運営）|https://sushihokkaidosachi.com.vn/ja/|SG26
+ジャカルタ|PT Jaddi Internasional|商社・卸売業|酒類|日本酒・リキュール・焼酎|https://jaddiinternasional.com/|SG26
+サンパウロ|O REI DAS OVAS COMERCIO DE PESCADOS LTDA|商社・卸売業|魚介類,精肉,調味料|ハマチ・しめさば・鰹節・ホタテ・クラゲ・海苔・鰻、和牛、マヨネーズ・わさび・米||BR26
+サンパウロ|Zendai Ltda|商社・卸売業|水産加工品,米・雑穀・麺類,健康食品|干物（とろさば・ホッケ）、日本米、グルテンフリー食品||BR26
+新北|京奇貿易有限公司|商社・卸売業|菓子類,冷凍食品,調味料|小売用、レンジアップ商品・スイーツ||TW26
+台北|忠信國際開發事業有限公司|商社・卸売業|米・雑穀・麺類,飲料,パン・シリアル・ジャム・はちみつ|業務用・小売用||TW26
+桃園|逢泰企業股份有限公司|商社・卸売業|精肉,水産加工品|業務用||TW26
+ジャカルタ北|PT. Arum Nirwana Global|商社・卸売業|健康食品,調味料,菓子類,飲料|麺類・チーズ・ヨーグルト・和洋菓子・スナック・清涼飲料・コーヒー・紅茶・健康飲料|https://ang.co.id/|AS26
+セランゴール|Xenka Trading (M) Sdn Bhd|商社・卸売業|魚介類,水産加工品,調味料,菓子類,飲料|明太子など冷凍水産品・寿司ネタ・麺類・乾物・カレー・味噌・醤油・柚子胡椒・だし・日本茶、ハラル認証品の拡充に関心|https://www.xenkatrading.com.my/|AS26
+ホーチミン|VIET HA CHI CO., LTD (Hachi Hachi)|小売業,EC|健康食品,菓子類,調味料,飲料|低糖質プロテイン・グラノーラ・機能性オートミール・フリーズドライスープ・高たんぱく麺・ケト対応スナック|https://hachihachi.com.vn/|AS26
+バンコク|KOBE-YA SHOKUHIN KOGYO Co., Ltd|商社・卸売業|冷凍食品,菓子類,酒類,米・雑穀・麺類|業務用加工品（常温・冷蔵・冷凍）、和菓子・スイーツ、日本酒・焼酎、米（2kg・5kg）。FSSC22000以上の認証||IB27
+上海|ALDI（中国）投資有限公司|小売業|冷凍食品,菓子類,酒類|冷凍点心・アイス・納豆・豆腐・麺、キャンディー・ビスケット、ビール。OEM・PB生産も||SH26
+上海|上海壹佰米ネットワーク科技有限公司（叮咚買菜）|小売業,EC|菓子類,冷凍食品,調味料,酒類|スナック、アイス、日本産ビール。OEM・PBも検討||SH26
+上海|上海本来生活信息科技有限公司|小売業,EC|菓子類|日本国内で製造された食品、ギフト商品、キャンディー・ビスケット・チョコレート||SH26
+許昌|許昌市胖東来商貿集団有限公司|小売業|調味料,酒類,冷凍食品|納豆・調味料・中華調味料・生ビール・アイス・レモンシャーベット||SH26
 ブエナパーク|99 RANCH MARKET|商社・卸売業,小売業|冷凍食品,菓子類,健康食品|冷凍うどん・餃子・アイス、チップス・ビスケット、サプリメント|https://www.99ranch.com/|SM27
 サンパウロ|URIZUN COMERCIAL LTDA.|商社・卸売業,小売業|菓子類,米・雑穀・麺類,飲料|米菓、うどん・素麺・ラーメン、ジュース・緑茶・缶コーヒー|https://www.urizun.com.br|SM27
 ブエノスアイレス|NUEVA CASA JAPONESA / KOMETO|商社・卸売業,小売業,外食|菓子類,調味料,飲料|スナック菓子、ノンアルコール飲料|https://casajaponesa.com.ar/|SM27,TH26
@@ -143,10 +179,10 @@ R = '''
 オークランド|TOKYO FOOD CO., LTD.|商社・卸売業,小売業|冷蔵食品,菓子類,調味料|寿司ネタ・魚介類の冷凍、付加価値の高い菓子|https://tokyofood.co.nz/|SM27,TH26
 ドバイ|QKO FOODSTUFF TRADING LLC|商社・卸売業,小売業|菓子類,冷凍食品|チョコ・ビスケット・米菓・せんべい・あられ、冷凍麺・餃子|https://www.qkoasianmarket.com/|SM27
 イスタンブール|GURI ICECEK SANAYI TICARET ANONIM SIRKETI|商社・卸売業|酒類,飲料,調味料|日本酒・焼酎、柚子ソーダ・抹茶、醤油・ぽん酢・味噌|https://guri.com.tr/|SM27,TH26
-バンコク|S.K. Liquor Limited Partnership|商社・卸売業|酒類|日本酒・リキュール・焼酎|https://www.skliquor.com|SK26
-クアラルンプール|Dajin Beverages Sdn Bhd|商社・卸売業,小売業,外食|酒類|日本酒・焼酎・リキュール|https://dajin.com.my/|SK26
-シンガポール|Seven Grains Pte Ltd|外食|酒類|日本酒・リキュール・焼酎（店舗：tanoke、tachinomiya）|https://www.tanoke.sg/|SK26
-メルボルン|Gojin Enterprise Pty Ltd|商社・卸売業,小売業,外食|酒類|日本酒・リキュール・ウイスキー|https://www.sakedokoronamara.com.au|SK26
+バンコク|S.K. Liquor Limited Partnership|商社・卸売業|酒類|日本酒・リキュール・焼酎|https://www.skliquor.com|SK26,SG26
+クアラルンプール|Dajin Beverages Sdn Bhd|商社・卸売業,小売業,外食|酒類|日本酒・焼酎・リキュール|https://dajin.com.my/|SK26,SG26
+シンガポール|Seven Grains Pte Ltd|外食|酒類|日本酒・リキュール・焼酎（店舗：tanoke、tachinomiya）|https://www.tanoke.sg/|SK26,SG26
+メルボルン|Gojin Enterprise Pty Ltd|商社・卸売業,小売業,外食|酒類|日本酒・リキュール・ウイスキー|https://www.sakedokoronamara.com.au|SK26,SG26
 '''
 
 # 食品以外：水素・燃料電池分野（大阪の商談会）
@@ -156,10 +192,22 @@ H2 = """ビルバオ|IDOM Consulting, Engineering, Architecture, S.A.U.|エン�
 ブリティッシュコロンビア州|Quantum Technology Corp.|水素精製・液化装置メーカー|コンプレッサー,水素燃焼機器,バルブ|ポンプ・液面センサー等も含む|https://quantum-technology.com/|H226
 アムステルダム|ECOLOG EOS B.V.|液化水素輸送・ターミナル|水素の輸送・貯蔵向け部品・機器||https://www.ecolog.earth/|H226"""
 
+# 食品以外：陶磁器・テキスタイル
+OTHER = """ニューヨーク|Korin, Inc.|商社・卸売業|陶磁器,食器,包丁・調理道具|業務用和食器（レストラン向け）|https://www.korin.com/|CE27|陶磁器・生活用品
+サンフランシスコ|1-81 Agency|商社・卸売業,小売業|陶磁器,食器,生活用品||https://www.1-81agency.com|CE27|陶磁器・生活用品
+トロント|Object of Living|小売業|陶磁器,食器,生活用品||https://www.objectofliving.com|CE27|陶磁器・生活用品
+ブカレスト|CS SALES AND MARKETING SRL (Japanese Essence)|商社・卸売業|陶磁器,食器,生活用品||https://japanese-essence.com/|CE27|陶磁器・生活用品
+シドニー|Seifuu Living Pty Ltd|小売業|陶磁器,食器,生活用品||https://seifuucreations.com.au/|CE27|陶磁器・生活用品
+ミラノ|Giorgio Armani|アパレルブランド|生地（織物・編物）|メインラインのデザイナー兼コーディネーター（織物担当）が来日||TX26|ファッション・繊維
+ボローニャ|CP Company / Tristate International SA|アパレルブランド|生地（織物・編物）|R&D素材調達チーム||TX26|ファッション・繊維
+ロンドン|Perfect Moment|アパレルブランド|生地（織物・編物）|素材開発マネージャー||TX26|ファッション・繊維
+ロンドン|STUDIO NICHOLSON|アパレルブランド|生地（織物・編物）|素材開発者兼バイヤー||TX26|ファッション・繊維"""
+
 out = []
-for line in R.strip().splitlines() + ['@'+x for x in H2.splitlines()]:
+for line in R.strip().splitlines() + ['@'+x for x in H2.splitlines()] + ['#'+x for x in OTHER.splitlines()]:
     cat = '食品・飲料'
     if line.startswith('@'): line = line[1:]; cat = '水素・エネルギー'
+    if line.startswith('#'): line, cat = line[1:].rsplit('|', 1)
     city, name, types, ints, detail, url, srcs = line.split('|')
     lat, lng, country, region = C[city]
     ints = [('調味料・食用油・ドレッシング・スパイス' if x == '調味料' else x) for x in ints.split(',')]

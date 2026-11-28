@@ -39,7 +39,7 @@ const EN_COUNTRY = { タイ: 'Thailand', シンガポール: 'Singapore', マレ
   オーストラリア: 'Australia', ブラジル: 'Brazil', メキシコ: 'Mexico' };
 const REGION_EN = { ASEAN: 'Southeast Asia', 南アジア: 'India', 東アジア: 'Asia', オセアニア: 'Australia', '中東・アフリカ': 'Middle East', 欧州: 'Europe', 北米: 'USA', 中南米: 'Latin America', 中央アジア: 'Central Asia' };
 
-const I = { list: [], tracking: {}, ctx: null, q: '', cat: '', region: 'すべて', type: 'すべて', st: 'すべて', sel: null, wired: false, loaded: false };
+const I = { list: [], tracking: {}, ctx: null, q: '', cat: '', region: 'すべて', type: 'すべて', st: 'すべて', field: 'すべて', sel: null, wired: false, loaded: false };
 
 function wanted() {
   const cats = new Set(I.cat ? [I.cat] : []); const words = [];
@@ -56,12 +56,13 @@ function scoreAll() {
     let s = 0; const why = [];
     m.interests.forEach((c, i) => { if (w.cats.has(c)) { s += Math.max(4 - i, 1); why.push(`${c}（${i + 1}位）`); } });
     for (const word of w.words) {
-      if ([m.name, m.detail, m.country, m.city, m.category].join(' ').toLowerCase().includes(word.toLowerCase())) { s += 2; why.push(word); }
+      if ([m.name, m.detail, m.country, m.city, m.category, m.interests.join(' ')].join(' ').toLowerCase().includes(word.toLowerCase())) { s += 2; why.push(word); }
     }
     return { m, s: w.any ? s : 1, why };
   }).filter((x) => (!w.any || x.s > 0)
     && (I.region === 'すべて' || x.m.region === I.region || x.m.country === I.region)
     && (I.type === 'すべて' || x.m.buyer_types.some((t) => t.includes(I.type)))
+    && (I.field === 'すべて' || x.m.category === I.field)
     && (I.st === 'すべて' || stOf(x.m.id) === I.st))
     .sort((a, b) => (b.s - a.s) || a.m.country.localeCompare(b.m.country, 'ja') || a.m.name.localeCompare(b.m.name));
 }
@@ -128,6 +129,7 @@ function render() {
   $('#iRegions').innerHTML = chipsHtml(REGIONS, 'ireg', I.region);
   $('#iTypes').innerHTML = chipsHtml(TYPES, 'itype', I.type);
   $('#iSts').innerHTML = chipsHtml(['すべて', ...ST], 'ist2', I.st);
+  $('#iFields').innerHTML = chipsHtml(['すべて', ...new Set(I.list.map((m) => m.category).filter(Boolean))], 'ifield', I.field);
   if (I.sel && !list.some((x) => x.m.city === I.sel)) I.sel = null;
   const nC = new Set(list.map((x) => x.m.country)).size;
   $('#iSum').innerHTML = w.any ? (list.length ? `合いそうな企業は<b>${list.length}社</b>（${nC}か国）。いちばん合うのは<b>${esc(list[0].m.name)}</b>（${esc(list[0].m.country)}）。` : '登録済みの企業には見つからなかった。下の「外部で探す」を使ってほしい。')
@@ -191,6 +193,7 @@ export async function show(ctx) {
       const r = e.target.closest('[data-ireg]'); if (r) { I.region = r.dataset.ireg; I.sel = null; render(); return; }
       const ty = e.target.closest('[data-itype]'); if (ty) { I.type = ty.dataset.itype; render(); return; }
       const s2 = e.target.closest('[data-ist2]'); if (s2) { I.st = s2.dataset.ist2; render(); return; }
+      const fd = e.target.closest('[data-ifield]'); if (fd) { I.field = fd.dataset.ifield; I.sel = null; render(); return; }
       if (e.target.closest('#iClear')) { I.sel = null; render(); return; }
       const sv = e.target.closest('[data-isave]');
       if (sv) {
