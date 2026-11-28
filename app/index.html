@@ -4,8 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>海外展開 委託案件マップ</title>
-<meta name="description" content="国・自治体の海外展開支援の委託・事務局公募を都道府県ごとに地図で見るアプリ">
+<title>委託案件マップ｜まるごと海外事業部</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="img/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#73D1F5">
+<meta name="description" content="まるごと海外事業部の社内ツール。国・自治体の海外展開支援の委託・事務局公募を地図で管理する">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
@@ -15,7 +20,7 @@
 <body>
 <nav class="nav" aria-label="メニュー">
  <div class="wrap">
-  <span class="brand">委託案件マップ</span>
+  <a class="brand" href="#map" aria-label="委託案件マップ トップへ"><img src="img/logo.png" alt="まるごと海外事業部" width="1000" height="350"><span class="tool">委託案件マップ<small>社内ツール</small></span></a>
   <button class="tab" data-tab="map" aria-current="page">地図と一覧</button>
   <button class="tab" data-tab="inbox" id="tabInbox" hidden>新着候補<span class="badge" id="inboxN" hidden></span></button>
   <span class="who" id="who"></span>
@@ -27,9 +32,15 @@
 <div id="viewMap">
 <header class="band top">
  <div class="wrap">
-  <h1>海外展開 委託案件マップ</h1>
+  <div class="hero">
+   <div>
+    <p class="kicker">まるごと海外事業部 × 日本エージェンシー</p>
+    <h1>海外展開 委託案件マップ</h1>
   <p class="lead">公募の半分以上は1〜4月に出る。来年度分は12月から仕込む。</p>
   <p class="meta">国・自治体の海外展開まわりの委託、事務局、執行団体の公募を、都道府県ごとに地図にまとめた。調査は2026年11月27日時点、金額は委託上限（税込）。</p>
+   </div>
+   <img class="heroLogo" src="img/logo.png" alt="" width="1000" height="350">
+  </div>
   <div class="kpis" id="kpis"></div>
  </div>
 </header>
@@ -122,6 +133,7 @@
 
 <footer class="band foot">
  <div class="wrap">
+  <div class="footBrand"><img src="img/logo.png" alt="まるごと海外事業部" width="1000" height="350"><p><b>委託案件マップ</b>（社内ツール）<br>運営：合同会社SandBoxConnections まるごと海外事業部</p></div>
   <p>出典は各案件の「公募ページ」。都道府県・市町村・国の公募要領、公募情報サイト、受託企業の告知から集めた。公募月は令和8年度に公募が始まった月で、来年度も同じとは限らない。</p>
   <p>0件の県は今回の調査で見つからなかったという意味で、公募がないとは限らない。相性は「調査・展示会・販売支援・伴走」を高い、インバウンドや事務局をふつう、スタートアップや大型イベントを低いとした目安。</p>
   <p id="state" role="status"></p>
