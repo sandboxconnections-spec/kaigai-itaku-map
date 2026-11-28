@@ -78,7 +78,6 @@ scripts/
    | Variables | `APP_URL` | 公開URL（通知メールのリンクに使う） |
    | Variables | `NOTIFY_TO` | 毎回受け取る人のメール（カンマ区切り。例 中村さん） |
    | Variables | `MAIL_FROM` | 送信元（例 `委託案件マップ <notice@独自ドメイン>`） |
-   | Secrets | `SUPABASE_URL` | Project URL |
    | Secrets | `SUPABASE_SERVICE_ROLE_KEY` | service_role key（**絶対に公開しない**） |
    | Secrets | `RESEND_API_KEY` | Resend の API キー |
 
