@@ -72,6 +72,13 @@ create table if not exists public.notify_log (
   primary key (case_id, days_before, sent_on)
 );
 
+-- 画面（anon / authenticated）から使えるようにする。中身は下の RLS で絞る
+grant usage on schema public to anon, authenticated;
+grant select on public.cases to anon;
+grant select, insert, update, delete on public.cases, public.case_tracking, public.candidates to authenticated;
+grant select on public.members to authenticated;
+grant execute on function public.is_member() to anon, authenticated;
+
 alter table public.members       enable row level security;
 alter table public.cases         enable row level security;
 alter table public.case_tracking enable row level security;
