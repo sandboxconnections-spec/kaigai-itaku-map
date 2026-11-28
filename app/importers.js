@@ -80,7 +80,7 @@ function cards(list) {
   $('#iList').innerHTML = shown.length ? shown.map((x, idx) => {
     const m = x.m; const t = I.tracking[m.id] || {};
     return `<article class="case fair">
-      <div class="org">${w.any ? `<span class="rank">${list.indexOf(x) + 1}</span>` : ''}${esc(m.country)}・${esc(m.city)}｜${esc(m.buyer_types.join('・'))}</div>
+      <div class="org">${w.any ? `<span class="rank">${list.indexOf(x) + 1}</span>` : ''}${esc(m.country)}・${esc(m.city)}｜${esc(m.buyer_types.join('・'))}${m.category && m.category !== '食品・飲料' ? `｜${esc(m.category)}` : ''}</div>
       <h4>${esc(m.name)}</h4>
       <div class="tags">${m.interests.map((c, i) => `<span class="tag${w.cats.has(c) ? ' fit3' : ''}">${i + 1}. ${esc(c)}</span>`).join('')}</div>
       ${m.detail ? `<p>具体的な関心：${esc(m.detail)}</p>` : ''}

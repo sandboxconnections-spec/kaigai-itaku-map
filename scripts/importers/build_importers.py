@@ -10,6 +10,12 @@ S = {  # 出典
  'SM26': ('ジェトロ食品輸出商談会 at SMTS 2026 参加バイヤー一覧', 'https://www.jetro.go.jp/ext_images/_Events/afb/SMTS2026/buyerlist1.pdf'),
  'FX26': ('ジェトロ食品輸出商談会 at FOODEX JAPAN 2026 参加バイヤー一覧', 'https://www.jetro.go.jp/ext_images/_Events/afb/buyerprofile1030.pdf'),
  'SM25': ('ジェトロ食品輸出商談会 at SMTS 2025 参加バイヤー一覧', 'https://www.jetro.go.jp/ext_images/_Events/afb/SMTS2025/buyerlist.pdf'),
+ 'SM27': ('ジェトロ食品輸出商談会 at SMTS 2027 参加バイヤー一覧', 'https://www.jetro.go.jp/ext_images/_Events/afb/SMTS2027/buyerprofile_261029.pdf'),
+ 'KS26': ('ジェトロ食品輸出商談会 in関西（2027年3月）参加バイヤー一覧', 'https://www.jetro.go.jp/ext_images/_Events/osa/2026/buyerprofile.pdf'),
+ 'TH26': ('ジェトロ食品輸出商談会 in東海（2027年2月）参加バイヤー一覧', 'https://www.jetro.go.jp/ext_images/_Events/gif/buyerlist_tokai.pdf'),
+ 'HR26': ('ジェトロ食品輸出商談会 in広島（2026年11月）参加バイヤー一覧', 'https://www.jetro.go.jp/ext_images/_Events/hir/hir26buyerlist.pdf'),
+ 'SK26': ('日本酒海外バイヤー招へい商談会 in九州（2026年11月）バイヤー一覧', 'https://www.jetro.go.jp/ext_images/_Events/fuk/2026/buyerslist_sake_kyushu.pdf'),
+ 'H226': ('水素・燃料電池分野 バイヤー招へい商談会 2026（大阪）バイヤー一覧', 'https://www.jetro.go.jp/ext_images/_Events/osa/2026/buyerprofile-2.pdf'),
 }
 
 # 都市：緯度, 経度, 国, 地域
@@ -36,49 +42,54 @@ C = {
  'ドバイ': (25.20, 55.27, 'UAE', '中東・アフリカ'), 'リヤド': (24.71, 46.68, 'サウジアラビア', '中東・アフリカ'),
  'ロッシュ・ハアイン': (32.10, 34.96, 'イスラエル', '中東・アフリカ'), 'カサブランカ': (33.57, -7.59, 'モロッコ', '中東・アフリカ'),
  'アディスアベバ': (9.03, 38.74, 'エチオピア', '中東・アフリカ'),
+ 'ブエナパーク': (33.87, -117.99, '米国', '北米'), 'ボンドゥフル': (48.61, 2.38, 'フランス', '欧州'), 'ホーフトドルプ': (52.30, 4.69, 'オランダ', '欧州'),
+ 'タリン': (59.44, 24.75, 'エストニア', '欧州'), 'バレンシア': (39.47, -0.38, 'スペイン', '欧州'), 'マカティ': (14.55, 121.02, 'フィリピン', 'ASEAN'),
+ 'オークランド': (-36.85, 174.76, 'ニュージーランド', 'オセアニア'), 'クアラルンプール': (3.14, 101.69, 'マレーシア', 'ASEAN'),
+ 'ビルバオ': (43.26, -2.93, 'スペイン', '欧州'), 'ニーダーエースターライヒ州': (48.20, 15.63, 'オーストリア', '欧州'),
+ 'ブリティッシュコロンビア州': (49.28, -123.12, 'カナダ', '北米'), 'アムステルダム': (52.37, 4.90, 'オランダ', '欧州'),
 }
 
 # 都市｜企業名｜業種｜関心品目（1位,2位,3位）｜具体品目｜URL｜出典
 R = '''
-ニューヨーク|FOOD MAISON|商社・卸売業|調味料,冷凍食品,菓子類|味噌・酢・醤油、デザート・惣菜|https://food-maison.com/|FX27
+ニューヨーク|FOOD MAISON|商社・卸売業|調味料,冷凍食品,菓子類|味噌・酢・醤油、デザート・惣菜|https://food-maison.com/|FX27,KS26
 サンパウロ|Shiki Food Service|商社・卸売業,食品加工業|健康食品,菓子類,米・雑穀・麺類|塩味スナック、インスタント飯・麺|https://www.shiki.com.br|FX27
-サンティアゴ|COMARSA SPA|商社・卸売業|調味料,飲料,レトルト食品|醤油・ソース、茶系・炭酸水|http://www.comarsa.cl|FX27
-ボゴタ|Grupo Zona K|商社・卸売業,小売業,食品加工業,外食|魚介類,精肉,米・雑穀・麺類||https://zonak.com.co/|FX27
+サンティアゴ|COMARSA SPA|商社・卸売業|調味料,飲料,レトルト食品|醤油・ソース、茶系・炭酸水|http://www.comarsa.cl|FX27,KS26
+ボゴタ|Grupo Zona K|商社・卸売業,小売業,食品加工業,外食|魚介類,精肉,米・雑穀・麺類||https://zonak.com.co/|FX27,KS26
 パナマ|CM FOOD CO|商社・卸売業,外食|酒類,調味料,冷凍食品|ワイン・日本酒、醤油・みりん・ポン酢、寿司用マグロ・サーモン|https://www.cmfoodco.com/|FX27
-シェフィールド|SushiSushi Limited|商社・卸売業,小売業,EC|調味料,酒類,米・雑穀・麺類|醤油・味噌・だし、日本酒・焼酎、日本米・そば|https://www.sushisushi.co.uk|FX27,FX26
-ブダペスト|Dynamit Kft|商社・卸売業|菓子類,飲料,製菓・製パン材料|餅・チョコ・グミ・煎餅、お茶・ラムネ、どら焼き材料・きな粉|https://www.dynamit.hu|FX27
-ポルヴォー|Agrica Ab / Porvoon Peruna|商社・卸売業|調味料,酒類,米・雑穀・麺類|醤油・酢、ノンアルコール含む|https://www.porvoonperuna.fi/yhteystiedot|FX27
+シェフィールド|SushiSushi Limited|商社・卸売業,小売業,EC|調味料,酒類,米・雑穀・麺類|醤油・味噌・だし、日本酒・焼酎、日本米・そば|https://www.sushisushi.co.uk|FX27,FX26,KS26
+ブダペスト|Dynamit Kft|商社・卸売業|菓子類,飲料,製菓・製パン材料|餅・チョコ・グミ・煎餅、お茶・ラムネ、どら焼き材料・きな粉|https://www.dynamit.hu|FX27,KS26
+ポルヴォー|Agrica Ab / Porvoon Peruna|商社・卸売業|調味料,酒類,米・雑穀・麺類|醤油・酢、ノンアルコール含む|https://www.porvoonperuna.fi/yhteystiedot|FX27,KS26
 タシケント|FE LLC Balton Trading (Asia)|商社・卸売業|冷凍食品,缶詰・瓶詰・粉類・乾物,米・雑穀・麺類|水産品・水産加工品|https://www.baltontrading.com/en/|FX27
 北京|北京潤東誠泰貿易有限公司|商社・卸売業|酒類,飲料,米・雑穀・麺類|日本酒、果汁、米||FX27
 バンコク|Daisho (Thailand) Co., Ltd.|商社・卸売業|菓子類,冷凍食品,水産加工品|スイーツ・スナック、小売・業務用・EC向け冷凍|https://daishothai.com/|FX27
 ジャカルタ|PT Indosps Bogatama Sukses|商社・卸売業|冷凍食品,調味料,魚介類|ハラールうどん・ラーメン、ハラル調味料・ドレッシング、ホタテ・いくら|https://indosps.co.id/|FX27
 シンガポール|Compass Group Singapore Pte Ltd|外食|缶詰・瓶詰・粉類・乾物,菓子類,健康食品|和食調理用食材|https://www.compass-group.com/en/index.html|FX27
 ハノイ|AMISU SERVICES SUPPLYING COMPANY LIMITED|商社・卸売業|ベビー・マタニティ食品,製菓・製パン材料,冷凍食品|アイスクリーム・ピザ|http://amisu.com.vn/home/|FX27
-ダッカ|Unimart Ltd.|小売業|米・雑穀・麺類,菓子類,飲料|コシヒカリ・うどん・ラーメン、チョコ・せんべい|https://www.unimart.online|FX27
+ダッカ|Unimart Ltd.|小売業|米・雑穀・麺類,菓子類,飲料|コシヒカリ・うどん・ラーメン、チョコ・せんべい|https://www.unimart.online|FX27,KS26
 シドニー|Fino Foods Pty Ltd|商社・卸売業|米・雑穀・麺類,調味料,精肉|コシヒカリ米、味噌、牛肉|https://www.finofoods.com.au|FX27
-ドバイ|BIDFOOD MIDDLE EAST|商社・卸売業,外食|米・雑穀・麺類,水産加工品,調味料|カニ風味かまぼこ・ホタテ・いくら|https://www.bidfoodme.com/|FX27
-イスタンブール|Bonservis|商社・卸売業,小売業|缶詰・瓶詰・粉類・乾物,米・雑穀・麺類,冷凍食品|ソース類・醤油、ラーメン麺・抹茶、水産物・マッシュルーム|https://www.bonservis.com/|FX27
-サンパウロ|TRADBRAS IMPORTAÇÃO E EXPORTAÇÃO LTDA (JFC BRASIL)|商社・卸売業|冷凍食品,菓子類,調味料||https://jfctradbras.com.br/|TK26
+ドバイ|BIDFOOD MIDDLE EAST|商社・卸売業,外食|米・雑穀・麺類,水産加工品,調味料|カニ風味かまぼこ・ホタテ・いくら|https://www.bidfoodme.com/|FX27,KS26
+イスタンブール|Bonservis|商社・卸売業,小売業|缶詰・瓶詰・粉類・乾物,米・雑穀・麺類,冷凍食品|ソース類・醤油、ラーメン麺・抹茶、水産物・マッシュルーム|https://www.bonservis.com/|FX27,KS26
+サンパウロ|TRADBRAS IMPORTAÇÃO E EXPORTAÇÃO LTDA (JFC BRASIL)|商社・卸売業|冷凍食品,菓子類,調味料||https://jfctradbras.com.br/|TK26,HR26
 ブエノスアイレス|TOA SHOJI SRL|商社・卸売業|調味料,酒類,飲料||https://toashoji.com.ar/|TK26
-キト|Datu Gourmet|商社・卸売業,小売業,外食|魚介類,缶詰・瓶詰・粉類・乾物,菓子類||https://www.datugourmet.com|TK26
-ヌエボレオン|TOTS GLOBAL (GMG TOTS SA DE CV)|商社・卸売業,食品加工業|飲料,冷凍食品,米・雑穀・麺類||https://www.totsglobal.com|TK26
+キト|Datu Gourmet|商社・卸売業,小売業,外食|魚介類,缶詰・瓶詰・粉類・乾物,菓子類||https://www.datugourmet.com|TK26,HR26
+ヌエボレオン|TOTS GLOBAL (GMG TOTS SA DE CV)|商社・卸売業,食品加工業|飲料,冷凍食品,米・雑穀・麺類||https://www.totsglobal.com|TK26,HR26
 ロンドン|Longdan Ltd|商社・卸売業,小売業|菓子類,飲料,米・雑穀・麺類||https://longdan.co.uk/|TK26
-プラハ|HANA TRADING s.r.o. (SUSI.CZ)|商社・卸売業,小売業|米・雑穀・麺類,調味料,野菜・フルーツ||https://www.susi.cz/|TK26
+プラハ|HANA TRADING s.r.o. (SUSI.CZ)|商社・卸売業,小売業|米・雑穀・麺類,調味料,野菜・フルーツ||https://www.susi.cz/|TK26,HR26
 ブカレスト|JAPANOS FRIENDS SA|外食|調味料,米・雑穀・麺類,缶詰・瓶詰・粉類・乾物||https://www.japanos.ro|TK26
 ソフィア|LA DOSE ORGANIC LTD.|商社・卸売業,食品加工業|健康食品,製菓・製パン材料,調味料||https://ladoseorganic.com|TK26
-メンドリシオ|Kitsune Trading SAGL|商社・卸売業,小売業|酒類,調味料,飲料||https://kitsunetrading.ch|TK26
+メンドリシオ|Kitsune Trading SAGL|商社・卸売業,小売業|酒類,調味料,飲料||https://kitsunetrading.ch|TK26,HR26
 ギプスコア|EUSKALASIA S.L.|商社・卸売業,小売業,外食|調味料,米・雑穀・麺類,飲料||https://www.euskalasia.com|TK26
-大連|桐澤商貿(大連)有限公司|商社・卸売業|調味料,飲料,冷凍食品,酒類|||TK26,FX26,SM25
-ムンバイ|Land Craft Retail Pvt Ltd (Food Square)|商社・卸売業,小売業,外食|菓子類,飲料,魚介類||https://foodsquare.co.in/|TK26
+大連|桐澤商貿(大連)有限公司|商社・卸売業|調味料,飲料,冷凍食品,酒類|||TK26,FX26,SM25,HR26
+ムンバイ|Land Craft Retail Pvt Ltd (Food Square)|商社・卸売業,小売業,外食|菓子類,飲料,魚介類||https://foodsquare.co.in/|TK26,HR26
 ジャカルタ|PT Sumber Mutu Utama (Djarum Group)|商社・卸売業,小売業,外食|菓子類,飲料,調味料||https://sumbermutu.com/|TK26
 コッテ|Doopatha Foods (Pvt) Ltd|商社・卸売業,外食|飲料,レトルト食品,米・雑穀・麺類||https://www.doopathafoods.com|TK26
-ホーチミン|LOTUS FOOD GROUP JSC|商社・卸売業,小売業,食品加工業,外食|飲料,パン・シリアル・ジャム・はちみつ,米・雑穀・麺類||https://www.lotusgroup.com.vn|TK26
+ホーチミン|LOTUS FOOD GROUP JSC|商社・卸売業,小売業,食品加工業,外食|飲料,パン・シリアル・ジャム・はちみつ,米・雑穀・麺類||https://www.lotusgroup.com.vn|TK26,HR26
 ロッシュ・ハアイン|worldwidewonders Ltd|商社・卸売業|菓子類,飲料,酒類||https://www.worldwidewonders.co.il/|TK26
-リヤド|WASL WAY TRADING CO.|商社・卸売業,小売業|調味料,冷凍食品,菓子類||http://www.waslway.com/|TK26
+リヤド|WASL WAY TRADING CO.|商社・卸売業,小売業|調味料,冷凍食品,菓子類||http://www.waslway.com/|TK26,HR26
 レッドウッドシティー|Hell Ya Foods, LLC|商社・卸売業|米・雑穀・麺類,菓子類|麺類|https://www.hellyafoods.com/|SM26
 サンパウロ|COMERCIAL MARUKAI LTDA.|商社・卸売業,小売業,食品加工業,外食|製菓・製パン材料,調味料||https://www.marukai.com.br/|SM26
 メキシコシティ|KUME IMPORTACIONES, SA DE CV|商社・卸売業|缶詰・瓶詰・粉類・乾物,米・雑穀・麺類,飲料||https://www.kume.com.mx/|SM26
-ロンドン|Japan Food Express UK & Germany|商社・卸売業,小売業,食品加工業,外食|米・雑穀・麺類,冷凍食品,酒類||http://www.japanfoodexpress.com/|SM26
+ロンドン|Japan Food Express UK & Germany|商社・卸売業,小売業,食品加工業,外食|米・雑穀・麺類,冷凍食品,酒類||http://www.japanfoodexpress.com/|SM26,SM27
 パリ|FOODEX SAS|商社・卸売業|魚介類,調味料,水産加工品,菓子類,飲料||https://www.foodex-group.eu/|SM26,SM25
 キーウ|FOZZY COMMERCE|商社・卸売業,小売業,食品加工業,外食|米・雑穀・麺類,菓子類,酒類||https://www.fozzy.ua/|SM26
 ブレンビー|Janax A/S|商社・卸売業,小売業|飲料,調味料,菓子類||https://janax.eu/|SM26
@@ -100,7 +111,7 @@ R = '''
 ローマ|Nipponia srl|商社・卸売業|米・雑穀・麺類,水産加工品,菓子類||https://www.nipponia.it|FX26
 ミュンヘンシュタイン|The Asia Company S.A|商社・卸売業|調味料,飲料,酒類||https://theasiacompany.ch/|FX26
 ダッカ|NOOR TRADE HOUSE|商社・卸売業|魚介類,調味料,菓子類||https://www.noortradebd.com/|FX26
-ジャカルタ|CV. LIBRA FOOD SERVICE|商社・卸売業,小売業,外食|菓子類,レトルト食品,調味料||https://www.libra-food.com/id/|FX26
+ジャカルタ|CV. LIBRA FOOD SERVICE|商社・卸売業,小売業,外食|菓子類,レトルト食品,調味料||https://www.libra-food.com/id/|FX26,SM27
 セランゴール|Daisho Food (M) Sdn Bhd|商社・卸売業,小売業,外食|冷凍食品,酒類,水産加工品,調味料,缶詰・瓶詰・粉類・乾物,菓子類|和牛・シーフード・Ready to Eat|https://shojikiya.com.my/|FX26,SM25
 パラニャケ|Hightower Inc|商社・卸売業,小売業,外食|冷凍食品,菓子類,調味料||https://www.hightower.com.ph/|FX26
 ホーチミン|Gourmet Distribution Co.,LTD (Annam Gourmet Market)|小売業|健康食品,菓子類,魚介類||https://shop.annam-gourmet.com/|FX26
@@ -114,19 +125,47 @@ R = '''
 プラハ|Tako Foods s.r.o.|商社・卸売業|菓子類,米・雑穀・麺類,野菜・フルーツ||https://www.takofoods.cz/en/|SM25
 グレーヴェンブローホ|Kim's Asia Import - Export GmbH|商社・卸売業,小売業,外食|菓子類,レトルト食品,調味料||https://www.kimsasia.de/|SM25
 上海|上海施狄貿易有限公司（City Super Shanghai）|小売業|菓子類,調味料,酒類|||SM25
-バンコク|PRAIRIE MARKETING LIMITED|商社・卸売業|菓子類,米・雑穀・麺類,調味料||https://www.prairiem.com|SM25
+バンコク|PRAIRIE MARKETING LIMITED|商社・卸売業|菓子類,米・雑穀・麺類,調味料||https://www.prairiem.com|SM25,SM27
 プノンペン|Chip Mong Retail Co., Ltd|商社・卸売業,小売業,食品加工業,外食|菓子類,酒類,飲料||https://www.chipmong.com/en/chip-mong-retail/|SM25
 スラバヤ|PT Yobo Food Indonesia|商社・卸売業,食品加工業|菓子類,魚介類,飲料|||SM25
+ブエナパーク|99 RANCH MARKET|商社・卸売業,小売業|冷凍食品,菓子類,健康食品|冷凍うどん・餃子・アイス、チップス・ビスケット、サプリメント|https://www.99ranch.com/|SM27
+サンパウロ|URIZUN COMERCIAL LTDA.|商社・卸売業,小売業|菓子類,米・雑穀・麺類,飲料|米菓、うどん・素麺・ラーメン、ジュース・緑茶・缶コーヒー|https://www.urizun.com.br|SM27
+ブエノスアイレス|NUEVA CASA JAPONESA / KOMETO|商社・卸売業,小売業,外食|菓子類,調味料,飲料|スナック菓子、ノンアルコール飲料|https://casajaponesa.com.ar/|SM27,TH26
+サンティアゴ|Halosur|商社・卸売業|冷凍食品,冷蔵食品,魚介類|かにかま・稲荷ずし・わさび・抹茶・柚子果汁|https://halosur.cl/|SM27
+ボンドゥフル|S.A.S ACE FOOD|商社・卸売業,小売業,外食|冷凍食品,菓子類,健康食品|和スイーツ・アイス・冷凍うどん、豆乳・醤油・納豆|https://www.acemartmall.com|SM27
+ホーフトドルプ|Oriental Holding Europe|商社・卸売業,小売業,食品加工業|菓子類,魚介類,米・雑穀・麺類|冷凍帆立・冷凍牡蠣、米・インスタント麺|https://www.orientalwebshop.nl/en/|SM27,TH26
+タリン|Falcon Japan OÜ|商社・卸売業,食品加工業,外食|調味料,酒類,製菓・製パン材料|カレー粉、梅酒・日本酒・リキュール|https://www.tokumaru.ee/|SM27,TH26
+バレンシア|XOUWA|商社・卸売業|飲料,調味料,米・雑穀・麺類|日本酒・焼酎・お茶、醤油・味噌・みりん、日本米・そば・うどん|https://www.xouwa.com/|SM27,TH26
+大連|大連翰哲国際貿易有限公司|商社・卸売業|菓子類,調味料,米・雑穀・麺類|クッキー・チョコ、わさび・醤油、素麺・うどん・ラーメン||SM27,TH26
+ムンバイ|Istore Direct Trading Pvt Ltd (Urban Platter)|商社・卸売業,小売業,EC|調味料,菓子類|七味・ふりかけ・味噌・梅干し、酢・醤油・カレー・ゆずパウダー、米菓|https://www.urbanplatter.com|SM27,TH26
+セランゴール|MAMAMI SHOPPE (M) SDN BHD|商社・卸売業|健康食品,製菓・製パン材料,缶詰・瓶詰・粉類・乾物|大豆パウダー・大豆たんぱく・プロテインスナック、低グルテン小麦粉|https://www.mamami4u.com/|SM27,TH26
+マカティ|FUDFASH INC.|商社・卸売業|菓子類,飲料|チョコレート・ビスケット・クッキー、ジュース|https://www.fudfash.com|SM27
+オークランド|TOKYO FOOD CO., LTD.|商社・卸売業,小売業|冷蔵食品,菓子類,調味料|寿司ネタ・魚介類の冷凍、付加価値の高い菓子|https://tokyofood.co.nz/|SM27,TH26
+ドバイ|QKO FOODSTUFF TRADING LLC|商社・卸売業,小売業|菓子類,冷凍食品|チョコ・ビスケット・米菓・せんべい・あられ、冷凍麺・餃子|https://www.qkoasianmarket.com/|SM27
+イスタンブール|GURI ICECEK SANAYI TICARET ANONIM SIRKETI|商社・卸売業|酒類,飲料,調味料|日本酒・焼酎、柚子ソーダ・抹茶、醤油・ぽん酢・味噌|https://guri.com.tr/|SM27,TH26
+バンコク|S.K. Liquor Limited Partnership|商社・卸売業|酒類|日本酒・リキュール・焼酎|https://www.skliquor.com|SK26
+クアラルンプール|Dajin Beverages Sdn Bhd|商社・卸売業,小売業,外食|酒類|日本酒・焼酎・リキュール|https://dajin.com.my/|SK26
+シンガポール|Seven Grains Pte Ltd|外食|酒類|日本酒・リキュール・焼酎（店舗：tanoke、tachinomiya）|https://www.tanoke.sg/|SK26
+メルボルン|Gojin Enterprise Pty Ltd|商社・卸売業,小売業,外食|酒類|日本酒・リキュール・ウイスキー|https://www.sakedokoronamara.com.au|SK26
 '''
 
+# 食品以外：水素・燃料電池分野（大阪の商談会）
+H2 = """ビルバオ|IDOM Consulting, Engineering, Architecture, S.A.U.|エンジニアリング|水電解装置,高圧コンプレッサー,大容量貯蔵システム|PEM・アルカリ・SOE型の水電解装置|https://www.idom.com|H226
+ニーダーエースターライヒ州|HydroSolid GmbH|水素貯蔵・エネルギー|水電解装置,パワーエレクトロニクス機器,水素ハンドリング・安全機器||https://hydrosolid.com/|H226
+ブリティッシュコロンビア州|Hydra Energy Canada Corporation|水素供給・車両改造|水素製造装置,水素貯蔵,圧力機器|圧力容器・コンプレッサー・バルブ|https://www.hydraenergy.com/|H226
+ブリティッシュコロンビア州|Quantum Technology Corp.|水素精製・液化装置メーカー|コンプレッサー,水素燃焼機器,バルブ|ポンプ・液面センサー等も含む|https://quantum-technology.com/|H226
+アムステルダム|ECOLOG EOS B.V.|液化水素輸送・ターミナル|水素の輸送・貯蔵向け部品・機器||https://www.ecolog.earth/|H226"""
+
 out = []
-for line in R.strip().splitlines():
+for line in R.strip().splitlines() + ['@'+x for x in H2.splitlines()]:
+    cat = '食品・飲料'
+    if line.startswith('@'): line = line[1:]; cat = '水素・エネルギー'
     city, name, types, ints, detail, url, srcs = line.split('|')
     lat, lng, country, region = C[city]
     ints = [('調味料・食用油・ドレッシング・スパイス' if x == '調味料' else x) for x in ints.split(',')]
     src = [S[k] for k in srcs.split(',')]
     iid = 'i_' + hashlib.md5(name.lower().encode()).hexdigest()[:10]
-    out.append(dict(id=iid, name=name, country=country, city=city, region=region, lat=lat, lng=lng, category='食品・飲料',
+    out.append(dict(id=iid, name=name, country=country, city=city, region=region, lat=lat, lng=lng, category=cat,
                     buyer_types=types.split(','), interests=ints, detail=detail, url=url if url.startswith('http') else '',
                     source='、'.join(s[0] for s in src), source_url=src[0][1]))
 ids = [o['id'] for o in out]; assert len(ids) == len(set(ids)), 'duplicate'
