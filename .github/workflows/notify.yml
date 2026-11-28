@@ -1,0 +1,22 @@
+name: 締切通知
+on:
+  schedule:
+    - cron: "7 23 * * *"   # 毎朝 8:07（日本時間）
+  workflow_dispatch:
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/notify.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
+          NOTIFY_TO: ${{ vars.NOTIFY_TO }}
+          APP_URL: ${{ vars.APP_URL }}

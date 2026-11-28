@@ -1,0 +1,107 @@
+# 海外展開 委託案件マップ（Webアプリ）
+
+国・自治体の海外展開まわりの委託、事務局、執行団体の公募を、都道府県ごとに地図で見るアプリ。
+URL を知っていれば誰でも閲覧でき、登録メンバー（SBC・日本エージェンシー）はログインすると次のことができる。
+
+| 機能 | 内容 |
+|---|---|
+| 社内の状況 | 未検討／検討中／応募予定／応募済み／受託／見送り を案件ごとに記録 |
+| 担当者とメモ | 担当者（メンバーから選ぶ）、締切日、メモ（メンバーだけが見られる） |
+| 締切の通知 | 「検討中」「応募予定」の案件を、締切の7・3・1日前と当日の朝8時にメール |
+| 公募の定期チェック | 登録した公募ページを巡回し、新しいリンクを「新着候補」に入れる（12〜4月は毎週月曜、5〜11月は毎月1日） |
+| 案件の追加 | 手入力、または新着候補から「採用して追加」 |
+
+設定をしないで開くと **デモモード**（調査した80件を表示、状況やメモはその端末にだけ保存）で動く。
+
+## 構成
+
+```
+app/                 公開するページ（GitHub Pages）
+  index.html, app.js, style.css
+  config.js          Supabase の URL と anon key（空ならデモモード）
+  data/seed.json     調査データ（2026年11月27日時点、80件）
+  data/japan.json    都道府県の地図データ
+supabase/
+  schema.sql         テーブルと権限（最初に1回）
+  seed.sql           調査データの投入（schema のあとに1回）
+scripts/
+  notify.mjs         締切通知
+  crawl.mjs          公募の定期チェック
+  sources.json       巡回する公募ページの一覧（ここを足していく）
+.github/workflows/
+  pages.yml          app/ を GitHub Pages に公開
+  notify.yml         締切通知（毎朝）
+  crawl.yml          定期チェック
+```
+
+誰が何を見られるか（Supabase の RLS で強制）
+
+| データ | 閲覧 | 編集 |
+|---|---|---|
+| 案件（公開情報・締切日） | 誰でも | メンバーだけ |
+| 状況・担当者・メモ | メンバーだけ | メンバーだけ |
+| 新着候補 | メンバーだけ | メンバーだけ |
+| メンバー名簿 | メンバーだけ | Supabase の管理画面だけ |
+
+## セットアップ（30〜40分）
+
+### 1. Supabase
+
+1. 新しいプロジェクトを作る（PASSAGE とは分ける。リージョンは Tokyo）。
+2. SQL Editor で `supabase/schema.sql` → `supabase/seed.sql` の順に実行する。
+3. 同じく SQL Editor でメンバーを登録する。
+   ```sql
+   insert into public.members (email, name, org) values
+     ('中村さんのメール', '中村', 'SBC'),
+     ('岡本さんのメール', '岡本', 'SBC'),
+     ('エージェンシー担当のメール', '担当者名', '日本エージェンシー');
+   ```
+4. Authentication → URL Configuration の **Site URL** と **Redirect URLs** に、公開する URL（例 `https://<ユーザー名>.github.io/kaigai-itaku-map/`）を入れる。
+5. Project Settings → API で次の3つを控える：Project URL、anon public key、service_role key。
+
+### 2. メール（Resend）
+
+1. Resend に登録し、送信元ドメイン（例 sandboxconnections の独自ドメイン）を追加する。表示された DNS レコードをお名前.com に登録する。
+2. API キーを作って控える。
+3. ログイン用メールも同じ Resend から送ると届きやすい：Supabase の Authentication → Emails → SMTP Settings に Resend の SMTP 情報を入れる（Supabase 標準の送信は1時間あたりの上限が小さい。上限値は要確認）。
+
+### 3. GitHub
+
+1. このフォルダを新しいリポジトリ（例 `kaigai-itaku-map`）として push する。無料プランで Pages を使うならリポジトリは公開にする（非公開での Pages は有料プラン。要確認）。公開しても秘密の鍵はコードに入っていない。
+2. Settings → Pages → Source を **GitHub Actions** にする。
+3. Settings → Secrets and variables → Actions に登録する。
+
+   | 種類 | 名前 | 値 |
+   |---|---|---|
+   | Variables | `SUPABASE_URL` | Project URL |
+   | Variables | `SUPABASE_ANON_KEY` | anon public key（公開してよい鍵） |
+   | Variables | `APP_URL` | 公開URL（通知メールのリンクに使う） |
+   | Variables | `NOTIFY_TO` | 毎回受け取る人のメール（カンマ区切り。例 中村さん） |
+   | Variables | `MAIL_FROM` | 送信元（例 `委託案件マップ <notice@独自ドメイン>`） |
+   | Secrets | `SUPABASE_URL` | Project URL |
+   | Secrets | `SUPABASE_SERVICE_ROLE_KEY` | service_role key（**絶対に公開しない**） |
+   | Secrets | `RESEND_API_KEY` | Resend の API キー |
+
+4. Actions タブで「公開（GitHub Pages）」を手動実行する。数分で URL が出る。
+5. 「締切通知」「公募の定期チェック」も一度手動実行して、ログに失敗がないか確かめる。
+
+独自ドメイン（例 `itaku.独自ドメイン`）にするときは、Pages の Custom domain に入れ、お名前.com で CNAME を `<ユーザー名>.github.io` に向ける。そのあと Supabase の Redirect URLs も新しいURLに直す。
+
+## 使い方
+
+- **ログイン**：右上の「ログイン」→ メールアドレス → 届いたリンクを開く。名簿にないアドレスは閲覧だけになる。
+- **締切を入れる**：案件カードの「担当・締切・メモ」で締切日を入れて保存。状況を「検討中」か「応募予定」にすると通知の対象になり、画面上部の「締切が近い案件」にも出る。
+- **新着候補**：上部の「新着候補」タブ。中身を確かめて「採用して追加」か「対象外」。
+- **巡回先を増やす**：`scripts/sources.json` に1件ずつ足す。
+
+  ```json
+  { "label": "富山県 公募型プロポーザル", "url": "https://...", "pref": "16" }
+  ```
+  `pref` は都道府県コード（国は `"00"`）。一覧ページから年別ページなどをたどるときは `"follow": "2027年"` のように、たどるリンクの文字を正規表現で書く。
+
+## 注意
+
+- `sources.json` の初期4件のうち、農水省・観光庁の3件は2026年11月時点でページの存在を確かめた。経産省の公募ページは確認できていない（要確認）。都道府県は公募の一覧ページが県ごとにばらばらなので、狙う県（石川・富山・福井など）から足していく。
+- 巡回は「海外・輸出・販路・インバウンド…」と「公募・委託・プロポーザル…」の両方を含むリンクを拾う単純な仕組み。取りこぼしと関係ない候補は出る前提で、最後は人が判断する。
+- Supabase の無料プランは一定期間アクセスがないと停止する（期間は要確認）。毎朝の締切通知が Supabase にアクセスするので、通常は止まらない。
+- 調査データの公募月・金額は令和8年度の実績で、来年度も同じとは限らない。

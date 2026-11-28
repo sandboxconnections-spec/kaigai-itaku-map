@@ -1,0 +1,34 @@
+name: 公開（GitHub Pages）
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      # リポジトリ変数に Supabase の URL と anon key があれば config.js をそれで書き換える
+      - name: config.js を作る
+        if: ${{ vars.SUPABASE_URL != '' && vars.SUPABASE_ANON_KEY != '' }}
+        run: |
+          cat > app/config.js <<EOF
+          window.APP_CONFIG = { supabaseUrl: "${{ vars.SUPABASE_URL }}", supabaseAnonKey: "${{ vars.SUPABASE_ANON_KEY }}" };
+          EOF
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app
+      - id: deployment
+        uses: actions/deploy-pages@v4

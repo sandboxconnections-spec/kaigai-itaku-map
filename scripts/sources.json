@@ -1,0 +1,24 @@
+[
+  {
+    "label": "農林水産省 補助事業参加者の公募",
+    "url": "https://www.maff.go.jp/j/supply/hozyo/index.html",
+    "pref": "00"
+  },
+  {
+    "label": "観光庁 公募情報",
+    "url": "https://www.mlit.go.jp/kankocho/yosan_choutatst/kobo_index.html",
+    "pref": "00",
+    "follow": "20[2-9][0-9]年"
+  },
+  {
+    "label": "観光庁 入札・契約情報（企画競争）",
+    "url": "https://www.mlit.go.jp/kankocho/soshiki/nyusatsukeiyaku/index.html",
+    "pref": "00",
+    "follow": "企画競争実施の公示"
+  },
+  {
+    "label": "経済産業省 公募情報（要確認）",
+    "url": "https://www.meti.go.jp/information/publicoffer/index.html",
+    "pref": "00"
+  }
+]

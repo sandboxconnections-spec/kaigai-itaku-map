@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>海外展開 委託案件マップ</title>
+<meta name="description" content="国・自治体の海外展開支援の委託・事務局公募を都道府県ごとに地図で見るアプリ">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="config.js"></script>
+</head>
+<body>
+<nav class="nav" aria-label="メニュー">
+ <div class="wrap">
+  <span class="brand">委託案件マップ</span>
+  <button class="tab" data-tab="map" aria-current="page">地図と一覧</button>
+  <button class="tab" data-tab="inbox" id="tabInbox" hidden>新着候補<span class="badge" id="inboxN" hidden></span></button>
+  <span class="who" id="who"></span>
+  <button class="btn" id="bLogin">ログイン</button>
+ </div>
+</nav>
+<div class="demo" id="demo" hidden>デモモードで動いています。状況やメモはこの端末にだけ保存されます（config.js に Supabase を設定すると共有されます）。</div>
+
+<div id="viewMap">
+<header class="band top">
+ <div class="wrap">
+  <h1>海外展開 委託案件マップ</h1>
+  <p class="lead">公募の半分以上は1〜4月に出る。来年度分は12月から仕込む。</p>
+  <p class="meta">国・自治体の海外展開まわりの委託、事務局、執行団体の公募を、都道府県ごとに地図にまとめた。調査は2026年11月27日時点、金額は委託上限（税込）。</p>
+  <div class="kpis" id="kpis"></div>
+ </div>
+</header>
+
+<section class="band" id="soonBox" hidden style="padding-bottom:0">
+ <div class="wrap">
+  <h2>締切が近い案件</h2>
+  <p class="note">「検討中」「応募予定」で、締切まで30日以内のもの。</p>
+  <div class="soon" id="soon"></div>
+ </div>
+</section>
+
+<main class="band">
+ <div class="wrap main">
+  <section aria-label="地図">
+   <div class="fig" id="fig"><svg id="map" role="group" aria-label="都道府県別の案件数"></svg><div class="tip" id="tip"></div></div>
+   <div class="legend" id="legend"></div>
+   <div class="natl">
+    <button class="btn" id="bNat" aria-pressed="false">国の案件</button>
+    <button class="btn" id="bAll" aria-pressed="true">全国をまとめて見る</button>
+   </div>
+  </section>
+  <section class="panel" aria-label="絞り込みと案件">
+   <div class="filters">
+    <div><span class="f">分野</span><div class="chips" id="cats"></div></div>
+    <div><span class="f">日本エージェンシー・SBCとの相性</span><div class="chips" id="fits"></div></div>
+    <div id="stWrap" hidden><span class="f">社内の状況</span><div class="chips" id="sts"></div></div>
+    <div><label class="f" for="q">キーワード（国名・品目・発注者など）</label><input id="q" type="search" placeholder="例：シンガポール、日本酒、商談会"></div>
+   </div>
+   <div class="selhead"><h3 id="selName">全国</h3><span id="selCount"></span></div>
+   <div class="list" id="list"></div>
+  </section>
+ </div>
+</main>
+
+<section class="band" style="background:var(--panel)">
+ <div class="wrap">
+  <h2>公募カレンダー：1〜4月が山になる</h2>
+  <p class="note">令和8年度の公募が始まった月の件数。例年ほぼ同じ月に出るので、来年の目安になる。棒を押すとその月の案件に絞り込める。</p>
+  <div class="cal" id="cal"></div>
+  <div class="calnote">
+   <div><b>12〜1月：情報収集</b><br>国（経産省・農水省・観光庁）の執行団体と事務局の公募が1月から始まる。前年の公募要領を読んで体制を組んでおく。</div>
+   <div><b>2〜4月：県の本番</b><br>県は予算成立前の2〜3月と新年度の4月に一斉に出す。展示会出展、海外での販売促進、伴走支援が中心。</div>
+   <div><b>5〜9月：追加の公募</b><br>補正予算や連携事業（北陸三県、九州の連携など）が続く。インバウンドの招へい事業も夏に多い。</div>
+  </div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap">
+  <h2>案件の一覧</h2>
+  <p class="note">上の絞り込みがそのまま効く。見出しを押すと並べ替える。</p>
+  <div class="scroll"><table class="stack"><thead><tr id="thead"></tr></thead><tbody id="tbody"></tbody></table></div>
+ </div>
+</section>
+
+<section class="band" style="padding-top:0" id="addSec" hidden>
+ <div class="wrap">
+  <details id="addBox">
+   <summary>案件を追加する</summary>
+   <form id="addForm" class="form">
+    <div><label class="f" for="fPref">地域</label><select id="fPref" required></select></div>
+    <div><label class="f" for="fOrg">発注者</label><input id="fOrg" required maxlength="60" placeholder="例：石川県"></div>
+    <div class="wide"><label class="f" for="fTitle">案件名</label><input id="fTitle" required maxlength="160"></div>
+    <div><label class="f" for="fCat">分野</label><select id="fCat"></select></div>
+    <div><label class="f" for="fMkt">対象国</label><input id="fMkt" maxlength="60" placeholder="例：タイ・ベトナム"></div>
+    <div><label class="f" for="fBud">上限（万円、税込）</label><input id="fBud" type="number" min="0" step="1" inputmode="numeric"></div>
+    <div><label class="f" for="fMon">公募が始まる月</label><select id="fMon"></select></div>
+    <div><label class="f" for="fDl">締切日</label><input id="fDl" type="date"></div>
+    <div><label class="f" for="fFit">相性</label><select id="fFit"><option value="3">高い</option><option value="2" selected>ふつう</option><option value="1">低い</option></select></div>
+    <div class="wide"><label class="f" for="fUrl">公募ページのURL（https://）</label><input id="fUrl" type="url" placeholder="https://"></div>
+    <div class="wide"><label class="f" for="fNote">メモ（公開される）</label><input id="fNote" maxlength="200"></div>
+    <div class="wide"><button class="btn" type="submit" id="fBtn">追加する</button> <span class="note" id="fMsg" role="status"></span></div>
+   </form>
+  </details>
+ </div>
+</section>
+</div>
+
+<div id="viewInbox" hidden>
+ <section class="band">
+  <div class="wrap">
+   <h2>新着候補</h2>
+   <p class="note">登録した公募ページ（scripts/sources.json）を、12〜4月は毎週月曜、5〜11月は毎月1日に巡回し、「海外・輸出・販路・インバウンド」などと「公募・委託・プロポーザル」などの両方を含む新しいリンクを集めている。「採用して追加」を押すと案件の追加画面に転記される。</p>
+   <div class="chips" id="inboxFilter" style="margin:12px 0"></div>
+   <div class="soon" id="inbox"></div>
+  </div>
+ </section>
+</div>
+
+<footer class="band foot">
+ <div class="wrap">
+  <p>出典は各案件の「公募ページ」。都道府県・市町村・国の公募要領、公募情報サイト、受託企業の告知から集めた。公募月は令和8年度に公募が始まった月で、来年度も同じとは限らない。</p>
+  <p>0件の県は今回の調査で見つからなかったという意味で、公募がないとは限らない。相性は「調査・展示会・販売支援・伴走」を高い、インバウンドや事務局をふつう、スタートアップや大型イベントを低いとした目安。</p>
+  <p id="state" role="status"></p>
+ </div>
+</footer>
+
+<dialog id="dLogin">
+ <form id="loginForm" method="dialog">
+  <h2 style="font-size:22px">メンバーのログイン</h2>
+  <p class="note">登録されたメールアドレスに、ログイン用のリンクを送る。パスワードは使わない。</p>
+  <label class="f" for="lEmail">メールアドレス</label>
+  <input id="lEmail" type="email" required autocomplete="email">
+  <p class="note" id="lMsg" role="status"></p>
+  <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="lSend" value="send">リンクを送る</button><button class="btn" value="cancel" formnovalidate id="lCancel">閉じる</button></div>
+ </form>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

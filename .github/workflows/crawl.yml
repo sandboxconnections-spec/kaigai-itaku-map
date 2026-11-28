@@ -1,0 +1,19 @@
+name: 公募の定期チェック
+on:
+  schedule:
+    - cron: "13 0 * 12,1,2,3,4 1"   # 12〜4月（公募の山）は毎週月曜 9:13（日本時間）
+    - cron: "13 0 1 5-11 *"         # 5〜11月は毎月1日 9:13
+  workflow_dispatch:
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/crawl.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
