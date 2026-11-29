@@ -341,3 +341,20 @@ table.plan tr.ok td{background:rgba(115,209,245,.18)}
  dialog.wide{width:100%;max-width:none;height:100%;max-height:none;margin:0;border-radius:0;border:0;padding:14px}
  .pplan td:nth-child(4){min-width:0}
 }
+
+/* 参加企業の詳細（調査した国・概況調査） */
+.ovb-badge{display:inline-block;font-size:11px;font-weight:700;color:#004CA1;background:#D6F1FC;border-radius:999px;padding:1px 8px;margin-top:4px}
+.matrix tbody th .ovb-badge{display:inline-block;margin-top:3px}
+#dDetail .dmeta{color:var(--sub);font-size:14px;margin:4px 0 10px}
+#dDetail .dact{gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.dgrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;align-items:start}
+.dmap{position:relative;border:1.5px solid var(--line);border-radius:12px;padding:8px;background:var(--panel)}
+.dmap .wmap{width:100%;height:auto;aspect-ratio:16/10;display:block}
+.dmap .legend{margin:6px 2px 0;font-size:13px}
+.dside h3{font-size:15px;margin:0 0 6px}.dside p{margin:6px 0;font-size:14px}.dside .late{color:#ED0E69;font-weight:700}
+.dside .hyp b{display:inline-block;font-size:11px;color:#fff;background:#004CA1;border-radius:3px;padding:0 6px;margin-right:6px}
+.dside .sum{font-size:13.5px;line-height:1.65;max-height:12em;overflow:auto}
+.dside .rprog .bar{display:block;height:6px;background:var(--line);border-radius:3px;margin-top:3px;overflow:hidden}.dside .rprog .bar i{display:block;height:100%;background:#0E8CC8}
+.dsec .cnt{font-size:13px;color:var(--sub);margin-left:8px;font-weight:500}
+.ovc .f{font-size:12px;font-weight:700;margin:8px 0 2px}
+@media (max-width:720px){.dgrid{grid-template-columns:1fr}}

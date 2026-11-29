@@ -70,6 +70,13 @@ function progOf(pid) {
   const done = items.reduce((a, r) => a + Math.min(doneOf(r), +r.goal || 0), 0);
   return { items: items.length, goal, done, recs: recsOf(pid).length, back: recsOf(pid).filter((r) => r.status === '差し戻し').length, unchecked: recsOf(pid).filter((r) => r.status === '未確認').length };
 }
+const ovOf = (pid) => P.overviews.filter((o) => o.project_id === pid);
+// その企業が調査した国：参加企業の国＋その企業の概況・記録に出てくる国
+function countriesOf(p) {
+  const set = new Set([p.country, ...ovOf(p.id).map((o) => o.country), ...recsOf(p.id).map((r) => r.country)].map((c) => (c || '').trim()).filter((c) => c && c !== '未記入'));
+  return [...set];
+}
+const ovBadge = (p) => { const n = ovOf(p.id).length; return n ? `<span class="ovb-badge" title="この企業の報告書から取り出した概況">概況 ${n}件</span>` : ''; };
 const opts = (arr, cur) => arr.map((v) => `<option${v === cur ? ' selected' : ''}>${esc(v)}</option>`).join('');
 
 /* ---------- データの出入り口（デモはこの端末だけ） ---------- */
@@ -163,7 +170,7 @@ function runCard(p) {
   return `<article class="case pj" data-open="${esc(p.id)}" tabindex="0">
     <div class="org">${esc(p.country || '')}${p.city ? '・' + esc(p.city) : ''}｜${esc(p.plan)}${p.alibaba !== 'なし' ? `｜アリババ${esc(p.alibaba)}` : ''}</div>
     <h4>${esc(p.client_name)}${p.product_name ? `<small> / ${esc(p.product_name)}</small>` : ''}</h4>
-    ${bar(p)}
+    ${bar(p)}${ovBadge(p)}
     <p><b>${k >= 0 ? `STEP${k + 1}　${STEP_NAME[k]}` : esc(p.stage)}</b>${nextReport(p) ? `｜${esc(nextReport(p))}` : ''}</p>
     <p class="who">営業 ${esc(p.sales_org === '日本エージェンシー' ? '日本エージェンシー' : 'SBC')}${p.sales_owner ? '・' + esc(p.sales_owner) : ''}｜調査 ${esc(p.research_owner || '未定')}</p>
     <p class="next ${late.length ? 'late' : ''}">確認事項 ${ot.length}件${late.length ? `（期限切れ ${late.length}件）` : ''}${next ? `｜次の期限 ${md(next.due)} ${esc(next.title)}（${esc(next.side)}）` : ''}</p>
@@ -176,6 +183,7 @@ function pastCard(p) {
     <h4>${esc(p.client_name)}</h4>
     ${p.product_name ? `<p><b>${esc(p.product_name)}</b></p>` : ''}
     ${p.summary ? `<p class="sum">${esc(p.summary)}</p>` : ''}
+    ${ovBadge(p)}
     <div class="row">${/^https?:\/\//.test(p.report_url || '') ? `<a href="${esc(p.report_url)}" target="_blank" rel="noopener">報告書・資料を開く</a>` : '<span class="note">報告書リンクなし</span>'}${p.stage !== '納品完了' ? `<span class="tag">${esc(p.stage)}</span>` : ''}</div>
   </article>`;
 }
@@ -224,13 +232,13 @@ function matrixView(list) {
   };
   const cell = (p, n) => { const s = stateOf(p, n); return `<td class="mx ${s} s${n}" title="STEP${n} ${STEP_NAME[n - 1]}：${s === 'done' ? '完了' : s === 'now' ? '進行中' : '未着手'}">${s === 'done' ? '✓' : s === 'now' ? '進行中' : ''}</td>`; };
   const card = (p) => { const g = progOf(p.id); const ot = openTasks(p.id); const late = ot.filter((t) => dueCls(t) === 'late').length;
-    return `<li><button class="mxc" data-open="${esc(p.id)}"><span class="nm">${esc(p.client_name)}</span><span class="sub">${esc([p.country, p.industry, p.product_name].filter(Boolean).join('・'))}</span>
+    return `<li><button class="mxc" data-open="${esc(p.id)}"><span class="nm">${esc(p.client_name)}</span><span class="sub">${esc([p.country, p.industry, p.product_name].filter(Boolean).join('・'))}</span>${ovBadge(p)}
       <span class="seg" aria-label="${esc(p.stage)}">${[1, 2, 3, 4, 5].map((n) => `<i class="s${n} ${stateOf(p, n)}">${n}</i>`).join('')}<b>${esc(p.stage === '納品完了' ? '完了' : p.stage)}</b></span>
       ${g.items ? `<span class="rp"><span class="bar"><i style="width:${g.goal ? Math.round(g.done / g.goal * 100) : 0}%"></i></span>記録 ${g.done}/${g.goal}件${g.unchecked ? `・未確認 ${g.unchecked}` : ''}${g.back ? `・<em>差し戻し ${g.back}</em>` : ''}</span>` : RUN.includes(p.stage) ? '<span class="rp na">調査計画がまだ</span>' : ''}
       ${late ? `<span class="late">期限切れの確認事項 ${late}件</span>` : ''}</button></li>`; };
   return `${yearChips()}<p class="note">${rows.length}社。行を押すと詳細を開く。2023・2024年度は当時のプログラム（ブラッシュアップシート・調査報告書）で完了したものを「完了」と表示。「調査の記録」は、調査計画の目標件数に対して記録が何件あるか（差し戻しは数えない）。</p>
   <div class="mxwrap"><table class="matrix"><thead><tr><th>参加企業</th><th>国</th><th>業界</th>${STEP_NAME.map((t, i) => `<th class="s${i + 1}"><span>STEP${i + 1}</span><small>${esc(t)}</small></th>`).join('')}<th><span>調査の記録</span><small>実績／目標</small></th><th>状況</th></tr></thead>
-  <tbody>${rows.map((p) => `<tr data-open="${esc(p.id)}" tabindex="0"><th scope="row">${esc(p.client_name)}${p.product_name ? `<small>${esc(p.product_name)}</small>` : ''}</th><td>${esc(p.country || '—')}</td><td>${esc(p.industry || '—')}</td>${[1, 2, 3, 4, 5].map((n) => cell(p, n)).join('')}${prog(p)}<td class="stg">${esc(p.stage === '納品完了' ? (p.fiscal_year ? p.fiscal_year + '年度 完了' : '完了') : p.stage)}</td></tr>`).join('') || '<tr><td colspan="10" class="empty">該当する企業がない。</td></tr>'}</tbody></table></div>
+  <tbody>${rows.map((p) => `<tr data-open="${esc(p.id)}" tabindex="0"><th scope="row">${esc(p.client_name)}${p.product_name ? `<small>${esc(p.product_name)}</small>` : ''}${ovBadge(p)}</th><td>${esc(p.country || '—')}</td><td>${esc(p.industry || '—')}</td>${[1, 2, 3, 4, 5].map((n) => cell(p, n)).join('')}${prog(p)}<td class="stg">${esc(p.stage === '納品完了' ? (p.fiscal_year ? p.fiscal_year + '年度 完了' : '完了') : p.stage)}</td></tr>`).join('') || '<tr><td colspan="10" class="empty">該当する企業がない。</td></tr>'}</tbody></table></div>
   <ul class="mxcards">${rows.map(card).join('') || '<li class="empty">該当する企業がない。</li>'}</ul>`;
 }
 function countryStats(list) {
@@ -248,9 +256,17 @@ function mapView(list) {
   const picked = sel ? yearFilter(list).filter((p) => (p.country || '未記入') === sel) : [];
   return `${yearChips()}<div class="pjmap"><section class="fig" aria-label="調査した国の地図"><svg id="pjWorld" class="wmap" role="group" aria-label="調査した国と件数"></svg><div class="tip" id="pjTip"></div>
     <p class="legend">円の数字は参加企業の数。色の付いた国が調査した国。</p></section>
-    <section class="panel"><h3>国と件数</h3><table class="ctab"><thead><tr><th>国</th><th>件数</th><th>調査中</th><th>完了</th><th>主な業界</th></tr></thead><tbody>${stats.map((s) => `<tr class="${s.c === sel ? 'sel' : ''}" data-pcty="${esc(s.c)}" tabindex="0"><th>${esc(s.c)}</th><td><span class="bar"><i style="width:${(s.n / max * 100).toFixed(0)}%"></i></span><b>${s.n}</b></td><td>${s.run}</td><td>${s.done}</td><td class="ind">${Object.entries(s.ind).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${esc(k)} ${v}`).join('、')}</td></tr>`).join('')}</tbody></table>
+    <section class="panel"><h3>国と件数</h3><table class="ctab"><thead><tr><th>国</th><th>件数</th><th>調査中</th><th>完了</th><th>概況</th><th>主な業界</th></tr></thead><tbody>${stats.map((s) => `<tr class="${s.c === sel ? 'sel' : ''}" data-pcty="${esc(s.c)}" tabindex="0"><th>${esc(s.c)}</th><td><span class="bar"><i style="width:${(s.n / max * 100).toFixed(0)}%"></i></span><b>${s.n}</b></td><td>${s.run}</td><td>${s.done}</td><td>${P.overviews.filter((o) => o.country === s.c).length || ''}</td><td class="ind">${Object.entries(s.ind).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${esc(k)} ${v}`).join('、')}</td></tr>`).join('')}</tbody></table>
     <p class="note">合計 ${stats.reduce((a, s) => a + s.n, 0)}社・${stats.filter((s) => s.c !== '未記入').length}か国</p></section></div>
-    ${sel ? `<h3 class="pyh">${esc(sel)}<span>${picked.length}社</span><button class="chip" data-pcty="">選択を解除</button></h3><div class="cgrid">${picked.map((p) => (p.stage === '納品完了' ? pastCard(p) : runCard(p))).join('')}</div>` : '<p class="note">国（地図の円か表の行）を選ぶと、その国の参加企業が下に出る。</p>'}`;
+    ${sel ? (() => {
+      const ovs = P.overviews.filter((o) => o.country === sel);
+      const byInd = Object.entries(ovs.reduce((m, o) => { m[o.industry] = (m[o.industry] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
+      const lvl1 = ovs.filter((o) => o.level === '国の産業概況');
+      return `<h3 class="pyh">${esc(sel)}<span>${picked.length}社</span><button class="chip" data-pcty="">選択を解除</button></h3><div class="cgrid">${picked.map((p) => (p.stage === '納品完了' ? pastCard(p) : runCard(p))).join('')}</div>
+      ${ovs.length ? `<h3 class="pyh">${esc(sel)}の概況調査<span>${ovs.length}件</span></h3>
+        <div class="chips">${byInd.map(([i, n]) => `<button class="chip" data-ovgo="${esc(sel)}|${esc(i)}">${esc(i)} ${n}</button>`).join('')}<button class="chip" data-ovgo="${esc(sel)}|すべて">${esc(sel)}の概況をすべて見る</button></div>
+        ${lvl1.length ? `<div class="cgrid">${lvl1.map(ovMini).join('')}</div>` : ''}` : ''}`;
+    })() : '<p class="note">国（地図の円か表の行）を選ぶと、その国の参加企業と概況調査が下に出る。参加企業を押すと、その企業が調査した国と概況を地図つきで見られる。</p>'}`;
 }
 function paintMap(list) {
   const svg = $('#pjWorld'); if (!svg || !P.wloaded) return;
@@ -356,6 +372,69 @@ function nudge() {
     P.rready && noplan && `<button class="nd" data-nd="noplan"><b>${noplan}</b>社<span>調査計画がまだ</span></button>`,
   ].filter(Boolean);
   return items.length ? `<section class="nudge" aria-label="今日の確認"><h2>今日の確認</h2><div>${items.join('')}</div></section>` : '';
+}
+// 概況の小さなカード（要点を先に、本文は開いたときだけ）
+function ovMini(o) {
+  return `<article class="case ovc ${o.level === '国の産業概況' ? 'lvl1' : ''}">
+    <div class="org">${o.level === '国の産業概況' ? '<span class="tag fit3">国の産業概況</span>' : '<span class="tag">企業別の市場動向</span>'} ${esc(o.country)}｜${esc(o.industry)}${o.fiscal_year ? `｜${esc(o.fiscal_year)}年度` : ''}</div>
+    <h4>${esc(o.market)}</h4>
+    ${o.key_point ? `<p class="ovkey"><span class="lb">要点</span><span class="mk">${ovText(o.key_point)}</span></p>` : ''}
+    <details class="ovd"><summary>くわしく</summary><div class="ovb">${ovText(o.body)}</div>${o.field_notes ? `<p class="f">現地で分かったこと</p><div class="ovb">${ovText(o.field_notes)}</div>` : ''}</details>
+    ${/^https?:\/\//.test(o.source_url || '') ? `<a href="${esc(o.source_url)}" target="_blank" rel="noopener">出典：${esc(o.source)}</a>` : `<span class="note">${esc(o.source || '')}</span>`}
+  </article>`;
+}
+// 参加企業の詳細：調査した国（世界地図）・進み具合・概況調査をひとつの画面に
+function openDetail(pid) {
+  const p = proj(pid); if (!p) return;
+  if (LEAD.includes(p.stage)) { openEditor(pid); return; }
+  let d = $('#dDetail');
+  if (!d) { d = document.createElement('dialog'); d.id = 'dDetail'; d.className = 'wide'; d.setAttribute('aria-label', '参加企業の詳細'); document.body.appendChild(d); }
+  const ctys = countriesOf(p);
+  const own = ovOf(pid);
+  const rel = P.overviews.filter((o) => o.project_id !== pid && ctys.includes(o.country) && (o.industry === p.industry || o.level === '国の産業概況'));
+  const g = progOf(pid); const ot = openTasks(pid);
+  const prog = (p.program || '').replace(/^\d{4}年度\s*/, '');
+  d.innerHTML = `<div class="dhead"><h2>${esc(p.client_name)}</h2><button class="btn" data-dclose aria-label="閉じる">×</button></div>
+    <p class="dmeta">${[p.fiscal_year ? p.fiscal_year + '年度' : '', prog, p.industry, p.product_name].filter(Boolean).map(esc).join('｜')}</p>
+    <div class="row dact"><button class="btn primary" data-dedit="${esc(pid)}">編集する</button>${RUN.includes(p.stage) || g.items ? `<button class="btn" data-drec="${esc(pid)}">調査の記録（${g.done}/${g.goal}件）</button>` : ''}${/^https?:\/\//.test(p.report_url || '') ? `<a class="btn" href="${esc(p.report_url)}" target="_blank" rel="noopener">報告書・資料を開く</a>` : ''}</div>
+    <div class="dgrid">
+      <section class="dmap" aria-label="調査した国"><svg id="dtWorld" class="wmap" preserveAspectRatio="xMidYMid slice" role="img" aria-label="調査した国：${esc(ctys.join('、') || '未記入')}"></svg>
+        <p class="legend">調査した国：<b>${esc(ctys.join('、') || '未記入')}</b>${p.city ? `（${esc(p.city)}）` : ''}</p></section>
+      <section class="dside">
+        <h3>調査の進み具合</h3>${bar(p)}<p><b>${esc(p.stage === '納品完了' ? '納品・報告完了' : RUN.includes(p.stage) ? `STEP${RUN.indexOf(p.stage) + 1}　${STEP_NAME[RUN.indexOf(p.stage)]}` : p.stage)}</b></p>
+        ${g.items ? `<p class="rprog">調査の記録 <b>${g.done}</b>/${g.goal}件<span class="bar"><i style="width:${g.goal ? Math.round(g.done / g.goal * 100) : 0}%"></i></span></p>` : ''}
+        ${ot.length ? `<p class="${ot.some((t) => dueCls(t) === 'late') ? 'late' : ''}">確認事項 ${ot.length}件${ot.some((t) => dueCls(t) === 'late') ? `（期限切れ ${ot.filter((t) => dueCls(t) === 'late').length}件）` : ''}</p>` : ''}
+        ${p.hypothesis ? `<p class="hyp"><b>仮説</b>${esc(p.hypothesis)}</p>` : ''}
+        ${p.summary ? `<p class="sum">${esc(p.summary)}</p>` : ''}
+      </section>
+    </div>
+    <h3 class="dsec">この企業の概況調査<span class="cnt">${own.length}件</span></h3>
+    ${own.length ? `<div class="cgrid">${own.sort((a, b) => (a.level === '国の産業概況' ? -1 : 0) - (b.level === '国の産業概況' ? -1 : 0)).map(ovMini).join('')}</div>` : `<p class="note">この企業の報告書から取り出した概況はまだない。${RUN.includes(p.stage) ? '調査が進んだら、机上調査の記録や報告書から追加する。' : ''}</p>`}
+    ${rel.length ? `<h3 class="dsec">同じ国・業界の概況（ほかの参加企業の調査から）<span class="cnt">${rel.length}件</span></h3>
+      <p class="note">事前調査（STEP1）の出発点に使える。</p>
+      <div class="row"><button class="chip" data-ovgo="${esc(ctys[0] || '')}|${esc(p.industry || 'すべて')}">業界の概況一覧で開く</button></div>
+      <div class="cgrid">${rel.slice(0, 4).map(ovMini).join('')}</div>${rel.length > 4 ? `<p class="note">ほか${rel.length - 4}件は「業界の概況一覧で開く」から見られる。</p>` : ''}` : ''}`;
+  d.showModal();
+  const svg = $('#dtWorld');
+  const paint = () => drawWorld(svg, { on: new Set(ctys.map((c) => CINFO[c]?.iso).filter(Boolean)), points: ctys.filter((c) => CINFO[c]).map((c) => ({ key: c, lat: CINFO[c].lat, lng: CINFO[c].lng, title: c })), zoom: true });
+  delete svg.dataset.ready;
+  if (P.wloaded) paint(); else loadWorld().then(() => { P.wloaded = true; paint(); });
+  if (!d.dataset.wired) {
+    d.dataset.wired = '1';
+    d.addEventListener('click', (e) => {
+      if (e.target.closest('[data-dclose]')) { d.close(); return; }
+      const ed = e.target.closest('[data-dedit]'); if (ed) { d.close(); openEditor(ed.dataset.dedit); return; }
+      const rc = e.target.closest('[data-drec]'); if (rc) { d.close(); P.view = 'rec'; P.recPid = rc.dataset.drec; render(); document.querySelector('.pviews')?.scrollIntoView({ block: 'start' }); return; }
+      const og = e.target.closest('[data-ovgo]'); if (og) { d.close(); goOv(og.dataset.ovgo); }
+    });
+  }
+}
+// 業界の概況一覧を国・業界で絞って開く
+function goOv(v) {
+  const [c, i] = v.split('|');
+  P.view = 'ov'; P.ovInd = i || 'すべて'; P.ovLevel = 'すべて'; P.ovYr = 'すべて';
+  P.country = COUNTRIES.includes(c) ? c : ''; const sel = $('#pjCountryF'); if (sel) sel.value = P.country;
+  render(); document.querySelector('.pviews')?.scrollIntoView({ block: 'start' });
 }
 function tasksTable() {
   const ids = new Set(visible().map((p) => p.id));
@@ -663,9 +742,10 @@ export async function show(ctx) {
         try { await db.project(doc); if (to === 'STEP1') { P.view = 'run'; openEditor(p.id); $('#pjMsg').textContent = 'STEP1を開始した。「標準の日程で埋める」「標準の確認事項を入れる」で準備できる。'; } render(); } catch (err) { $('#pjStatus').textContent = '変更できなかった：' + err.message; }
         return;
       }
-      const op = e.target.closest('[data-open]'); if (op && !e.target.closest('select,button:not([data-open]),a[target]')) { e.preventDefault(); openEditor(op.dataset.open); }
+      const og = e.target.closest('[data-ovgo]'); if (og) { goOv(og.dataset.ovgo); return; }
+      const op = e.target.closest('[data-open]'); if (op && !e.target.closest('select,button:not([data-open]),a[target]')) { e.preventDefault(); openDetail(op.dataset.open); }
     });
-    root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-open].pj, tr[data-open]')) openEditor(e.target.dataset.open); if (e.key === 'Enter' && e.target.matches('tr[data-pcty]')) { P.mapSel = e.target.dataset.pcty; render(); } });
+    root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-open].pj, tr[data-open]')) openDetail(e.target.dataset.open); if (e.key === 'Enter' && e.target.matches('tr[data-pcty]')) { P.mapSel = e.target.dataset.pcty; render(); } });
     const taskStatus = async (e) => {
       const s = e.target.closest('select[data-tst]'); if (!s) return;
       const t = P.tasks.find((x) => x.id === s.dataset.tst);
