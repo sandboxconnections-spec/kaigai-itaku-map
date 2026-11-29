@@ -252,7 +252,13 @@ async function save(e) {
 /* ---------- 画面の起動 ---------- */
 export async function show(ctx) {
   P.ctx = ctx;
-  if (!P.loaded) { await db.load(); P.loaded = true; }
+  if (!P.loaded) {
+    try { await db.load(); P.loaded = true; } catch (err) {
+      const notReady = /projects|relation|does not exist|schema cache/i.test(err.message || '');
+      $('#pjList').innerHTML = `<div class="empty">${notReady ? 'データベースの準備がまだ。管理者が Supabase で <code>supabase/v4_projects.sql</code> を実行すると使えるようになる。' : '案件を読み込めなかった：' + esc(err.message || '')}</div>`;
+      return;
+    }
+  }
   if (!P.wired) {
     P.wired = true;
     $('#pjCountryF').innerHTML = `<option value="">すべての国</option>${opts(COUNTRIES, '')}`;
