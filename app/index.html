@@ -10,6 +10,9 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#73D1F5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="委託案件マップ">
 <meta name="description" content="まるごと海外事業部の社内ツール。国・自治体の海外展開支援の委託・事務局公募を地図で管理する">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -258,19 +261,22 @@
    <div><label class="f" for="pjCountryF">国</label><select id="pjCountryF"></select></div>
    <div class="pjNewBox"><button type="button" class="btn primary" id="pjNew">＋ 新しい見込み客</button></div>
   </div>
-  <p class="examples"><span class="f">表示</span>
-   <button type="button" class="chip" data-pview="steps">進み具合（企業×ステップ）</button>
-   <button type="button" class="chip" data-pview="map">国別マップ</button>
-   <button type="button" class="chip" data-pview="ov">業界の概況一覧</button>
-   <button type="button" class="chip" data-pview="run">調査中の企業</button>
-   <button type="button" class="chip" data-pview="lead">見込み客</button>
-   <button type="button" class="chip" data-pview="tasks">確認事項</button>
-   <button type="button" class="chip" data-pview="end">過去の参加企業・保留・失注</button>
-  </p>
+
  </div>
 </header>
+<nav class="pviews" aria-label="表示の切り替え"><div class="wrap">
+  <button type="button" class="chip" data-pview="steps">進み具合</button>
+  <button type="button" class="chip" data-pview="rec">調査の記録</button>
+  <button type="button" class="chip" data-pview="map">国別マップ</button>
+  <button type="button" class="chip" data-pview="ov">業界の概況</button>
+  <button type="button" class="chip" data-pview="run">調査中</button>
+  <button type="button" class="chip" data-pview="lead">見込み客</button>
+  <button type="button" class="chip" data-pview="tasks">確認事項</button>
+  <button type="button" class="chip" data-pview="end">過去・保留・失注</button>
+</div></nav>
 <main class="band">
  <div class="wrap">
+  <div id="pjNudge"></div>
   <h2 class="sech">まるごと海外事業部の調査ステップ</h2>
   <div id="pjSteps"></div>
   <div class="fctl">
@@ -347,6 +353,7 @@
 </footer>
 
 <dialog id="dProject" class="wide" aria-label="参加企業の編集"></dialog>
+<dialog id="dRecord" class="wide" aria-label="調査の記録"></dialog>
 
 <dialog id="dLogin">
  <form id="loginForm" method="dialog">

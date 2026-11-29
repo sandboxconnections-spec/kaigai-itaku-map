@@ -34,7 +34,25 @@ const STD_TASKS = [
   { step: 5, title: '営業資料の最終確認・ディストリビューターへの送付', side: '調査担当', from: 5, off: 10 },
 ];
 
-const P = { ctx: null, projects: [], steps: [], tasks: [], overviews: [], yr: '進行中', mapSel: '', ovInd: 'すべて', ovLevel: 'すべて', ovYr: 'すべて', ovMode: 'card', wloaded: false, view: 'steps', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
+// 調査計画と調査の記録（v8）。記録は3種類だけ：インタビュー／店頭調査／机上調査
+const RKINDS = ['インタビュー', '店頭調査', '机上調査'];
+const RTARGETS = ['消費者', '小売店・バイヤー', '輸入業者・卸', '飲食店・ホテル', '企業・団体', '行政・公的機関'];
+const DECK = ['国の概況', '使用シーン', 'ペルソナ', 'ターゲット市場', '競合・価格', '販路・取扱条件', '展示会', '規制・法律'];
+const REC_ST = ['未確認', '確認済み', '差し戻し'];
+// 標準の調査計画：調査ステップ（サービス資料）に沿った雛形。件数は目安なので、企業様と決めて直す
+const STD_PLAN = [
+  { step: 1, kind: '机上調査', target: '', topic: '国の概況（市場規模・成長・主な企業）', goal: 1 },
+  { step: 1, kind: '机上調査', target: '', topic: '規制・法律（輸入・表示・認証・関税）', goal: 1 },
+  { step: 1, kind: '机上調査', target: '', topic: '該当する展示会', goal: 1 },
+  { step: 3, kind: 'インタビュー', target: '消費者', topic: '利用シーン・受容性（グループインタビュー・試食・試飲）', goal: 20 },
+  { step: 3, kind: '店頭調査', target: '', topic: '競合商品の価格・棚・輸入業者', goal: 10 },
+  { step: 4, kind: 'インタビュー', target: '小売店・バイヤー', topic: '取扱意向と条件（価格・ロット・販路）', goal: 5 },
+  { step: 4, kind: 'インタビュー', target: '輸入業者・卸', topic: '輸入・流通の条件', goal: 3 },
+];
+// 個人の連絡先らしきもの（メール・電話番号）は記録に入れない
+const PII_RE = /[\w.+-]+@[\w-]+\.[\w.]+|(?:\+?\d[\d\s-]{8,}\d)/;
+
+const P = { ctx: null, projects: [], steps: [], tasks: [], overviews: [], plan: [], records: [], rready: true, recPid: '', recKind: 'すべて', recSt: 'すべて', yr: '進行中', mapSel: '', ovInd: 'すべて', ovLevel: 'すべて', ovYr: 'すべて', ovMode: 'card', wloaded: false, view: 'steps', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const md = (iso) => (iso ? `${+iso.slice(5, 7)}/${+iso.slice(8, 10)}` : '');
@@ -43,6 +61,15 @@ const tasksOf = (pid) => P.tasks.filter((t) => t.project_id === pid);
 const openTasks = (pid) => tasksOf(pid).filter((t) => t.status !== '完了');
 const proj = (id) => P.projects.find((p) => p.id === id);
 const dueCls = (t) => (t.status === '完了' || !t.due ? '' : t.due < today() ? 'late' : t.due <= addDays(today(), 7) ? 'due7' : '');
+const planOf = (pid) => P.plan.filter((r) => r.project_id === pid).sort((a, b) => (a.step || 9) - (b.step || 9) || a.sort - b.sort);
+const recsOf = (pid) => P.records.filter((r) => r.project_id === pid);
+const doneOf = (item) => P.records.filter((r) => r.plan_item_id === item.id && r.status !== '差し戻し').length;
+function progOf(pid) {
+  const items = planOf(pid);
+  const goal = items.reduce((a, r) => a + (+r.goal || 0), 0);
+  const done = items.reduce((a, r) => a + Math.min(doneOf(r), +r.goal || 0), 0);
+  return { items: items.length, goal, done, recs: recsOf(pid).length, back: recsOf(pid).filter((r) => r.status === '差し戻し').length, unchecked: recsOf(pid).filter((r) => r.status === '未確認').length };
+}
 const opts = (arr, cur) => arr.map((v) => `<option${v === cur ? ' selected' : ''}>${esc(v)}</option>`).join('');
 
 /* ---------- データの出入り口（デモはこの端末だけ） ---------- */
@@ -52,7 +79,7 @@ const db = {
     if (P.ctx.demo) {
       let d = null; try { d = JSON.parse(localStorage.getItem(LSK)); } catch { /* なし */ }
       if (!d) d = await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({ projects: [], steps: [], tasks: [] }));
-      Object.assign(P, { projects: d.projects, steps: d.steps, tasks: d.tasks });
+      Object.assign(P, { projects: d.projects, steps: d.steps, tasks: d.tasks, plan: d.plan || [], records: d.records || [] });
       if (!P.overviews.length) P.overviews = d.overviews || (await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({}))).overviews || [];
       return;
     }
@@ -62,8 +89,11 @@ const db = {
     Object.assign(P, { projects: a.data, steps: b.data, tasks: c.data });
     const o = await sb.from('market_overviews').select('*').order('country').order('industry');
     P.overviews = o.error ? [] : o.data;
+    const [rp, rr] = await Promise.all([sb.from('research_plan_items').select('*'), sb.from('research_records').select('*').order('recorded_on', { ascending: false })]);
+    P.rready = !rp.error && !rr.error;
+    P.plan = rp.error ? [] : rp.data; P.records = rr.error ? [] : rr.data;
   },
-  keep() { if (P.ctx.demo) try { localStorage.setItem(LSK, JSON.stringify({ projects: P.projects, steps: P.steps, tasks: P.tasks })); } catch { /* 保存できない環境 */ } },
+  keep() { if (P.ctx.demo) try { localStorage.setItem(LSK, JSON.stringify({ projects: P.projects, steps: P.steps, tasks: P.tasks, plan: P.plan, records: P.records })); } catch { /* 保存できない環境 */ } },
   async project(doc) {
     doc.updated_at = new Date().toISOString();
     if (P.ctx.demo) { if (!doc.id) doc.id = 'pj' + Date.now(); const i = P.projects.findIndex((p) => p.id === doc.id); if (i >= 0) P.projects[i] = { ...P.projects[i], ...doc }; else P.projects.unshift(doc); this.keep(); return proj(doc.id); }
@@ -83,6 +113,15 @@ const db = {
     const i = P.tasks.findIndex((x) => x.id === t.id); if (i >= 0) P.tasks[i] = t; else P.tasks.push(t); this.keep(); return t;
   },
   async delTask(id) { if (!P.ctx.demo) { const { error } = await P.ctx.sb.from('project_tasks').delete().eq('id', id); if (error) throw error; } P.tasks = P.tasks.filter((t) => t.id !== id); this.keep(); },
+  async row(table, list, doc, pre) {
+    doc.updated_at = new Date().toISOString();
+    if (P.ctx.demo) { if (!doc.id) doc.id = pre + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+    else { const q = doc.id ? P.ctx.sb.from(table).update(doc).eq('id', doc.id) : P.ctx.sb.from(table).insert(doc); const { data, error } = await q.select().single(); if (error) throw error; doc = data; }
+    const arr = P[list]; const i = arr.findIndex((x) => x.id === doc.id); if (i >= 0) arr[i] = { ...arr[i], ...doc }; else arr.push(doc); this.keep(); return doc;
+  },
+  planItem(doc) { return this.row('research_plan_items', 'plan', doc, 'rp'); },
+  record(doc) { return this.row('research_records', 'records', doc, 'rr'); },
+  async delRow(table, list, id) { if (!P.ctx.demo) { const { error } = await P.ctx.sb.from(table).delete().eq('id', id); if (error) throw error; } P[list] = P[list].filter((x) => x.id !== id); this.keep(); },
   async delProject(id) { if (!P.ctx.demo) { const { error } = await P.ctx.sb.from('projects').delete().eq('id', id); if (error) throw error; } P.projects = P.projects.filter((p) => p.id !== id); P.steps = P.steps.filter((s) => s.project_id !== id); P.tasks = P.tasks.filter((t) => t.project_id !== id); this.keep(); },
 };
 
@@ -176,10 +215,23 @@ function stepsPanel() {
 }
 function matrixView(list) {
   const rows = yearFilter(list).sort((a, b) => (RUN.indexOf(b.stage) - RUN.indexOf(a.stage)) || ((b.fiscal_year || 0) - (a.fiscal_year || 0)) || a.client_name.localeCompare(b.client_name, 'ja'));
+  const prog = (p) => {
+    if (p.stage === '納品完了' && !P.plan.some((r) => r.project_id === p.id)) return '<td class="rprog na">—</td>';
+    const g = progOf(p.id);
+    if (!g.items) return `<td class="rprog na"><button class="linkish" data-plan="${esc(p.id)}">計画を立てる</button></td>`;
+    const pct = g.goal ? Math.round(g.done / g.goal * 100) : 0;
+    return `<td class="rprog"><button class="linkish" data-recpid="${esc(p.id)}" title="調査の記録を見る"><b>${g.done}</b>/${g.goal}件</button><span class="bar"><i style="width:${pct}%"></i></span>${g.unchecked ? `<small>未確認 ${g.unchecked}</small>` : ''}${g.back ? `<small class="back">差し戻し ${g.back}</small>` : ''}</td>`;
+  };
   const cell = (p, n) => { const s = stateOf(p, n); return `<td class="mx ${s} s${n}" title="STEP${n} ${STEP_NAME[n - 1]}：${s === 'done' ? '完了' : s === 'now' ? '進行中' : '未着手'}">${s === 'done' ? '✓' : s === 'now' ? '進行中' : ''}</td>`; };
-  return `${yearChips()}<p class="note">${rows.length}社。行を押すと詳細を開く。2023・2024年度は当時のプログラム（ブラッシュアップシート・調査報告書）で完了したものを「完了」と表示。</p>
-  <div class="mxwrap"><table class="matrix"><thead><tr><th>参加企業</th><th>国</th><th>業界</th>${STEP_NAME.map((t, i) => `<th class="s${i + 1}"><span>STEP${i + 1}</span><small>${esc(t)}</small></th>`).join('')}<th>状況</th></tr></thead>
-  <tbody>${rows.map((p) => `<tr data-open="${esc(p.id)}" tabindex="0"><th scope="row">${esc(p.client_name)}${p.product_name ? `<small>${esc(p.product_name)}</small>` : ''}</th><td>${esc(p.country || '—')}</td><td>${esc(p.industry || '—')}</td>${[1, 2, 3, 4, 5].map((n) => cell(p, n)).join('')}<td class="stg">${esc(p.stage === '納品完了' ? (p.fiscal_year ? p.fiscal_year + '年度 完了' : '完了') : p.stage)}</td></tr>`).join('') || '<tr><td colspan="9" class="empty">該当する企業がない。</td></tr>'}</tbody></table></div>`;
+  const card = (p) => { const g = progOf(p.id); const ot = openTasks(p.id); const late = ot.filter((t) => dueCls(t) === 'late').length;
+    return `<li><button class="mxc" data-open="${esc(p.id)}"><span class="nm">${esc(p.client_name)}</span><span class="sub">${esc([p.country, p.industry, p.product_name].filter(Boolean).join('・'))}</span>
+      <span class="seg" aria-label="${esc(p.stage)}">${[1, 2, 3, 4, 5].map((n) => `<i class="s${n} ${stateOf(p, n)}">${n}</i>`).join('')}<b>${esc(p.stage === '納品完了' ? '完了' : p.stage)}</b></span>
+      ${g.items ? `<span class="rp"><span class="bar"><i style="width:${g.goal ? Math.round(g.done / g.goal * 100) : 0}%"></i></span>記録 ${g.done}/${g.goal}件${g.unchecked ? `・未確認 ${g.unchecked}` : ''}${g.back ? `・<em>差し戻し ${g.back}</em>` : ''}</span>` : RUN.includes(p.stage) ? '<span class="rp na">調査計画がまだ</span>' : ''}
+      ${late ? `<span class="late">期限切れの確認事項 ${late}件</span>` : ''}</button></li>`; };
+  return `${yearChips()}<p class="note">${rows.length}社。行を押すと詳細を開く。2023・2024年度は当時のプログラム（ブラッシュアップシート・調査報告書）で完了したものを「完了」と表示。「調査の記録」は、調査計画の目標件数に対して記録が何件あるか（差し戻しは数えない）。</p>
+  <div class="mxwrap"><table class="matrix"><thead><tr><th>参加企業</th><th>国</th><th>業界</th>${STEP_NAME.map((t, i) => `<th class="s${i + 1}"><span>STEP${i + 1}</span><small>${esc(t)}</small></th>`).join('')}<th><span>調査の記録</span><small>実績／目標</small></th><th>状況</th></tr></thead>
+  <tbody>${rows.map((p) => `<tr data-open="${esc(p.id)}" tabindex="0"><th scope="row">${esc(p.client_name)}${p.product_name ? `<small>${esc(p.product_name)}</small>` : ''}</th><td>${esc(p.country || '—')}</td><td>${esc(p.industry || '—')}</td>${[1, 2, 3, 4, 5].map((n) => cell(p, n)).join('')}${prog(p)}<td class="stg">${esc(p.stage === '納品完了' ? (p.fiscal_year ? p.fiscal_year + '年度 完了' : '完了') : p.stage)}</td></tr>`).join('') || '<tr><td colspan="10" class="empty">該当する企業がない。</td></tr>'}</tbody></table></div>
+  <ul class="mxcards">${rows.map(card).join('') || '<li class="empty">該当する企業がない。</li>'}</ul>`;
 }
 function countryStats(list) {
   const m = new Map();
@@ -251,6 +303,60 @@ function ovView() {
     <p class="fsum">${list.length}件</p>
     ${!list.length ? '<div class="empty">条件に合う概況がない。</div>' : P.ovMode === 'table' ? table(sorted) : [...groups].map(([k, arr]) => `<h3 class="pyh">${esc(k)}<span>${arr.length}件</span></h3><div class="cgrid">${arr.sort((a, b) => (a.level === '国の産業概況' ? -1 : 0) - (b.level === '国の産業概況' ? -1 : 0)).map(card).join('')}</div>`).join('')}`;
 }
+function recView() {
+  if (!P.rready) return '<div class="empty">データベースの準備がまだ。管理者が Supabase で <code>supabase/v8_research.sql</code> を実行すると使えるようになる。</div>';
+  const cands = P.projects.filter((p) => RUN.includes(p.stage) || P.plan.some((r) => r.project_id === p.id) || P.records.some((r) => r.project_id === p.id))
+    .sort((a, b) => a.client_name.localeCompare(b.client_name, 'ja'));
+  const pid = P.recPid && proj(P.recPid) ? P.recPid : '';
+  const p = pid ? proj(pid) : null;
+  const rows = P.records.filter((r) => (!pid || r.project_id === pid) && (P.recKind === 'すべて' || r.kind === P.recKind) && (P.recSt === 'すべて' || r.status === P.recSt))
+    .filter((r) => { const q = P.q.toLowerCase(); return !q || [r.place, r.respondent, r.findings, r.quotes, r.product, r.city, (proj(r.project_id) || {}).client_name].join(' ').toLowerCase().includes(q); })
+    .sort((a, b) => (b.recorded_on || '').localeCompare(a.recorded_on || '') || (b.created_at || '').localeCompare(a.created_at || ''));
+  const planBox = p ? (() => {
+    const items = planOf(pid);
+    if (!items.length) return `<div class="empty">${esc(p.client_name)}の調査計画はまだない。<button class="chip" data-plan="${esc(pid)}">計画を立てる</button></div>`;
+    const g = progOf(pid);
+    return `<section class="planbox"><h3>${esc(p.client_name)}の調査計画<span>${g.done}/${g.goal}件</span><button class="chip" data-plan="${esc(pid)}">計画を直す</button></h3>
+      ${p.hypothesis ? `<p class="hyp"><b>仮説</b>${esc(p.hypothesis)}</p>` : ''}
+      <table class="stack plan"><thead><tr><th>STEP</th><th>種類</th><th>相手</th><th>調べること</th><th>実績／目標</th></tr></thead><tbody>${items.map((r) => { const d = doneOf(r); const pct = r.goal ? Math.min(100, Math.round(d / r.goal * 100)) : 0; return `<tr class="${d >= r.goal ? 'ok' : ''}"><td>${r.step || '—'}</td><td>${esc(r.kind)}</td><td>${esc(r.target || '—')}</td><td>${esc(r.topic)}</td><td class="rprog"><b>${d}</b>/${r.goal}<span class="bar"><i style="width:${pct}%"></i></span></td></tr>`; }).join('')}</tbody></table></section>`;
+  })() : '';
+  const recRow = (r) => { const pp = proj(r.project_id) || {}; return `<tr class="st-${esc(r.status)}">
+    <td>${r.recorded_on ? md(r.recorded_on) : '—'}</td>
+    ${pid ? '' : `<td><button class="linkish" data-recpid="${esc(r.project_id)}">${esc(pp.client_name || '')}</button></td>`}
+    <td>${esc(r.kind)}${r.target ? `<br><small>${esc(r.target)}</small>` : ''}</td>
+    <td>${esc([r.city, r.place].filter(Boolean).join('・') || '—')}${r.respondent ? `<br><small>${esc(r.respondent)}</small>` : ''}</td>
+    <td class="fnd">${r.product ? `<b>${esc(r.product)}</b>${r.price != null ? ` ${esc(r.price)} ${esc(r.currency)}` : ''}<br>` : ''}${esc((r.findings || '').slice(0, 140))}${(r.findings || '').length > 140 ? '…' : ''}</td>
+    <td>${esc(r.deck_section || '—')}</td>
+    <td><span class="tag ${r.source === 'PASSAGE' ? 'fit3' : ''}">${esc(r.source)}</span></td>
+    <td><select data-rst="${esc(r.id)}" aria-label="確認の状況">${opts(REC_ST, r.status)}</select>${r.status === '差し戻し' && r.review_note ? `<br><small class="back">${esc(r.review_note)}</small>` : ''}</td>
+    <td><button class="chip" data-redit="${esc(r.id)}">開く</button></td></tr>`; };
+  return `<p class="note">学生がPASSAGEで入れた記録と、社内で手入力した記録。確認して「確認済み」にするか、直してほしい点を書いて「差し戻し」にする。取材相手・学生の氏名や連絡先は入れない。</p>
+    <div class="fctl"><div><label class="f" for="recPid">参加企業</label><select id="recPid"><option value="">すべての企業</option>${cands.map((x) => `<option value="${esc(x.id)}"${x.id === pid ? ' selected' : ''}>${esc(x.client_name)}${x.fiscal_year ? `（${x.fiscal_year}）` : ''}</option>`).join('')}</select></div>
+    <div><span class="f">種類</span><div class="chips">${['すべて', ...RKINDS].map((k) => `<button class="chip" data-rkind="${esc(k)}" aria-pressed="${P.recKind === k}">${esc(k)}</button>`).join('')}</div></div>
+    <div><span class="f">確認</span><div class="chips">${['すべて', ...REC_ST].map((k) => `<button class="chip" data-rstf="${esc(k)}" aria-pressed="${P.recSt === k}">${esc(k)}${k === 'すべて' ? '' : ` ${P.records.filter((r) => (!pid || r.project_id === pid) && r.status === k).length}`}</button>`).join('')}</div></div>
+    <div><button class="btn primary" data-radd="${esc(pid)}">＋ 記録を追加</button></div></div>
+    ${planBox}
+    <p class="fsum">${rows.length}件</p>
+    ${rows.length ? `<div class="mxwrap"><table class="stack recs"><thead><tr><th>日付</th>${pid ? '' : '<th>参加企業</th>'}<th>種類・相手</th><th>場所・相手の属性</th><th>分かったこと</th><th>営業資料</th><th>入力元</th><th>確認</th><th></th></tr></thead><tbody>${rows.map(recRow).join('')}</tbody></table></div>` : '<div class="empty">記録はまだない。学生はPASSAGEで入力する（連携は準備中）。社内では「記録を追加」から入れられる。</div>'}`;
+}
+// 今日の確認：押しつけず、気づけるように。0件の項目は出さない
+function nudge() {
+  const runIds = new Set(P.projects.filter((p) => RUN.includes(p.stage)).map((p) => p.id));
+  const unchecked = P.records.filter((r) => r.status === '未確認' && runIds.has(r.project_id)).length;
+  const back = P.records.filter((r) => r.status === '差し戻し' && runIds.has(r.project_id)).length;
+  const late = P.tasks.filter((t) => runIds.has(t.project_id) && dueCls(t) === 'late').length;
+  const weekAgo = addDays(today(), -7);
+  const quiet = P.projects.filter((p) => ['STEP3', 'STEP4'].includes(p.stage) && planOf(p.id).length && !recsOf(p.id).some((r) => (r.recorded_on || (r.created_at || '').slice(0, 10)) >= weekAgo));
+  const noplan = P.projects.filter((p) => ['STEP2', 'STEP3', 'STEP4'].includes(p.stage) && !planOf(p.id).length).length;
+  const items = [
+    unchecked && `<button class="nd" data-nd="unchecked"><b>${unchecked}</b>件<span>確認待ちの記録</span></button>`,
+    back && `<button class="nd" data-nd="back"><b>${back}</b>件<span>差し戻し中（学生が修正中）</span></button>`,
+    late && `<button class="nd warn" data-nd="late"><b>${late}</b>件<span>期限切れの確認事項</span></button>`,
+    quiet.length && `<button class="nd" data-nd="quiet" title="${esc(quiet.map((p) => p.client_name).join('、'))}"><b>${quiet.length}</b>社<span>この7日間 記録がない（現地調査中）</span></button>`,
+    P.rready && noplan && `<button class="nd" data-nd="noplan"><b>${noplan}</b>社<span>調査計画がまだ</span></button>`,
+  ].filter(Boolean);
+  return items.length ? `<section class="nudge" aria-label="今日の確認"><h2>今日の確認</h2><div>${items.join('')}</div></section>` : '';
+}
 function tasksTable() {
   const ids = new Set(visible().map((p) => p.id));
   const rows = P.tasks.filter((t) => ids.has(t.project_id) && (P.showDone || t.status !== '完了'))
@@ -279,12 +385,14 @@ function render() {
   ].map(([a, b, c]) => `<div class="kpi"><span>${a}</span><b>${b}</b><span>${c}</span></div>`).join('');
   document.querySelectorAll('#viewProjects [data-pview]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.pview === P.view));
   document.querySelectorAll('#viewProjects [data-porg]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.porg === P.org));
-  $('#pjDoneBox').hidden = P.view !== 'tasks'; $('#pjOrgBox').hidden = P.view === 'ov';
+  $('#pjDoneBox').hidden = P.view !== 'tasks'; $('#pjOrgBox').hidden = P.view === 'ov' || P.view === 'rec';
   const box = $('#pjList');
   $('#pjSteps').innerHTML = stepsPanel();
+  $('#pjNudge').innerHTML = nudge();
   if (P.view === 'steps') box.innerHTML = matrixView(list);
   else if (P.view === 'map') { box.innerHTML = mapView(list); if (!P.wloaded) loadWorld().then(() => { P.wloaded = true; paintMap(visible()); }); else paintMap(list); }
   else if (P.view === 'ov') box.innerHTML = ovView();
+  else if (P.view === 'rec') box.innerHTML = recView();
   else if (P.view === 'lead') box.innerHTML = `<div class="kanban">${LEAD.map((s) => { const c = leads.filter((p) => p.stage === s); return `<section class="col"><h3>${esc(s)}<span>${c.length}</span></h3>${c.map(leadCard).join('') || '<p class="empty">なし</p>'}</section>`; }).join('')}</div>`;
   else if (P.view === 'run') box.innerHTML = runs.length ? `<div class="cgrid">${runs.sort((a, b) => RUN.indexOf(b.stage) - RUN.indexOf(a.stage)).map(runCard).join('')}</div>` : '<div class="empty">調査中の企業はない。「見込み客」で契約に進んだら「STEP1を始める」を押す。</div>';
   else if (P.view === 'tasks') box.innerHTML = tasksTable();
@@ -343,6 +451,10 @@ function openEditor(id) {
      <td><input type="date" data-k="end_date" value="${esc(s.end_date || '')}" aria-label="STEP${s.step}の終了"></td>
      <td><input type="date" data-k="report_date" value="${esc(s.report_date || '')}" aria-label="STEP${s.step}の報告日"></td>
      <td><select data-k="status" aria-label="STEP${s.step}の状況">${opts(STEP_ST, s.status)}</select></td></tr>`).join('')}</tbody></table>
+   <h3 class="dsec" id="pjPlanSec">調査計画（STEP2）</h3>
+   <p class="note">決定した仮説を確かめるために、何を・誰に・何件調べるか。学生のPASSAGEにはこの計画が課題として届く予定（連携は準備中）。</p>
+   <div class="row"><button type="button" class="chip" id="pjStdPlan">標準の計画を入れる</button><button type="button" class="chip" id="pjPlanAdd">行を追加</button><span class="note">件数は目安。企業様と決めて直す。</span></div>
+   <div id="pjRPlan"></div>
    <h3 class="dsec">確認事項と担当</h3>
    <div class="row"><button type="button" class="chip" id="pjStdTasks">標準の確認事項を入れる</button></div>
    <div id="pjTasks"></div>
@@ -356,8 +468,113 @@ function openEditor(id) {
    <p class="note" id="pjMsg" role="status"></p>
    <div class="row dfoot"><button class="btn primary" value="save" id="pjSave">保存する</button>${p.id ? '<button type="button" class="btn ghost" id="pjDel">この参加企業を削除</button>' : ''}</div>
   </form>`;
-  if (p.id) paintTasks(p.id);
+  if (p.id) { paintTasks(p.id); paintPlan(p.id); }
   d.showModal();
+}
+function paintPlan(pid) {
+  const box = $('#pjRPlan'); if (!box) return;
+  if (!P.rready) { box.innerHTML = '<p class="note">データベースの準備がまだ（<code>supabase/v8_research.sql</code>）。</p>'; return; }
+  const items = planOf(pid);
+  box.innerHTML = items.length ? `<table class="stack pplan"><thead><tr><th>STEP</th><th>種類</th><th>相手</th><th>調べること・確かめること</th><th>目標</th><th>実績</th><th></th></tr></thead><tbody>${items.map((r) => `<tr data-pi="${esc(r.id)}">
+    <td><select data-k="step" aria-label="STEP"><option value="">—</option>${[1, 2, 3, 4, 5].map((n) => `<option${n === r.step ? ' selected' : ''}>${n}</option>`).join('')}</select></td>
+    <td><select data-k="kind" aria-label="種類">${opts(RKINDS, r.kind)}</select></td>
+    <td><select data-k="target" aria-label="相手"><option value="">—</option>${opts(RTARGETS, r.target)}</select></td>
+    <td><input data-k="topic" maxlength="200" value="${esc(r.topic)}" aria-label="調べること"></td>
+    <td><input data-k="goal" type="number" min="0" max="999" value="${esc(r.goal)}" aria-label="目標件数"></td>
+    <td>${doneOf(r)}</td>
+    <td><button type="button" class="chip" data-pidel="${esc(r.id)}">削除</button></td></tr>`).join('')}</tbody></table>` : '<p class="note">まだない。「標準の計画を入れる」で雛形を入れて直すと早い。</p>';
+}
+function readPlan() {
+  return [...document.querySelectorAll('#pjRPlan tr[data-pi]')].map((tr) => {
+    const g = (k) => tr.querySelector(`[data-k="${k}"]`).value;
+    return { id: tr.dataset.pi, step: g('step') ? +g('step') : null, kind: g('kind'), target: g('target'), topic: g('topic').trim(), goal: Math.max(0, +g('goal') || 0) };
+  });
+}
+async function savePlan() {
+  for (const r of readPlan()) {
+    const o = P.plan.find((x) => x.id === r.id);
+    if (o && ['step', 'kind', 'target', 'topic', 'goal'].some((k) => (o[k] ?? null) !== (r[k] ?? null))) await db.planItem(r);
+  }
+}
+
+/* ---------- 調査の記録（ダイアログ） ---------- */
+function openRecord(id, pid, preset = {}) {
+  const r = id ? P.records.find((x) => x.id === id) : { project_id: pid || '', kind: 'インタビュー', target: '消費者', recorded_on: today(), status: '未確認', source: '手入力', currency: '', ...preset };
+  if (!r) return;
+  const p0 = proj(r.project_id);
+  if (!id && p0) { r.country = r.country || p0.country || ''; r.city = r.city || p0.city || ''; }
+  const cands = P.projects.filter((p) => RUN.includes(p.stage) || p.id === r.project_id).sort((a, b) => a.client_name.localeCompare(b.client_name, 'ja'));
+  const planOpts = (ppid, cur) => `<option value="">（計画の項目なし）</option>${planOf(ppid).map((x) => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>STEP${x.step || '—'} ${esc(x.kind)}${x.target ? '・' + esc(x.target) : ''}：${esc(x.topic)}</option>`).join('')}`;
+  let d = $('#dRecord');
+  if (!d) { d = document.createElement('dialog'); d.id = 'dRecord'; d.className = 'wide'; d.setAttribute('aria-label', '調査の記録'); document.body.appendChild(d); }
+  d.innerHTML = `<form id="rcForm" method="dialog">
+   <div class="dhead"><h2>${id ? '調査の記録' : '調査の記録を追加'}</h2><button class="btn" value="cancel" formnovalidate aria-label="閉じる">×</button></div>
+   <p class="note warn">取材相手・学生の<b>氏名、電話番号、メールアドレスは書かない</b>。相手は「30代女性・会社員」「輸入業者の購買担当」のように属性で書く。</p>
+   ${r.source === 'PASSAGE' ? '<p class="note">PASSAGEから入った記録。内容の修正は学生に差し戻して直してもらう。</p>' : ''}
+   <div class="form">
+    <div class="wide"><label class="f" for="rcPid">参加企業（必須）</label><select id="rcPid" required><option value="">選ぶ</option>${cands.map((p) => `<option value="${esc(p.id)}"${p.id === r.project_id ? ' selected' : ''}>${esc(p.client_name)}</option>`).join('')}</select></div>
+    <div class="wide"><label class="f" for="rcPlan">調査計画のどの項目か</label><select id="rcPlan">${planOpts(r.project_id, r.plan_item_id)}</select></div>
+    <div><label class="f" for="rcKind">種類</label><select id="rcKind">${opts(RKINDS, r.kind)}</select></div>
+    <div data-show="インタビュー 店頭調査"><label class="f" for="rcTarget">相手</label><select id="rcTarget"><option value="">—</option>${opts(RTARGETS, r.target)}</select></div>
+    <div><label class="f" for="rcDate">日付</label><input id="rcDate" type="date" value="${esc(r.recorded_on || '')}"></div>
+    <div><label class="f" for="rcCountry">国</label><input id="rcCountry" maxlength="40" value="${esc(r.country || '')}"></div>
+    <div><label class="f" for="rcCity">都市</label><input id="rcCity" maxlength="40" value="${esc(r.city || '')}"></div>
+    <div data-show="インタビュー 店頭調査"><label class="f" for="rcPlace">店舗・機関・会場の名前</label><input id="rcPlace" maxlength="120" value="${esc(r.place || '')}" placeholder="例：Tops スクンビット店"></div>
+    <div class="wide" data-show="インタビュー"><label class="f" for="rcResp">相手の属性</label><input id="rcResp" maxlength="120" value="${esc(r.respondent || '')}" placeholder="例：30代女性・会社員・週3回自炊"></div>
+    <div data-show="店頭調査"><label class="f" for="rcProduct">商品・ブランド</label><input id="rcProduct" maxlength="120" value="${esc(r.product || '')}"></div>
+    <div data-show="店頭調査"><label class="f" for="rcPrice">価格</label><input id="rcPrice" type="number" min="0" step="0.01" value="${esc(r.price ?? '')}"></div>
+    <div data-show="店頭調査"><label class="f" for="rcCur">通貨</label><select id="rcCur">${opts(['', 'THB', 'VND', 'INR', 'JPY', 'USD'], r.currency || '')}</select></div>
+    <div class="wide"><label class="f" for="rcFind">分かったこと（必須）</label><textarea id="rcFind" rows="5" maxlength="4000" placeholder="事実と数字を先に。推測は「〜と考えられる」と分けて書く。">${esc(r.findings || '')}</textarea></div>
+    <div class="wide" data-show="インタビュー"><label class="f" for="rcQuote">印象に残った発言（原文のまま）</label><textarea id="rcQuote" rows="2" maxlength="1000">${esc(r.quotes || '')}</textarea></div>
+    <div><label class="f" for="rcDeck">営業資料のどこに使うか</label><select id="rcDeck"><option value="">—</option>${opts(DECK, r.deck_section)}</select></div>
+    <div><label class="f" for="rcPhoto">写真のリンク</label><input id="rcPhoto" type="url" value="${esc(r.photo_url || '')}" placeholder="https://"></div>
+    <div data-show="インタビュー"><label class="f" for="rcAudio">録音のリンク</label><input id="rcAudio" type="url" value="${esc(r.audio_url || '')}" placeholder="https://"></div>
+   </div>
+   <h3 class="dsec">確認</h3>
+   <div class="form">
+    <div><label class="f" for="rcSt">確認の状況</label><select id="rcSt">${opts(REC_ST, r.status)}</select></div>
+    <div class="wide"><label class="f" for="rcNote">差し戻しの理由・直してほしい点</label><textarea id="rcNote" rows="2" maxlength="1000">${esc(r.review_note || '')}</textarea></div>
+    ${r.reviewed_by ? `<p class="note wide">最後に確認：${esc(r.reviewed_by)}${r.reviewed_at ? `（${md(r.reviewed_at.slice(0, 10))}）` : ''}</p>` : ''}
+   </div>
+   <p class="note" id="rcMsg" role="status"></p>
+   <div class="row dfoot"><button class="btn primary" value="save">保存する</button>${id ? '<button type="button" class="btn ghost" id="rcDel">この記録を削除</button>' : ''}</div>
+  </form>`;
+  d.dataset.rid = id || '';
+  kindShow2(d);
+  if (!d.dataset.wired) {
+    d.dataset.wired = '1';
+    d.addEventListener('change', (e) => {
+      if (e.target.id === 'rcKind') kindShow2(d);
+      if (e.target.id === 'rcPid') { const pp = proj(e.target.value); $('#rcPlan').innerHTML = planOpts(e.target.value, ''); if (pp) { if (!$('#rcCountry').value) $('#rcCountry').value = pp.country || ''; if (!$('#rcCity').value) $('#rcCity').value = pp.city || ''; } }
+      if (e.target.id === 'rcPlan') { const it = P.plan.find((x) => x.id === e.target.value); if (it) { $('#rcKind').value = it.kind; $('#rcTarget').value = it.target || ''; kindShow2(d); } }
+    });
+    d.addEventListener('submit', (e) => { if (e.submitter?.value === 'save') saveRecord(e); });
+    d.addEventListener('click', async (e) => {
+      if (e.target.id !== 'rcDel') return;
+      const b = e.target; if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'もう一度押すと削除（元に戻せない）'; return; }
+      try { await db.delRow('research_records', 'records', d.dataset.rid); d.close(); render(); } catch (err) { $('#rcMsg').textContent = '削除できなかった：' + err.message; }
+    });
+  }
+  d.showModal();
+  if (preset.status === '差し戻し') $('#rcNote').focus();
+}
+function kindShow2(d) { const k = $('#rcKind').value; d.querySelectorAll('[data-show]').forEach((el) => { el.hidden = !el.dataset.show.split(' ').includes(k); }); }
+async function saveRecord(e) {
+  e.preventDefault();
+  const d = $('#dRecord'); const msg = $('#rcMsg'); const v = (id) => $('#' + id).value.trim();
+  const id = d.dataset.rid; const old = id ? P.records.find((x) => x.id === id) : null;
+  const kind = v('rcKind'); const sh = (k) => ({ インタビュー: ['target', 'place', 'respondent', 'quotes', 'audio_url'], 店頭調査: ['target', 'place', 'product', 'price', 'currency'], 机上調査: [] }[kind].includes(k));
+  const doc = { project_id: v('rcPid'), plan_item_id: v('rcPlan') || null, kind, target: sh('target') ? v('rcTarget') : '', recorded_on: v('rcDate') || null, country: v('rcCountry'), city: v('rcCity'),
+    place: sh('place') ? v('rcPlace') : '', respondent: sh('respondent') ? v('rcResp') : '', product: sh('product') ? v('rcProduct') : '', price: sh('price') && v('rcPrice') !== '' ? Number(v('rcPrice')) : null, currency: sh('currency') ? v('rcCur') : '',
+    findings: v('rcFind'), quotes: sh('quotes') ? v('rcQuote') : '', deck_section: v('rcDeck'), photo_url: v('rcPhoto'), audio_url: sh('audio_url') ? v('rcAudio') : '', status: v('rcSt'), review_note: v('rcNote') };
+  if (!doc.project_id) { msg.textContent = '参加企業を選んでほしい。'; return; }
+  if (!doc.findings) { msg.textContent = '「分かったこと」は必須。'; return; }
+  if ([doc.place, doc.respondent, doc.findings, doc.quotes, doc.product].some((t) => PII_RE.test(t))) { msg.textContent = 'メールアドレスか電話番号のようなものが入っている。個人の連絡先は記録に入れず、別に管理してほしい。'; return; }
+  for (const k of ['photo_url', 'audio_url']) if (doc[k] && !/^https?:\/\//.test(doc[k])) { msg.textContent = 'リンクは http(s):// で始まるものだけ。'; return; }
+  if (doc.status === '差し戻し' && !doc.review_note) { msg.textContent = '差し戻すときは、直してほしい点を書いてほしい。'; $('#rcNote').focus(); return; }
+  if (!old || old.status !== doc.status || old.review_note !== doc.review_note) { if (doc.status !== '未確認') { doc.reviewed_by = P.ctx.email() || ''; doc.reviewed_at = new Date().toISOString(); } }
+  if (!old) doc.created_by = P.ctx.email() || '';
+  try { await db.record(id ? { id, ...doc } : doc); d.close(); P.recPid = doc.project_id; render(); } catch (err) { msg.textContent = '保存できなかった：' + (err.message || ''); }
 }
 function paintTasks(pid) {
   const ts = tasksOf(pid).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
@@ -388,7 +605,7 @@ async function save(e) {
   if (doc.report_url && !/^https?:\/\//.test(doc.report_url)) { msg.textContent = '報告書のリンクは http(s):// で始まるものだけ。'; return; }
   try {
     const saved = await db.project(P.editing ? { id: P.editing, ...doc } : doc);
-    if (P.editing) await db.steps(readSteps(saved.id));
+    if (P.editing) { await db.steps(readSteps(saved.id)); if (P.rready) await savePlan(); }
     const wasNew = !P.editing;
     render();
     if (wasNew) { openEditor(saved.id); $('#pjMsg').textContent = '保存した。日程と確認事項を入れられる。'; } else { $('#dProject').close(); }
@@ -423,6 +640,20 @@ export async function show(ctx) {
       const ol = e.target.closest('[data-ovlv]'); if (ol) { P.ovLevel = ol.dataset.ovlv; render(); return; }
       const oy = e.target.closest('[data-ovyr]'); if (oy) { P.ovYr = oy.dataset.ovyr; render(); return; }
       const om = e.target.closest('[data-ovmode]'); if (om) { P.ovMode = om.dataset.ovmode; render(); return; }
+      const nd = e.target.closest('[data-nd]');
+      if (nd) {
+        const k = nd.dataset.nd;
+        if (k === 'unchecked' || k === 'back') { P.view = 'rec'; P.recPid = ''; P.recKind = 'すべて'; P.recSt = k === 'back' ? '差し戻し' : '未確認'; }
+        else if (k === 'late') { P.view = 'tasks'; }
+        else { P.view = 'steps'; P.yr = '進行中'; }
+        render(); document.querySelector('.pviews')?.scrollIntoView({ block: 'start' }); return;
+      }
+      const rp = e.target.closest('[data-recpid]'); if (rp) { e.stopPropagation(); P.view = 'rec'; P.recPid = rp.dataset.recpid; render(); return; }
+      const pl = e.target.closest('[data-plan]'); if (pl) { e.stopPropagation(); openEditor(pl.dataset.plan); $('#pjPlanSec')?.scrollIntoView({ block: 'start' }); return; }
+      const rk = e.target.closest('[data-rkind]'); if (rk) { P.recKind = rk.dataset.rkind; render(); return; }
+      const rsf = e.target.closest('[data-rstf]'); if (rsf) { P.recSt = rsf.dataset.rstf; render(); return; }
+      const ra = e.target.closest('[data-radd]'); if (ra) { openRecord(null, ra.dataset.radd); return; }
+      const re = e.target.closest('[data-redit]'); if (re) { openRecord(re.dataset.redit); return; }
       const ps = e.target.closest('[data-pstep]'); if (ps) { P.view = 'steps'; P.yr = '進行中'; render(); return; }
       const mv = e.target.closest('[data-move]');
       if (mv) {
@@ -432,7 +663,7 @@ export async function show(ctx) {
         try { await db.project(doc); if (to === 'STEP1') { P.view = 'run'; openEditor(p.id); $('#pjMsg').textContent = 'STEP1を開始した。「標準の日程で埋める」「標準の確認事項を入れる」で準備できる。'; } render(); } catch (err) { $('#pjStatus').textContent = '変更できなかった：' + err.message; }
         return;
       }
-      const op = e.target.closest('[data-open]'); if (op && !e.target.closest('select,button,a[target]')) { e.preventDefault(); openEditor(op.dataset.open); }
+      const op = e.target.closest('[data-open]'); if (op && !e.target.closest('select,button:not([data-open]),a[target]')) { e.preventDefault(); openEditor(op.dataset.open); }
     });
     root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-open].pj, tr[data-open]')) openEditor(e.target.dataset.open); if (e.key === 'Enter' && e.target.matches('tr[data-pcty]')) { P.mapSel = e.target.dataset.pcty; render(); } });
     const taskStatus = async (e) => {
@@ -442,6 +673,13 @@ export async function show(ctx) {
       render(); if (dlg.open && P.editing) paintTasks(P.editing);
     };
     root.addEventListener('change', taskStatus); dlg.addEventListener('change', taskStatus);
+    root.addEventListener('change', async (e) => {
+      if (e.target.id === 'recPid') { P.recPid = e.target.value; render(); return; }
+      const s = e.target.closest('select[data-rst]'); if (!s) return;
+      const r = P.records.find((x) => x.id === s.dataset.rst);
+      if (s.value === '差し戻し') { const prev = r.status; s.value = prev; openRecord(r.id, null, { status: '差し戻し' }); $('#rcSt').value = '差し戻し'; return; }
+      try { await db.record({ id: r.id, status: s.value, reviewed_by: P.ctx.email() || '', reviewed_at: new Date().toISOString() }); render(); } catch (err) { s.value = r.status; }
+    });
     dlg.addEventListener('submit', (e) => { if (e.submitter?.value === 'save') save(e); });
     dlg.addEventListener('click', async (e) => {
       const pid = P.editing; const msg = $('#pjMsg');
@@ -468,6 +706,17 @@ export async function show(ctx) {
         const title = $('#tTitle').value.trim(); if (!title) { msg.textContent = '確認事項の内容を入れてほしい。'; return; }
         try { await db.task({ project_id: pid, title, step: $('#tStep').value ? +$('#tStep').value : null, side: $('#tSide').value, due: $('#tDue').value || null, status: '要確認', owner_name: '' }); $('#tTitle').value = ''; paintTasks(pid); render(); } catch (err) { msg.textContent = '追加できなかった：' + err.message; }
       }
+      if (e.target.id === 'pjStdPlan' || e.target.id === 'pjPlanAdd') {
+        try {
+          await savePlan();
+          const have = planOf(pid); let n = have.length;
+          const add = e.target.id === 'pjStdPlan' ? STD_PLAN.filter((x) => !have.some((h) => h.topic === x.topic)) : [{ step: 3, kind: 'インタビュー', target: '消費者', topic: '', goal: 5 }];
+          for (const x of add) await db.planItem({ project_id: pid, ...x, sort: n++ });
+          paintPlan(pid); render(); msg.textContent = e.target.id === 'pjStdPlan' ? '標準の計画を入れた。件数と内容を直して「保存する」。' : '行を追加した。';
+        } catch (err) { msg.textContent = '入れられなかった：' + err.message; }
+      }
+      const pdel = e.target.closest('[data-pidel]');
+      if (pdel) { try { await savePlan(); await db.delRow('research_plan_items', 'plan', pdel.dataset.pidel); paintPlan(pid); render(); } catch (err) { msg.textContent = '削除できなかった：' + err.message; } }
       const del = e.target.closest('[data-tdel]');
       if (del) { try { await db.delTask(del.dataset.tdel); paintTasks(pid); render(); } catch (err) { msg.textContent = '削除できなかった：' + err.message; } }
       if (e.target.id === 'pjDel') {

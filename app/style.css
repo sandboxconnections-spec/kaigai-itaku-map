@@ -286,3 +286,58 @@ b.num{font-weight:700;color:#004CA1}
 .ovc details.ovd summary,.ovc details summary{cursor:pointer;font-size:13px;font-weight:700;margin-top:6px}
 @media (max-width:980px){.steps5{grid-template-columns:repeat(3,minmax(0,1fr))}.steps5 li::after{display:none}.pjmap{grid-template-columns:1fr}}
 @media (max-width:560px){.steps5{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* 調査計画と調査の記録 */
+.matrix td.rprog{min-width:110px;text-align:left;font-size:12.5px}
+.rprog .bar{display:block;height:6px;background:var(--line);border-radius:3px;margin:3px 0;overflow:hidden}.rprog .bar i{display:block;height:100%;background:#0E8CC8}
+.rprog small{display:block;color:var(--sub);font-size:11px}.rprog small.back,.recs small.back{color:#ED0E69;font-weight:700}
+.rprog.na{color:var(--sub)}
+.planbox{border:2px solid var(--ink);border-radius:12px;padding:12px 14px;margin:10px 0 14px;background:var(--card)}
+.planbox h3{display:flex;align-items:center;gap:10px;margin:0 0 8px;font-size:17px}.planbox h3 span{font-size:13px;color:var(--sub)}
+.planbox .hyp{margin:0 0 8px;font-size:14px}.planbox .hyp b{display:inline-block;font-size:11px;color:#fff;background:#004CA1;border-radius:3px;padding:0 6px;margin-right:6px}
+table.plan tr.ok td{background:rgba(115,209,245,.18)}
+.pplan input,.pplan select{min-height:36px;padding:4px 8px;font-size:14px;width:100%}.pplan td:nth-child(4){min-width:240px}.pplan td:nth-child(5) input{width:70px}
+.recs td{vertical-align:top;font-size:13px}.recs td.fnd{min-width:260px;line-height:1.55}.recs tr.st-差し戻し td{background:rgba(237,14,105,.06)}.recs tr.st-確認済み td:first-child{box-shadow:inset 3px 0 0 #0E8CC8}
+.note.warn{background:#FEF56C;border-radius:6px;padding:6px 10px;color:var(--ink)}
+#dRecord [hidden]{display:none}
+
+/* 表示の切り替え：内容の上に固定し、どこまで読み進めても切り替えられる */
+.pviews{position:sticky;top:61px;z-index:4;background:var(--bg);border-bottom:2px solid var(--ink)}
+.pviews .wrap{display:flex;gap:6px;overflow-x:auto;padding:8px max(4vw,16px);scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.pviews .wrap::-webkit-scrollbar{display:none}
+.pviews .chip{flex:none;white-space:nowrap}
+/* 今日の確認 */
+.nudge{margin:0 0 18px}.nudge h2{font-size:15px;margin:0 0 6px;color:var(--sub)}
+.nudge div{display:flex;gap:8px;flex-wrap:wrap}
+.nd{font:inherit;display:flex;align-items:baseline;gap:4px;background:var(--card);color:var(--ink);border:1.5px solid var(--line);border-left:6px solid #0E8CC8;border-radius:10px;padding:8px 12px;cursor:pointer;text-align:left}
+.nd b{font-size:20px;font-weight:900}.nd span{font-size:13px;margin-left:6px;color:var(--sub)}.nd.warn{border-left-color:#ED0E69}
+.nd:hover,.nd:focus-visible{border-color:var(--ink)}
+/* スマホでは表をやめてカードにする */
+.mxcards{display:none;list-style:none;padding:0;margin:0}
+.mxc{font:inherit;width:100%;text-align:left;display:flex;flex-direction:column;gap:5px;background:var(--card);color:var(--ink);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px;cursor:pointer}
+.mxc .nm{font-weight:900;font-size:16px}.mxc .sub{font-size:12.5px;color:var(--sub)}
+.mxc .seg{display:flex;align-items:center;gap:3px}.mxc .seg i{font-style:normal;flex:1;max-width:44px;height:22px;border-radius:4px;background:var(--line);font-size:11px;font-weight:900;display:grid;place-items:center;color:var(--sub)}
+.mxc .seg i.done,.mxc .seg i.now{color:#231F20}.mxc .seg i.s1.done,.mxc .seg i.s1.now{background:var(--s1)}.mxc .seg i.s2.done,.mxc .seg i.s2.now{background:var(--s2)}.mxc .seg i.s3.done,.mxc .seg i.s3.now{background:var(--s3);color:#fff}.mxc .seg i.s4.done,.mxc .seg i.s4.now{background:var(--s4);color:#fff}.mxc .seg i.s5.done,.mxc .seg i.s5.now{background:var(--s5);color:#fff}
+.mxc .seg i.done{opacity:.55}.mxc .seg i.now{outline:2px solid var(--ink);outline-offset:-2px}
+.mxc .seg b{font-size:12.5px;margin-left:6px}
+.mxc .rp{font-size:12.5px;color:var(--sub)}.mxc .rp .bar{display:block;height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-bottom:3px}.mxc .rp .bar i{display:block;height:100%;background:#0E8CC8}
+.mxc .rp em{font-style:normal;color:#ED0E69;font-weight:700}.mxc .late{font-size:12.5px;font-weight:700;color:#ED0E69}
+@media (max-width:720px){
+ .nav{position:static}
+ .nav .wrap{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:6px 12px}
+ .nav .wrap::-webkit-scrollbar{display:none}
+ .nav .brand{flex:none}.tab{flex:none;white-space:nowrap;min-height:40px}
+ .pviews{top:0}
+ #viewProjects .lead{display:none}
+ #viewProjects h1{font-size:32px;margin:4px 0}
+ #viewProjects .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+ #viewProjects .kpi{padding:8px 10px;box-shadow:3px 3px 0 var(--shadow)}#viewProjects .kpi b{font-size:22px}#viewProjects .kpi span{font-size:11.5px}
+ .steps5{display:flex;overflow-x:auto;gap:6px;scroll-snap-type:x mandatory;padding-bottom:4px}
+ .steps5 li{flex:0 0 40vw;scroll-snap-align:start;padding:8px}
+ .steps5 .d,.steps5 .out{display:none}.steps5 b{font-size:13.5px}.steps5 .cnt{font-size:20px}
+ .mxwrap:has(.matrix){display:none}
+ .mxcards{display:block}
+ .nd{flex:1 1 100%}
+ dialog.wide{width:100%;max-width:none;height:100%;max-height:none;margin:0;border-radius:0;border:0;padding:14px}
+ .pplan td:nth-child(4){min-width:0}
+}
