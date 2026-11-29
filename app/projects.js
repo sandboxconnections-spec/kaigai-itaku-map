@@ -34,7 +34,7 @@ const STD_TASKS = [
   { step: 5, title: '営業資料の最終確認・ディストリビューターへの送付', side: '調査担当', from: 5, off: 10 },
 ];
 
-const P = { ctx: null, projects: [], steps: [], tasks: [], overviews: [], yr: '進行中', mapSel: '', ovInd: 'すべて', ovLevel: 'すべて', wloaded: false, view: 'steps', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
+const P = { ctx: null, projects: [], steps: [], tasks: [], overviews: [], yr: '進行中', mapSel: '', ovInd: 'すべて', ovLevel: 'すべて', ovYr: 'すべて', ovMode: 'card', wloaded: false, view: 'steps', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const md = (iso) => (iso ? `${+iso.slice(5, 7)}/${+iso.slice(8, 10)}` : '');
@@ -209,11 +209,16 @@ function paintMap(list) {
     wirePins(svg, $('#pjTip'), svg.parentElement, { onPick: (k) => { P.mapSel = P.mapSel === k ? '' : k; render(); }, tipHtml: (k) => { const s = countryStats(visible()).find((x) => x.c === k); return s ? `<b>${esc(k)}</b> ${s.n}社（調査中 ${s.run}・完了 ${s.done}）` : esc(k); } });
   }
 }
+// 数字（％・億・万・ドル など単位つき）を太字にして、根拠の数字を拾い読みしやすくする
+const NUM_RE = /([約＋+]?\d[\d,，.．]*\s*(?:[万億兆千])?\s*(?:%|％|倍|米ドル|ドル|バーツ|ルピー|ドン|円|戸|室|軒|店舗|社|件|人|名|床)|[約＋+]?\d[\d,，.．]*\s*[万億兆])/g;
+const ovText = (t) => esc(t).replace(NUM_RE, '<b class="num">$1</b>').replace(/\n/g, '<br>');
+const ovKey = (o) => o.key_point || '';
 function ovFiltered() {
   const q = P.q.toLowerCase();
   return P.overviews.filter((o) => (!P.country || o.country === P.country || (P.country === 'その他' && !COUNTRIES.slice(0, 3).includes(o.country)))
     && (P.ovInd === 'すべて' || o.industry === P.ovInd) && (P.ovLevel === 'すべて' || o.level === P.ovLevel)
-    && (!q || [o.market, o.body, o.field_notes, o.company, o.product, o.industry, o.country].join(' ').toLowerCase().includes(q)));
+    && (P.ovYr === 'すべて' || String(o.fiscal_year) === P.ovYr)
+    && (!q || [o.market, o.key_point, o.body, o.field_notes, o.company, o.product, o.industry, o.country].join(' ').toLowerCase().includes(q)));
 }
 function ovView() {
   const all = P.overviews;
@@ -224,19 +229,27 @@ function ovView() {
   const grid = `<table class="ovgrid"><thead><tr><th>業界＼国</th>${ctys.map((c) => `<th>${esc(c)}</th>`).join('')}<th>計</th></tr></thead><tbody>${inds.map((i) => { const r = ctys.map((c) => all.filter((o) => o.industry === i && o.country === c).length); return `<tr><th><button class="linkish" data-ovind="${esc(i)}">${esc(i)}</button></th>${r.map((n) => `<td>${n || ''}</td>`).join('')}<td><b>${r.reduce((a, b) => a + b, 0)}</b></td></tr>`; }).join('')}</tbody></table>`;
   const groups = new Map();
   for (const o of list) { const k = `${o.country}｜${o.industry}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(o); }
+  const src = (o) => (/^https?:\/\//.test(o.source_url || '') ? `<a href="${esc(o.source_url)}" target="_blank" rel="noopener">出典：${esc(o.source)}</a>` : `<span class="note">${esc(o.source)}</span>`);
   const card = (o) => `<article class="case ovc ${o.level === '国の産業概況' ? 'lvl1' : ''}">
     <div class="org">${o.level === '国の産業概況' ? '<span class="tag fit3">国の産業概況</span>' : '<span class="tag">企業別の市場動向</span>'}${o.company ? ` ${esc(o.company)}` : ''}${o.product ? `（${esc(o.product)}）` : ''}${o.fiscal_year ? `｜${esc(o.fiscal_year)}年度` : ''}</div>
     <h4>${esc(o.market)}</h4>
-    <div class="ovb">${esc(o.body).replace(/\n/g, '<br>')}</div>
-    ${o.field_notes ? `<details><summary>現地で分かったこと</summary><div class="ovb">${esc(o.field_notes).replace(/\n/g, '<br>')}</div></details>` : ''}
-    <div class="row">${/^https?:\/\//.test(o.source_url || '') ? `<a href="${esc(o.source_url)}" target="_blank" rel="noopener">出典：${esc(o.source)}</a>` : `<span class="note">${esc(o.source)}</span>`}${o.project_id ? `<button class="chip" data-open="${esc(o.project_id)}">参加企業を開く</button>` : ''}</div>
+    ${ovKey(o) ? `<p class="ovkey"><span class="lb">要点</span><span class="mk">${ovText(ovKey(o))}</span></p>` : ''}
+    <details class="ovd"><summary>くわしく（机上調査）</summary><div class="ovb">${ovText(o.body)}</div></details>
+    ${o.field_notes ? `<details class="ovd"><summary>現地で分かったこと</summary><div class="ovb">${ovText(o.field_notes)}</div></details>` : ''}
+    <div class="row">${src(o)}${o.project_id ? `<button class="chip" data-open="${esc(o.project_id)}">参加企業を開く</button>` : ''}</div>
   </article>`;
-  return `<p class="note">調査報告書の「対象国の産業概況」と「企業別の対象市場の動向」を取り出して一覧にしたもの。現在は2024年度の報告書から${all.length}件。</p>
+  const table = (arr) => `<table class="stack ovtab"><thead><tr><th>年度</th><th>国</th><th>業界</th><th>市場・テーマ</th><th>要点</th><th>参加企業</th><th>出典</th></tr></thead><tbody>${arr.map((o) => `<tr><td>${esc(o.fiscal_year || '')}</td><td>${esc(o.country)}</td><td>${esc(o.industry)}</td><td><b>${esc(o.market)}</b>${o.level === '国の産業概況' ? '<br><span class="tag fit3">国の産業概況</span>' : ''}</td><td class="k"><span class="mk">${ovText(ovKey(o) || '')}</span></td><td>${o.project_id ? `<button class="linkish" data-open="${esc(o.project_id)}">${esc(o.company || '開く')}</button>` : esc(o.company || '')}</td><td>${src(o)}</td></tr>`).join('')}</tbody></table>`;
+  const yrs = [...new Set(all.map((o) => o.fiscal_year).filter(Boolean))].sort();
+  const byYr = yrs.map((y) => `${y}年度 ${all.filter((o) => o.fiscal_year === y).length}件`).join('・');
+  const sorted = [...list].sort((a, b) => (a.level === '国の産業概況' ? -1 : 0) - (b.level === '国の産業概況' ? -1 : 0));
+  return `<p class="note">調査報告書から「対象国の産業概況」と「企業別の対象市場の動向」を取り出した一覧。全${all.length}件（${byYr}）。各概況は<b>要点（結論）を先に</b>、根拠の数字は<b class="num">太字</b>で示す。</p>
     <details class="ovsum" open><summary>業界×国の件数</summary>${grid}</details>
     <div class="fctl"><div><span class="f">業界</span><div class="chips">${['すべて', ...inds].map((i) => `<button class="chip" data-ovind="${esc(i)}" aria-pressed="${P.ovInd === i}">${esc(i)}</button>`).join('')}</div></div>
-    <div><span class="f">種類</span><div class="chips">${['すべて', '国の産業概況', '企業別の市場動向'].map((i) => `<button class="chip" data-ovlv="${esc(i)}" aria-pressed="${P.ovLevel === i}">${esc(i)}</button>`).join('')}</div></div></div>
+    <div><span class="f">種類</span><div class="chips">${['すべて', '国の産業概況', '企業別の市場動向'].map((i) => `<button class="chip" data-ovlv="${esc(i)}" aria-pressed="${P.ovLevel === i}">${esc(i)}</button>`).join('')}</div></div>
+    <div><span class="f">年度</span><div class="chips">${['すべて', ...yrs.map(String)].map((y) => `<button class="chip" data-ovyr="${esc(y)}" aria-pressed="${P.ovYr === y}">${y === 'すべて' ? y : esc(y) + '年度'}</button>`).join('')}</div></div>
+    <div><span class="f">表示</span><div class="chips"><button class="chip" data-ovmode="card" aria-pressed="${P.ovMode === 'card'}">カード</button><button class="chip" data-ovmode="table" aria-pressed="${P.ovMode === 'table'}">表（要点だけ）</button></div></div></div>
     <p class="fsum">${list.length}件</p>
-    ${[...groups].map(([k, arr]) => `<h3 class="pyh">${esc(k)}<span>${arr.length}件</span></h3><div class="cgrid">${arr.sort((a, b) => (a.level === '国の産業概況' ? -1 : 0) - (b.level === '国の産業概況' ? -1 : 0)).map(card).join('')}</div>`).join('') || '<div class="empty">条件に合う概況がない。</div>'}`;
+    ${!list.length ? '<div class="empty">条件に合う概況がない。</div>' : P.ovMode === 'table' ? table(sorted) : [...groups].map(([k, arr]) => `<h3 class="pyh">${esc(k)}<span>${arr.length}件</span></h3><div class="cgrid">${arr.sort((a, b) => (a.level === '国の産業概況' ? -1 : 0) - (b.level === '国の産業概況' ? -1 : 0)).map(card).join('')}</div>`).join('')}`;
 }
 function tasksTable() {
   const ids = new Set(visible().map((p) => p.id));
@@ -408,6 +421,8 @@ export async function show(ctx) {
       const ct = e.target.closest('[data-pcty]'); if (ct) { P.mapSel = P.mapSel === ct.dataset.pcty ? '' : ct.dataset.pcty; render(); return; }
       const oi = e.target.closest('[data-ovind]'); if (oi) { P.ovInd = oi.dataset.ovind; P.view = 'ov'; render(); return; }
       const ol = e.target.closest('[data-ovlv]'); if (ol) { P.ovLevel = ol.dataset.ovlv; render(); return; }
+      const oy = e.target.closest('[data-ovyr]'); if (oy) { P.ovYr = oy.dataset.ovyr; render(); return; }
+      const om = e.target.closest('[data-ovmode]'); if (om) { P.ovMode = om.dataset.ovmode; render(); return; }
       const ps = e.target.closest('[data-pstep]'); if (ps) { P.view = 'steps'; P.yr = '進行中'; render(); return; }
       const mv = e.target.closest('[data-move]');
       if (mv) {

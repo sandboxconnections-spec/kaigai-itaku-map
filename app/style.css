@@ -276,8 +276,13 @@ dialog.wide{max-width:920px;max-height:92vh;overflow:auto}
 .ovgrid{width:auto;min-width:420px;font-size:13px;margin-top:6px}
 .ovgrid th,.ovgrid td{padding:4px 10px;text-align:center;border-bottom:1px solid var(--line)}.ovgrid tbody th{text-align:left}
 .linkish{font:inherit;background:none;border:0;padding:0;color:var(--blue);cursor:pointer;text-decoration:underline}
-.ovc .ovb{font-size:13.5px;line-height:1.65;color:var(--ink);max-height:12.5em;overflow:auto}
+.ovc .ovb{font-size:13.5px;line-height:1.65;color:var(--ink);max-height:18em;overflow:auto;margin-top:4px}
+.ovkey{margin:6px 0 4px;font-size:14.5px;line-height:1.7;font-weight:600}
+.mk{background:linear-gradient(transparent 58%,#FEF56C 58%);-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:0 1px}
+.ovkey .lb{display:inline-block;font-size:11px;font-weight:700;color:#fff;background:#004CA1;border-radius:3px;padding:0 6px;margin-right:6px;vertical-align:2px}
+b.num{font-weight:700;color:#004CA1}
+.ovtab td.k{min-width:16em;line-height:1.55}.ovtab td{vertical-align:top;font-size:13px}.ovtab td:nth-child(-n+3){white-space:nowrap}
 .ovc.lvl1{border-color:var(--ink)}
-.ovc details summary{cursor:pointer;font-size:13px;font-weight:700;margin-top:6px}
+.ovc details.ovd summary,.ovc details summary{cursor:pointer;font-size:13px;font-weight:700;margin-top:6px}
 @media (max-width:980px){.steps5{grid-template-columns:repeat(3,minmax(0,1fr))}.steps5 li::after{display:none}.pjmap{grid-template-columns:1fr}}
 @media (max-width:560px){.steps5{grid-template-columns:repeat(2,minmax(0,1fr))}}
