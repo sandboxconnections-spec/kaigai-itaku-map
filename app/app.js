@@ -216,7 +216,7 @@ function setTab(t) {
   S.tab = allowed.includes(t) ? t : 'projects';
   $('#viewGate').hidden = true;
   $('#viewMap').hidden = S.tab !== 'map'; $('#viewInbox').hidden = S.tab !== 'inbox'; $('#viewFairs').hidden = S.tab !== 'fairs'; $('#viewImporters').hidden = S.tab !== 'importers'; $('#viewProjects').hidden = S.tab !== 'projects'; $('#viewCompanies').hidden = S.tab !== 'companies';
-  const ctx = { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo' };
+  const ctx = { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo', internal: () => !!S.internal };
   if (S.tab === 'fairs') import('./fairs.js').then((m) => m.show(ctx)).catch((err) => state('展示会データを読み込めなかった：' + (err.message || '')));
   if (S.tab === 'projects') import('./projects.js').then((m) => m.show(ctx)).catch((err) => state('参加企業を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'companies') import('./companies.js').then((m) => m.show(ctx)).catch((err) => state('関連企業を読み込めなかった：' + (err.message || '')));

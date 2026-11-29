@@ -52,7 +52,14 @@ const STD_PLAN = [
 // 個人の連絡先らしきもの（メール・電話番号）は記録に入れない
 const PII_RE = /[\w.+-]+@[\w-]+\.[\w.]+|(?:\+?\d[\d\s-]{8,}\d)/;
 
-const P = { ctx: null, projects: [], steps: [], tasks: [], overviews: [], plan: [], records: [], rready: true, recPid: '', recKind: 'すべて', recSt: 'すべて', yr: '進行中', mapSel: '', ovInd: 'すべて', ovLevel: 'すべて', ovYr: 'すべて', ovMode: 'card', wloaded: false, view: 'steps', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
+// 1社あたりの調査コストと成果（v9）。費用の明細はSandBoxConnectionsだけが見る
+const COST_CATS = ['学生への謝礼・日当', '現地の交通費', '宿泊費', '通訳・翻訳', 'サンプル・送料', '社内の人件費', '日本エージェンシーへの配分', 'その他'];
+const COST_COLORS = ['#73D1F5', '#FEF56C', '#0E8CC8', '#004CA1', '#ED0E69', '#231F20', '#9AA4AD', '#D6F1FC'];
+const NEXTS = ['', 'なし', '展示会パッケージ', 'アリババ掲載', '商談中', '取引開始', 'その他'];
+const NEXT_OK = ['展示会パッケージ', 'アリババ掲載', '商談中', '取引開始'];
+const man = (yen) => `${(Math.round(yen / 1000) / 10).toLocaleString()}万円`;
+
+const P = { ctx: null, projects: [], steps: [], tasks: [], overviews: [], plan: [], records: [], costs: [], cready: true, costYr: 'すべて', rready: true, recPid: '', recKind: 'すべて', recSt: 'すべて', yr: '進行中', mapSel: '', ovInd: 'すべて', ovLevel: 'すべて', ovYr: 'すべて', ovMode: 'card', wloaded: false, view: 'steps', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const md = (iso) => (iso ? `${+iso.slice(5, 7)}/${+iso.slice(8, 10)}` : '');
@@ -86,7 +93,7 @@ const db = {
     if (P.ctx.demo) {
       let d = null; try { d = JSON.parse(localStorage.getItem(LSK)); } catch { /* なし */ }
       if (!d) d = await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({ projects: [], steps: [], tasks: [] }));
-      Object.assign(P, { projects: d.projects, steps: d.steps, tasks: d.tasks, plan: d.plan || [], records: d.records || [] });
+      Object.assign(P, { projects: d.projects, steps: d.steps, tasks: d.tasks, plan: d.plan || [], records: d.records || [], costs: d.costs || [] });
       if (!P.overviews.length) P.overviews = d.overviews || (await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({}))).overviews || [];
       return;
     }
@@ -99,8 +106,9 @@ const db = {
     const [rp, rr] = await Promise.all([sb.from('research_plan_items').select('*'), sb.from('research_records').select('*').order('recorded_on', { ascending: false })]);
     P.rready = !rp.error && !rr.error;
     P.plan = rp.error ? [] : rp.data; P.records = rr.error ? [] : rr.data;
+    if (P.ctx.internal()) { const pc = await sb.from('project_costs').select('*'); P.cready = !pc.error; P.costs = pc.error ? [] : pc.data; }
   },
-  keep() { if (P.ctx.demo) try { localStorage.setItem(LSK, JSON.stringify({ projects: P.projects, steps: P.steps, tasks: P.tasks, plan: P.plan, records: P.records })); } catch { /* 保存できない環境 */ } },
+  keep() { if (P.ctx.demo) try { localStorage.setItem(LSK, JSON.stringify({ projects: P.projects, steps: P.steps, tasks: P.tasks, plan: P.plan, records: P.records, costs: P.costs })); } catch { /* 保存できない環境 */ } },
   async project(doc) {
     doc.updated_at = new Date().toISOString();
     if (P.ctx.demo) { if (!doc.id) doc.id = 'pj' + Date.now(); const i = P.projects.findIndex((p) => p.id === doc.id); if (i >= 0) P.projects[i] = { ...P.projects[i], ...doc }; else P.projects.unshift(doc); this.keep(); return proj(doc.id); }
@@ -128,6 +136,7 @@ const db = {
   },
   planItem(doc) { return this.row('research_plan_items', 'plan', doc, 'rp'); },
   record(doc) { return this.row('research_records', 'records', doc, 'rr'); },
+  cost(doc) { return this.row('project_costs', 'costs', doc, 'pc'); },
   async delRow(table, list, id) { if (!P.ctx.demo) { const { error } = await P.ctx.sb.from(table).delete().eq('id', id); if (error) throw error; } P[list] = P[list].filter((x) => x.id !== id); this.keep(); },
   async delProject(id) { if (!P.ctx.demo) { const { error } = await P.ctx.sb.from('projects').delete().eq('id', id); if (error) throw error; } P.projects = P.projects.filter((p) => p.id !== id); P.steps = P.steps.filter((s) => s.project_id !== id); P.tasks = P.tasks.filter((t) => t.project_id !== id); this.keep(); },
 };
@@ -436,6 +445,86 @@ function goOv(v) {
   P.country = COUNTRIES.includes(c) ? c : ''; const sel = $('#pjCountryF'); if (sel) sel.value = P.country;
   render(); document.querySelector('.pviews')?.scrollIntoView({ block: 'start' });
 }
+const costsOf = (pid) => P.costs.filter((c) => c.project_id === pid);
+// 1社の数字：売上・原価・粗利・記録1件あたりの原価・期間・外部委託との差
+function metricsOf(p) {
+  const cs = costsOf(p.id);
+  const cost = cs.reduce((a, c) => a + (+c.amount_yen || 0), 0);
+  const hours = cs.reduce((a, c) => a + (+c.hours || 0), 0);
+  const byCat = Object.fromEntries(COST_CATS.map((k) => [k, cs.filter((c) => c.category === k).reduce((a, c) => a + (+c.amount_yen || 0), 0)]));
+  const rev = (+p.amount_man || 0) * 10000;
+  const recs = recsOf(p.id).filter((r) => r.status !== '差し戻し').length;
+  const st = stepsOf(p.id);
+  const from = p.start_date || st[0].start_date; const to = st[4].report_date || st[4].end_date;
+  const days = from && to ? Math.round((new Date(to) - new Date(from)) / 864e5) + 1 : null;
+  return { cs, cost, hours, byCat, rev, gross: rev - cost, rate: rev ? (rev - cost) / rev : null, recs, perRec: recs && cost ? cost / recs : null, days,
+    saving: p.benchmark_man != null && p.benchmark_man !== '' ? (+p.benchmark_man * 10000) - rev : null, hasCost: cs.length > 0 };
+}
+function costView() {
+  if (!P.ctx.internal()) return '<div class="empty">この表示はSandBoxConnectionsのメンバーだけが見られる。</div>';
+  if (!P.cready) return '<div class="empty">データベースの準備がまだ。管理者が Supabase で <code>supabase/v9_costs.sql</code> を実行すると使えるようになる。</div>';
+  const base = P.projects.filter((p) => [...RUN, '契約', '納品完了'].includes(p.stage) && (P.costYr === 'すべて' || String(p.fiscal_year) === P.costYr) && visible().includes(p));
+  const years = [...new Set(P.projects.filter((p) => costsOf(p.id).length || RUN.includes(p.stage)).map((p) => p.fiscal_year).filter(Boolean))].sort((a, b) => b - a).map(String);
+  const rows = base.map((p) => ({ p, m: metricsOf(p) })).filter((x) => x.m.hasCost || RUN.includes(x.p.stage) || x.p.benchmark_man != null || x.p.outcome_next)
+    .sort((a, b) => (b.p.fiscal_year || 0) - (a.p.fiscal_year || 0) || (b.m.cost - a.m.cost));
+  const withCost = rows.filter((x) => x.m.hasCost);
+  const sum = (arr, f) => arr.reduce((a, x) => a + (f(x) || 0), 0);
+  const avg = (arr, f) => { const v = arr.map(f).filter((n) => n != null && Number.isFinite(n)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const rev = sum(withCost, (x) => x.m.rev); const cost = sum(withCost, (x) => x.m.cost); const recs = sum(withCost, (x) => x.m.recs);
+  const done = rows.filter((x) => x.p.stage === '納品完了' || x.p.outcome_next);
+  const nextRate = done.length ? done.filter((x) => NEXT_OK.includes(x.p.outcome_next)).length / done.length : null;
+  const savings = rows.filter((x) => x.m.saving != null);
+  const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)}%`);
+  const tiles = [
+    ['費用を入れた企業', `${withCost.length}社`, `対象 ${rows.length}社`],
+    ['1社あたりの原価', withCost.length ? man(cost / withCost.length) : '—', `売上 ${withCost.length ? man(rev / withCost.length) : '—'}`],
+    ['粗利率', rev ? pct((rev - cost) / rev) : '—', `粗利 ${man(rev - cost)}`],
+    ['記録1件あたりの原価', recs ? man(cost / recs).replace('万円', '万円') : '—', `記録 ${recs}件`],
+    ['調査の期間（平均）', avg(withCost, (x) => x.m.days) != null ? `${Math.round(avg(withCost, (x) => x.m.days))}日` : '—', `現地 ${avg(rows, (x) => (x.p.travel_days != null ? +x.p.travel_days : null)) != null ? Math.round(avg(rows, (x) => (x.p.travel_days != null ? +x.p.travel_days : null))) + '日' : '—'}`],
+    ['次の段階に進んだ割合', pct(nextRate), '展示会・アリババ・商談・取引'],
+    ['企業様の節約（外部委託との差）', savings.length ? man(sum(savings, (x) => x.m.saving) / savings.length) : '—', savings.length ? `1社平均・${savings.length}社` : '外部委託の目安が未入力'],
+  ];
+  const totalCat = COST_CATS.map((k, i) => ({ k, i, v: sum(withCost, (x) => x.m.byCat[k]) })).filter((x) => x.v > 0);
+  const stack = (byCat, total) => `<span class="cstack" aria-hidden="true">${COST_CATS.map((k, i) => (byCat[k] ? `<i style="width:${(byCat[k] / total * 100).toFixed(1)}%;background:${COST_COLORS[i]}" title="${esc(k)} ${man(byCat[k])}"></i>` : '')).join('')}</span>`;
+  return `<p class="note">調査1社ごとの売上（受注額・税別）、原価（費用の明細の合計）、粗利と、調査の成果。費用の明細はSandBoxConnectionsだけが見られる。費用は参加企業の「編集する」→「コストと成果」で入れる。</p>
+    <div class="chips pyears">${['すべて', ...years].map((y) => `<button class="chip" data-cyr="${esc(y)}" aria-pressed="${P.costYr === y}">${y === 'すべて' ? 'すべての年度' : esc(y) + '年度'}</button>`).join('')}</div>
+    <div class="ctiles">${tiles.map(([a, b, c]) => `<div class="kpi"><span>${a}</span><b>${b}</b><span>${c}</span></div>`).join('')}</div>
+    ${totalCat.length ? `<section class="cmix"><h3>原価の内訳</h3>${stack(Object.fromEntries(totalCat.map((x) => [x.k, x.v])), cost)}<ul>${totalCat.map((x) => `<li><i style="background:${COST_COLORS[x.i]}"></i>${esc(x.k)} <b>${man(x.v)}</b>（${Math.round(x.v / cost * 100)}%）</li>`).join('')}</ul></section>` : ''}
+    ${rows.length ? `<div class="mxwrap"><table class="stack ctable"><thead><tr><th>参加企業</th><th>年度</th><th>国</th><th>売上</th><th>原価</th><th>粗利率</th><th>記録</th><th>記録1件あたり</th><th>現地日数</th><th>期間</th><th>外部委託との差</th><th>その後</th></tr></thead><tbody>${rows.map(({ p, m }) => `<tr data-cost="${esc(p.id)}" tabindex="0">
+      <td><b>${esc(p.client_name)}</b>${p.product_name ? `<br><small>${esc(p.product_name)}</small>` : ''}</td><td>${esc(p.fiscal_year || '')}</td><td>${esc(p.country || '—')}</td>
+      <td>${m.rev ? man(m.rev) : '—'}</td>
+      <td>${m.hasCost ? `${man(m.cost)}${stack(m.byCat, m.cost)}` : '<span class="na">未入力</span>'}</td>
+      <td class="${m.rate != null && m.hasCost && m.rate < 0.3 ? 'low' : ''}">${m.hasCost && m.rate != null ? pct(m.rate) : '—'}</td>
+      <td>${m.recs || '—'}</td><td>${m.perRec ? man(m.perRec) : '—'}</td>
+      <td>${p.travel_days != null ? p.travel_days + '日' : '—'}</td><td>${m.days ? m.days + '日' : '—'}</td>
+      <td>${m.saving != null ? man(m.saving) : '—'}</td>
+      <td>${esc(p.outcome_next || '—')}${p.outcome_meetings ? `<br><small>商談 ${p.outcome_meetings}件</small>` : ''}${p.outcome_trade_man ? `<br><small>取引 ${esc(p.outcome_trade_man)}万円</small>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">対象の企業がない。</div>'}
+    <p class="note">粗利率が30%を下回る企業は赤で示す。「外部委託との差」は、同じ調査を外部の調査会社に頼んだ場合の目安から受注額を引いたもの（企業様にとっての節約）。</p>`;
+}
+function paintCosts(pid) {
+  const box = $('#pjCosts'); if (!box) return;
+  const cs = costsOf(pid);
+  const total = cs.reduce((a, c) => a + (+c.amount_yen || 0), 0);
+  box.innerHTML = cs.length ? `<table class="stack pcosts"><thead><tr><th>費目</th><th>金額（円）</th><th>社内の時間</th><th>日付</th><th>メモ</th><th></th></tr></thead><tbody>${cs.map((c) => `<tr data-pc="${esc(c.id)}">
+    <td><select data-k="category" aria-label="費目">${opts(COST_CATS, c.category)}</select></td>
+    <td><input data-k="amount_yen" type="number" min="0" step="1" value="${esc(c.amount_yen)}" aria-label="金額"></td>
+    <td><input data-k="hours" type="number" min="0" step="0.5" value="${esc(c.hours ?? '')}" aria-label="社内の作業時間" placeholder="時間"></td>
+    <td><input data-k="spent_on" type="date" value="${esc(c.spent_on || '')}" aria-label="日付"></td>
+    <td><input data-k="note" maxlength="200" value="${esc(c.note || '')}" aria-label="メモ"></td>
+    <td><button type="button" class="chip" data-pcdel="${esc(c.id)}">削除</button></td></tr>`).join('')}</tbody></table><p class="note">原価の合計 <b>${man(total)}</b></p>` : '<p class="note">費用はまだない。「費用を追加」で1行ずつ入れる。</p>';
+}
+function readCosts() {
+  return [...document.querySelectorAll('#pjCosts tr[data-pc]')].map((tr) => {
+    const g = (k) => tr.querySelector(`[data-k="${k}"]`).value;
+    return { id: tr.dataset.pc, category: g('category'), amount_yen: Math.max(0, +g('amount_yen') || 0), hours: g('hours') === '' ? null : Math.max(0, +g('hours')), spent_on: g('spent_on') || null, note: g('note').trim() };
+  });
+}
+async function saveCosts() {
+  for (const r of readCosts()) {
+    const o = P.costs.find((x) => x.id === r.id);
+    if (o && ['category', 'amount_yen', 'hours', 'spent_on', 'note'].some((k) => String(o[k] ?? '') !== String(r[k] ?? ''))) await db.cost(r);
+  }
+}
 function tasksTable() {
   const ids = new Set(visible().map((p) => p.id));
   const rows = P.tasks.filter((t) => ids.has(t.project_id) && (P.showDone || t.status !== '完了'))
@@ -465,6 +554,7 @@ function render() {
   document.querySelectorAll('#viewProjects [data-pview]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.pview === P.view));
   document.querySelectorAll('#viewProjects [data-porg]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.porg === P.org));
   $('#pjDoneBox').hidden = P.view !== 'tasks'; $('#pjOrgBox').hidden = P.view === 'ov' || P.view === 'rec';
+  const cchip = document.querySelector('.pviews [data-pview="cost"]'); if (cchip) cchip.hidden = !P.ctx.internal();
   const box = $('#pjList');
   $('#pjSteps').innerHTML = stepsPanel();
   $('#pjNudge').innerHTML = nudge();
@@ -472,6 +562,7 @@ function render() {
   else if (P.view === 'map') { box.innerHTML = mapView(list); if (!P.wloaded) loadWorld().then(() => { P.wloaded = true; paintMap(visible()); }); else paintMap(list); }
   else if (P.view === 'ov') box.innerHTML = ovView();
   else if (P.view === 'rec') box.innerHTML = recView();
+  else if (P.view === 'cost') box.innerHTML = costView();
   else if (P.view === 'lead') box.innerHTML = `<div class="kanban">${LEAD.map((s) => { const c = leads.filter((p) => p.stage === s); return `<section class="col"><h3>${esc(s)}<span>${c.length}</span></h3>${c.map(leadCard).join('') || '<p class="empty">なし</p>'}</section>`; }).join('')}</div>`;
   else if (P.view === 'run') box.innerHTML = runs.length ? `<div class="cgrid">${runs.sort((a, b) => RUN.indexOf(b.stage) - RUN.indexOf(a.stage)).map(runCard).join('')}</div>` : '<div class="empty">調査中の企業はない。「見込み客」で契約に進んだら「STEP1を始める」を押す。</div>';
   else if (P.view === 'tasks') box.innerHTML = tasksTable();
@@ -530,6 +621,18 @@ function openEditor(id) {
      <td><input type="date" data-k="end_date" value="${esc(s.end_date || '')}" aria-label="STEP${s.step}の終了"></td>
      <td><input type="date" data-k="report_date" value="${esc(s.report_date || '')}" aria-label="STEP${s.step}の報告日"></td>
      <td><select data-k="status" aria-label="STEP${s.step}の状況">${opts(STEP_ST, s.status)}</select></td></tr>`).join('')}</tbody></table>
+   <h3 class="dsec" id="pjCostSec">コストと成果</h3>
+   <div class="form">
+    <div><label class="f" for="pjTravel">現地での調査日数</label><input id="pjTravel" type="number" min="0" max="999" value="${esc(p.travel_days ?? '')}"></div>
+    <div><label class="f" for="pjBench">外部の調査会社に頼んだ場合の目安（万円）</label><input id="pjBench" type="number" min="0" step="1" value="${esc(p.benchmark_man ?? '')}"></div>
+    <div><label class="f" for="pjNextO">その後の展開</label><select id="pjNextO">${NEXTS.map((v) => `<option value="${esc(v)}"${v === (p.outcome_next || '') ? ' selected' : ''}>${v || '（未定）'}</option>`).join('')}</select></div>
+    <div><label class="f" for="pjMeet">調査後の商談件数</label><input id="pjMeet" type="number" min="0" max="9999" value="${esc(p.outcome_meetings ?? '')}"></div>
+    <div><label class="f" for="pjTrade">調査後の取引額（万円）</label><input id="pjTrade" type="number" min="0" step="1" value="${esc(p.outcome_trade_man ?? '')}"></div>
+    <div class="wide"><label class="f" for="pjOutNote">成果のメモ</label><input id="pjOutNote" maxlength="400" value="${esc(p.outcome_note || '')}" placeholder="例：展示会でディストリビューター2社と商談"></div>
+   </div>
+   ${P.ctx.internal() ? `<h4 class="dsub">費用の明細（SandBoxConnectionsだけが見る）</h4>
+   <div class="row"><button type="button" class="chip" id="pjCostAdd">費用を追加</button><span class="note">学生への謝礼、現地の交通費、社内の人件費など。人件費は時間も入れておくと、作業時間の合計が分かる。</span></div>
+   <div id="pjCosts"></div>` : ''}
    <h3 class="dsec" id="pjPlanSec">調査計画（STEP2）</h3>
    <p class="note">決定した仮説を確かめるために、何を・誰に・何件調べるか。学生のPASSAGEにはこの計画が課題として届く予定（連携は準備中）。</p>
    <div class="row"><button type="button" class="chip" id="pjStdPlan">標準の計画を入れる</button><button type="button" class="chip" id="pjPlanAdd">行を追加</button><span class="note">件数は目安。企業様と決めて直す。</span></div>
@@ -547,7 +650,7 @@ function openEditor(id) {
    <p class="note" id="pjMsg" role="status"></p>
    <div class="row dfoot"><button class="btn primary" value="save" id="pjSave">保存する</button>${p.id ? '<button type="button" class="btn ghost" id="pjDel">この参加企業を削除</button>' : ''}</div>
   </form>`;
-  if (p.id) { paintTasks(p.id); paintPlan(p.id); }
+  if (p.id) { paintTasks(p.id); paintPlan(p.id); if (P.ctx.internal()) paintCosts(p.id); }
   d.showModal();
 }
 function paintPlan(pid) {
@@ -668,7 +771,13 @@ function readForm() {
   return { client_name: v('pjClient'), product_name: v('pjProduct'), country: v('pjCountry'), city: v('pjCity'), stage: v('pjStage'), plan: v('pjPlan'),
     amount_man: amt === '' ? null : Number(amt), alibaba: v('pjAli'), sales_org: v('pjOrg'), sales_owner: v('pjSales'), research_owner: v('pjResearch'),
     referral: v('pjRef'), contact_person: v('pjContact'), next_action: v('pjNext'), next_action_date: v('pjNextDate') || null, start_date: v('pjStart') || null,
-    hypothesis: v('pjHyp'), note: v('pjNote'), fiscal_year: v('pjFy') ? Number(v('pjFy')) : null, program: v('pjProg'), report_url: v('pjReport'), summary: v('pjSum'), industry: v('pjInd') };
+    hypothesis: v('pjHyp'), note: v('pjNote'), fiscal_year: v('pjFy') ? Number(v('pjFy')) : null, program: v('pjProg'), report_url: v('pjReport'), summary: v('pjSum'), industry: v('pjInd'), ...outcomeForm() };
+}
+// コストと成果の欄（既存の参加企業の編集画面にだけある）
+function outcomeForm() {
+  if (!$('#pjTravel')) return {};
+  const n = (id) => { const x = $('#' + id).value.trim(); return x === '' ? null : Number(x); };
+  return { travel_days: n('pjTravel'), benchmark_man: n('pjBench'), outcome_next: $('#pjNextO').value, outcome_meetings: n('pjMeet'), outcome_trade_man: n('pjTrade'), outcome_note: $('#pjOutNote').value.trim() };
 }
 function readSteps(pid) {
   return [...document.querySelectorAll('#dProject tr[data-step]')].map((tr) => {
@@ -684,7 +793,7 @@ async function save(e) {
   if (doc.report_url && !/^https?:\/\//.test(doc.report_url)) { msg.textContent = '報告書のリンクは http(s):// で始まるものだけ。'; return; }
   try {
     const saved = await db.project(P.editing ? { id: P.editing, ...doc } : doc);
-    if (P.editing) { await db.steps(readSteps(saved.id)); if (P.rready) await savePlan(); }
+    if (P.editing) { await db.steps(readSteps(saved.id)); if (P.rready) await savePlan(); if (P.ctx.internal() && P.cready && $('#pjCosts')) await saveCosts(); }
     const wasNew = !P.editing;
     render();
     if (wasNew) { openEditor(saved.id); $('#pjMsg').textContent = '保存した。日程と確認事項を入れられる。'; } else { $('#dProject').close(); }
@@ -719,6 +828,8 @@ export async function show(ctx) {
       const ol = e.target.closest('[data-ovlv]'); if (ol) { P.ovLevel = ol.dataset.ovlv; render(); return; }
       const oy = e.target.closest('[data-ovyr]'); if (oy) { P.ovYr = oy.dataset.ovyr; render(); return; }
       const om = e.target.closest('[data-ovmode]'); if (om) { P.ovMode = om.dataset.ovmode; render(); return; }
+      const cy = e.target.closest('[data-cyr]'); if (cy) { P.costYr = cy.dataset.cyr; render(); return; }
+      const cr = e.target.closest('tr[data-cost]'); if (cr) { openEditor(cr.dataset.cost); $('#pjCostSec')?.scrollIntoView({ block: 'start' }); return; }
       const nd = e.target.closest('[data-nd]');
       if (nd) {
         const k = nd.dataset.nd;
@@ -796,6 +907,11 @@ export async function show(ctx) {
         } catch (err) { msg.textContent = '入れられなかった：' + err.message; }
       }
       const pdel = e.target.closest('[data-pidel]');
+      if (e.target.id === 'pjCostAdd') {
+        try { await saveCosts(); await db.cost({ project_id: pid, category: '学生への謝礼・日当', amount_yen: 0, hours: null, spent_on: null, note: '', created_by: P.ctx.email() || '' }); paintCosts(pid); msg.textContent = '費用の行を追加した。金額を入れて「保存する」。'; } catch (err) { msg.textContent = '追加できなかった：' + err.message; }
+      }
+      const cdel = e.target.closest('[data-pcdel]');
+      if (cdel) { try { await saveCosts(); await db.delRow('project_costs', 'costs', cdel.dataset.pcdel); paintCosts(pid); } catch (err) { msg.textContent = '削除できなかった：' + err.message; } }
       if (pdel) { try { await savePlan(); await db.delRow('research_plan_items', 'plan', pdel.dataset.pidel); paintPlan(pid); render(); } catch (err) { msg.textContent = '削除できなかった：' + err.message; } }
       const del = e.target.closest('[data-tdel]');
       if (del) { try { await db.delTask(del.dataset.tdel); paintTasks(pid); render(); } catch (err) { msg.textContent = '削除できなかった：' + err.message; } }

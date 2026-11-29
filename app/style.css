@@ -358,3 +358,15 @@ table.plan tr.ok td{background:rgba(115,209,245,.18)}
 .dsec .cnt{font-size:13px;color:var(--sub);margin-left:8px;font-weight:500}
 .ovc .f{font-size:12px;font-weight:700;margin:8px 0 2px}
 @media (max-width:720px){.dgrid{grid-template-columns:1fr}}
+
+/* コストと成果 */
+.ctiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:10px 0 14px}
+.ctiles .kpi b{font-size:22px}
+.cstack{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--line);margin-top:4px;min-width:90px}.cstack i{display:block;height:100%}
+.cmix{border:1.5px solid var(--line);border-radius:12px;padding:10px 14px;margin:0 0 14px}.cmix h3{margin:0 0 6px;font-size:15px}.cmix .cstack{height:14px}
+.cmix ul{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px}.cmix li i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.ctable td{vertical-align:top;font-size:13px;white-space:nowrap}.ctable td:first-child{white-space:normal;min-width:180px}.ctable td.low{color:#ED0E69;font-weight:700}.ctable .na{color:var(--sub)}
+.ctable tbody tr{cursor:pointer}.ctable tbody tr:hover td:first-child b{text-decoration:underline}
+.dsub{font-size:15px;margin:14px 0 6px}
+.pcosts input,.pcosts select{min-height:36px;padding:4px 8px;font-size:14px;width:100%}.pcosts td:nth-child(2) input{min-width:110px}
+@media (max-width:720px){.ctable td{white-space:normal}}
