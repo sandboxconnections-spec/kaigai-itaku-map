@@ -231,3 +231,8 @@ dialog.wide{max-width:920px;max-height:92vh;overflow:auto}
 .chk{display:flex;gap:8px;align-items:center;font-size:15px}
 .chk input{width:auto;min-height:auto}
 @media (max-width:720px){.pjForm{grid-template-columns:1fr}.kanban{grid-template-columns:repeat(4,80vw)}}
+/* 過去案件 */
+.pyears{margin:4px 0 8px}
+.pyh{font-size:20px;margin:22px 0 2px;display:flex;gap:12px;align-items:baseline;border-top:2px solid var(--ink);padding-top:12px}
+.pyh span{font-size:14px;font-weight:500;color:var(--sub)}
+.past .sum{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}

@@ -23,7 +23,7 @@ const STD_TASKS = [
   { step: 5, title: '営業資料の最終確認・ディストリビューターへの送付', side: '調査担当', from: 5, off: 10 },
 ];
 
-const P = { ctx: null, projects: [], steps: [], tasks: [], view: 'run', q: '', country: '', org: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
+const P = { ctx: null, projects: [], steps: [], tasks: [], view: 'run', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const md = (iso) => (iso ? `${+iso.slice(5, 7)}/${+iso.slice(8, 10)}` : '');
@@ -76,7 +76,7 @@ function visible() {
   const q = P.q.toLowerCase();
   return P.projects.filter((p) => (!P.country || p.country === P.country || (P.country === 'その他' && !COUNTRIES.slice(0, 3).includes(p.country)))
     && (P.org === 'すべて' || p.sales_org === P.org)
-    && (!q || [p.client_name, p.product_name, p.country, p.city, p.plan, p.sales_owner, p.research_owner, p.note, p.hypothesis].join(' ').toLowerCase().includes(q)));
+    && (!q || [p.client_name, p.product_name, p.country, p.city, p.plan, p.sales_owner, p.research_owner, p.note, p.hypothesis, p.summary, p.program, p.fiscal_year].join(' ').toLowerCase().includes(q)));
 }
 function bar(p) {
   const st = stepsOf(p.id); const cur = RUN.indexOf(p.stage) + 1;
@@ -115,6 +115,27 @@ function runCard(p) {
     <p class="next ${late.length ? 'late' : ''}">確認事項 ${ot.length}件${late.length ? `（期限切れ ${late.length}件）` : ''}${next ? `｜次の期限 ${md(next.due)} ${esc(next.title)}（${esc(next.side)}）` : ''}</p>
   </article>`;
 }
+function pastCard(p) {
+  const prog = (p.program || '').replace(/^\d{4}年度\s*/, '');
+  return `<article class="case pj past" data-open="${esc(p.id)}" tabindex="0">
+    <div class="org">${p.fiscal_year ? esc(p.fiscal_year) + '年度｜' : ''}${esc(p.country || '国未記入')}${prog ? '｜' + esc(prog) : ''}</div>
+    <h4>${esc(p.client_name)}</h4>
+    ${p.product_name ? `<p><b>${esc(p.product_name)}</b></p>` : ''}
+    ${p.summary ? `<p class="sum">${esc(p.summary)}</p>` : ''}
+    <div class="row">${/^https?:\/\//.test(p.report_url || '') ? `<a href="${esc(p.report_url)}" target="_blank" rel="noopener">報告書・資料を開く</a>` : '<span class="note">報告書リンクなし</span>'}${p.stage !== '納品完了' ? `<span class="tag">${esc(p.stage)}</span>` : ''}</div>
+  </article>`;
+}
+function pastView(ends) {
+  const years = [...new Set(ends.map((p) => p.fiscal_year).filter(Boolean))].sort((a, b) => b - a);
+  const chipsHtml = ['すべて', ...years.map(String)].map((y) => `<button class="chip" data-pyear="${esc(y)}" aria-pressed="${P.year === y}">${y === 'すべて' ? 'すべての年度' : esc(y) + '年度'}</button>`).join('');
+  const list = ends.filter((p) => P.year === 'すべて' || String(p.fiscal_year) === P.year);
+  const groups = new Map();
+  for (const p of list.sort((a, b) => (b.fiscal_year || 0) - (a.fiscal_year || 0) || a.client_name.localeCompare(b.client_name, 'ja'))) {
+    const k = p.fiscal_year ? `${p.fiscal_year}年度` : '年度未記入'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p);
+  }
+  const byCountry = (arr) => Object.entries(arr.reduce((m, p) => { const c = p.country || '未記入'; m[c] = (m[c] || 0) + 1; return m; }, {})).map(([c, n]) => `${c} ${n}`).join('・');
+  return `<div class="chips pyears">${chipsHtml}</div>${list.length ? [...groups].map(([k, arr]) => `<h3 class="pyh">${esc(k)}<span>${arr.length}件（${esc(byCountry(arr))}）</span></h3>${arr[0].program ? `<p class="note">${esc(arr[0].program)}</p>` : ''}<div class="cgrid">${arr.map((p) => (p.stage === '納品完了' && p.fiscal_year ? pastCard(p) : p.stage === '納品完了' ? runCard(p) : leadCard(p))).join('')}</div>`).join('') : '<div class="empty">まだない。</div>'}`;
+}
 function tasksTable() {
   const ids = new Set(visible().map((p) => p.id));
   const rows = P.tasks.filter((t) => ids.has(t.project_id) && (P.showDone || t.status !== '完了'))
@@ -133,11 +154,11 @@ function render() {
   const runs = list.filter((p) => RUN.includes(p.stage));
   const ends = list.filter((p) => END.includes(p.stage));
   const open = P.tasks.filter((t) => t.status !== '完了' && list.some((p) => p.id === t.project_id));
-  const won = P.projects.filter((p) => [...RUN, '納品完了'].includes(p.stage)).reduce((a, p) => a + (+p.amount_man || 0), 0);
+  const won = P.projects.filter((p) => [...RUN, '納品完了'].includes(p.stage) && !String(p.id).startsWith('past')).reduce((a, p) => a + (+p.amount_man || 0), 0);
   const pipe = P.projects.filter((p) => ['個別相談', '提案・見積'].includes(p.stage)).reduce((a, p) => a + (+p.amount_man || 0), 0);
   $('#pjKpis').innerHTML = [
     ['見込み客', `${P.projects.filter((p) => LEAD.slice(0, 3).includes(p.stage)).length}社`, `相談・見積中 ${pipe.toLocaleString()}万円`],
-    ['進行中の案件', `${P.projects.filter((p) => RUN.includes(p.stage)).length}社`, `契約待ち ${P.projects.filter((p) => p.stage === '契約').length}社`],
+    ['進行中の案件', `${P.projects.filter((p) => RUN.includes(p.stage)).length}社`, `契約待ち ${P.projects.filter((p) => p.stage === '契約').length}社・過去案件 ${P.projects.filter((p) => p.stage === '納品完了').length}件`],
     ['受注額（税別）', `${won.toLocaleString()}万円`, '進行中＋納品完了'],
     ['確認事項', `${open.length}件`, `期限切れ ${open.filter((t) => dueCls(t) === 'late').length}件・7日以内 ${open.filter((t) => dueCls(t) === 'due7').length}件`],
   ].map(([a, b, c]) => `<div class="kpi"><span>${a}</span><b>${b}</b><span>${c}</span></div>`).join('');
@@ -148,7 +169,7 @@ function render() {
   if (P.view === 'lead') box.innerHTML = `<div class="kanban">${LEAD.map((s) => { const c = leads.filter((p) => p.stage === s); return `<section class="col"><h3>${esc(s)}<span>${c.length}</span></h3>${c.map(leadCard).join('') || '<p class="empty">なし</p>'}</section>`; }).join('')}</div>`;
   else if (P.view === 'run') box.innerHTML = runs.length ? `<div class="cgrid">${runs.sort((a, b) => RUN.indexOf(b.stage) - RUN.indexOf(a.stage)).map(runCard).join('')}</div>` : '<div class="empty">進行中の案件はない。「見込み客」で契約に進んだら「STEP1を始める」を押す。</div>';
   else if (P.view === 'tasks') box.innerHTML = tasksTable();
-  else box.innerHTML = ends.length ? `<div class="cgrid">${ends.map((p) => (p.stage === '納品完了' ? runCard(p) : leadCard(p))).join('')}</div>` : '<div class="empty">まだない。</div>';
+  else box.innerHTML = pastView(ends);
 }
 
 /* ---------- 編集（ダイアログ） ---------- */
@@ -187,6 +208,10 @@ function openEditor(id) {
     <div><label class="f" for="pjNextDate">その期限</label><input id="pjNextDate" type="date" value="${esc(p.next_action_date || '')}"></div>
     <div><label class="f" for="pjStart">STEP1の開始日</label><input id="pjStart" type="date" value="${esc(p.start_date || '')}"></div>
     <div class="wide"><label class="f" for="pjHyp">決定した仮説（STEP2）</label><textarea id="pjHyp" rows="2" maxlength="400">${esc(p.hypothesis || '')}</textarea></div>
+    <div><label class="f" for="pjFy">年度</label><input id="pjFy" type="number" min="2015" max="2100" value="${esc(p.fiscal_year ?? '')}"></div>
+    <div class="wide"><label class="f" for="pjProg">プログラム・事業</label><input id="pjProg" maxlength="200" value="${esc(p.program || '')}" placeholder="例：2025年度 2×2インターンシップ"></div>
+    <div class="wide"><label class="f" for="pjReport">報告書・資料のリンク</label><input id="pjReport" type="url" value="${esc(p.report_url || '')}" placeholder="https://drive.google.com/..."></div>
+    <div class="wide"><label class="f" for="pjSum">調査の内容・成果の要約</label><textarea id="pjSum" rows="3" maxlength="2000">${esc(p.summary || '')}</textarea></div>
     <div class="wide"><label class="f" for="pjNote">メモ</label><textarea id="pjNote" rows="3" maxlength="2000">${esc(p.note || '')}</textarea></div>
    </div>
    ${p.id ? `
@@ -227,7 +252,7 @@ function readForm() {
   return { client_name: v('pjClient'), product_name: v('pjProduct'), country: v('pjCountry'), city: v('pjCity'), stage: v('pjStage'), plan: v('pjPlan'),
     amount_man: amt === '' ? null : Number(amt), alibaba: v('pjAli'), sales_org: v('pjOrg'), sales_owner: v('pjSales'), research_owner: v('pjResearch'),
     referral: v('pjRef'), contact_person: v('pjContact'), next_action: v('pjNext'), next_action_date: v('pjNextDate') || null, start_date: v('pjStart') || null,
-    hypothesis: v('pjHyp'), note: v('pjNote') };
+    hypothesis: v('pjHyp'), note: v('pjNote'), fiscal_year: v('pjFy') ? Number(v('pjFy')) : null, program: v('pjProg'), report_url: v('pjReport'), summary: v('pjSum') };
 }
 function readSteps(pid) {
   return [...document.querySelectorAll('#dProject tr[data-step]')].map((tr) => {
@@ -240,6 +265,7 @@ async function save(e) {
   e.preventDefault(); const msg = $('#pjMsg');
   const doc = readForm();
   if (!doc.client_name) { msg.textContent = '企業名は必須。'; return; }
+  if (doc.report_url && !/^https?:\/\//.test(doc.report_url)) { msg.textContent = '報告書のリンクは http(s):// で始まるものだけ。'; return; }
   try {
     const saved = await db.project(P.editing ? { id: P.editing, ...doc } : doc);
     if (P.editing) await db.steps(readSteps(saved.id));
@@ -270,6 +296,7 @@ export async function show(ctx) {
     root.addEventListener('click', async (e) => {
       const v = e.target.closest('[data-pview]'); if (v) { P.view = v.dataset.pview; render(); return; }
       const o = e.target.closest('[data-porg]'); if (o) { P.org = o.dataset.porg; render(); return; }
+      const yy = e.target.closest('[data-pyear]'); if (yy) { P.year = yy.dataset.pyear; render(); return; }
       const mv = e.target.closest('[data-move]');
       if (mv) {
         e.stopPropagation(); const p = proj(mv.dataset.move); const to = mv.dataset.to;
@@ -278,7 +305,7 @@ export async function show(ctx) {
         try { await db.project(doc); if (to === 'STEP1') { P.view = 'run'; openEditor(p.id); $('#pjMsg').textContent = 'STEP1を開始した。「標準の日程で埋める」「標準の確認事項を入れる」で準備できる。'; } render(); } catch (err) { $('#pjStatus').textContent = '変更できなかった：' + err.message; }
         return;
       }
-      const op = e.target.closest('[data-open]'); if (op && !e.target.closest('select,button')) { e.preventDefault(); openEditor(op.dataset.open); }
+      const op = e.target.closest('[data-open]'); if (op && !e.target.closest('select,button,a[target]')) { e.preventDefault(); openEditor(op.dataset.open); }
     });
     root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-open].pj')) openEditor(e.target.dataset.open); });
     const taskStatus = async (e) => {
