@@ -195,3 +195,39 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .prod .pimg{width:100%;height:180px;object-fit:cover;border-radius:10px;margin-bottom:8px;background:var(--panel)}
 .fair h4 small{font-weight:500;color:var(--sub);font-size:.8em}
 @media (max-width:720px){.cForm{grid-template-columns:1fr}}
+/* 案件（STEPの色は報告書と同じ） */
+:root{--s1:#73D1F5;--s2:#FEF56C;--s3:#0E8CC8;--s4:#004CA1;--s5:#ED0E69}
+.pjForm{grid-template-columns:minmax(220px,3fr) minmax(140px,1fr) auto;align-items:end}
+.pjNewBox{display:flex;align-items:end}
+.btn.primary{background:var(--ink);color:var(--bg)}
+.btn.ghost{border-color:var(--line);color:var(--sub);font-weight:500}
+.kpi b{display:block;font-size:26px;line-height:1.2}
+.kanban{display:grid;grid-template-columns:repeat(4,minmax(220px,1fr));gap:12px;overflow-x:auto;padding-bottom:6px}
+.kanban .col{background:var(--panel);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:10px;min-height:120px}
+.kanban h3{font-size:15px;margin:2px 4px;display:flex;justify-content:space-between}
+.kanban h3 span{color:var(--sub);font-weight:500}
+.kanban .empty{padding:6px 4px;font-size:14px}
+.pj{cursor:pointer}
+.pj:hover,.pj:focus-visible{border-color:var(--ink);outline:none;box-shadow:3px 3px 0 var(--shadow)}
+.pj .who{font-size:13px}
+.pj .next{color:var(--ink)}
+.pj .next.late,tr.late td:first-child{color:var(--mag);font-weight:700}
+tr.due7 td:first-child{font-weight:700}
+.pj .mv{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.stepbar{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;margin:8px 0 2px}
+.sb{display:inline-flex;align-items:center;justify-content:center;height:22px;min-width:22px;border-radius:5px;font-size:12px;font-weight:700;background:var(--c0,#eef1f3);color:var(--sub);border:1.5px solid transparent}
+.sb.done.s1,.sb.now.s1{background:var(--s1);color:#231F20}.sb.done.s2,.sb.now.s2{background:var(--s2);color:#231F20}
+.sb.done.s3,.sb.now.s3{background:var(--s3);color:#fff}.sb.done.s4,.sb.now.s4{background:var(--s4);color:#fff}.sb.done.s5,.sb.now.s5{background:var(--s5);color:#fff}
+.sb.now{border-color:var(--ink);box-shadow:2px 2px 0 var(--shadow)}
+.stepbar .sb:not(.done):not(.now){opacity:.75}
+dialog.wide{max-width:920px;max-height:92vh;overflow:auto}
+.dhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.dhead h2{font-size:22px;margin:0}
+.dsec{font-size:17px;margin:22px 0 6px;border-top:2px solid var(--ink);padding-top:10px}
+.psteps input,.psteps select,.ptasks select{min-height:38px;padding:4px 8px;font-size:15px}
+.psteps td:first-child{white-space:nowrap}
+.taskadd{align-items:end}
+.dfoot{margin-top:16px;justify-content:space-between}
+.chk{display:flex;gap:8px;align-items:center;font-size:15px}
+.chk input{width:auto;min-height:auto}
+@media (max-width:720px){.pjForm{grid-template-columns:1fr}.kanban{grid-template-columns:repeat(4,80vw)}}

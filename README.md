@@ -133,3 +133,11 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
   - Variables：`SUPABASE_URL`、`PASSAGE_URL`＝`https://kidpprgynimmkvrfkdlx.supabase.co`、任意で `PASSAGE_BUCKET`（商品画像）・`PASSAGE_OBS_BUCKET`（現地調査の写真、既定 field-photos）
 - PASSAGE 側に必要な追加（現地調査モード）は `docs/passage_field_survey_spec.md`。
 - 試運転：`node scripts/sync_passage.mjs --dry-run`
+
+## v4：案件ボード・見込み客（日本エージェンシーと共同）
+
+- `supabase/v4_projects.sql` を v3 のあとに一度実行する。
+- `members.role`：`admin`＝SandBoxConnections（全タブ）、`partner`＝日本エージェンシーなど（案件・海外展示会・海外インポーターだけ）。既存のメンバーは admin。
+- パートナーの追加：`insert into public.members (email, name, org, role) values ('…', '氏名', '日本エージェンシー', 'partner');`
+- 「案件」タブ：見込み客（問い合わせ→個別相談→提案・見積→契約）、進行中の案件（STEP1〜5。色は報告書と同じ）、確認事項（全案件の期限順）、納品完了・保留・失注。
+- 標準の日程（20・11・45・31・30日）と標準の確認事項は、報告書サンプルに合わせた。

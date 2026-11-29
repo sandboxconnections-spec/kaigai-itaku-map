@@ -15,7 +15,7 @@ TODAY.setHours(0, 0, 0, 0);
 const S = {
   prefs: [], cases: [], map: null, tracking: {}, members: [], candidates: [],
   sel: null, cat: 'all', fit: 0, st: 'all', q: '', mon: null, sort: 'fit', dir: -1,
-  tab: 'map', inboxState: 'new', sb: null, user: null, member: false, demo: false,
+  tab: 'projects', inboxState: 'new', sb: null, user: null, member: false, internal: false, demo: false,
 };
 
 /* ---------- データの出入り口 ---------- */
@@ -58,7 +58,7 @@ const api = {
   },
   async members() {
     if (S.demo) return [];
-    const { data } = await S.sb.from('members').select('email,name,org').order('name');
+    const { data } = await S.sb.from('members').select('*').order('name');
     return data || [];
   },
   async candidates() {
@@ -194,7 +194,7 @@ function chips() {
 }
 function inbox() {
   const nNew = S.candidates.filter((c) => c.state === 'new').length;
-  $('#tabInbox').hidden = !S.member; $('#inboxN').hidden = !nNew; $('#inboxN').textContent = nNew;
+  $('#tabInbox').hidden = !S.internal; $('#inboxN').hidden = !nNew; $('#inboxN').textContent = nNew;
   if (S.tab !== 'inbox') return;
   $('#inboxFilter').innerHTML = [['new', '未確認'], ['adopted', '採用'], ['ignored', '対象外']].map(([v, t]) => `<button class="chip" data-inb="${v}" aria-pressed="${S.inboxState === v}">${t}（${S.candidates.filter((c) => c.state === v).length}）</button>`).join('');
   const v = S.candidates.filter((c) => c.state === S.inboxState);
@@ -206,16 +206,19 @@ function inbox() {
 function render() {
   if (S.tab === 'map') { chips(); paint(); list(); table(); cal(); kpis(); soon(); }
   inbox();
-  $('#addSec').hidden = !S.member;
+  $('#addSec').hidden = !S.internal;
 }
 function pick(c) { S.sel = c; render(); }
 function setTab(t) {
   if (!S.member) { showGate(); return; }
-  S.tab = ['inbox', 'fairs', 'importers', 'companies'].includes(t) ? t : 'map';
+  // 日本エージェンシーなどのパートナーは、案件・展示会・インポーターだけ
+  const allowed = S.internal ? ['projects', 'map', 'inbox', 'fairs', 'importers', 'companies'] : ['projects', 'fairs', 'importers'];
+  S.tab = allowed.includes(t) ? t : 'projects';
   $('#viewGate').hidden = true;
-  $('#viewMap').hidden = S.tab !== 'map'; $('#viewInbox').hidden = S.tab !== 'inbox'; $('#viewFairs').hidden = S.tab !== 'fairs'; $('#viewImporters').hidden = S.tab !== 'importers'; $('#viewCompanies').hidden = S.tab !== 'companies';
+  $('#viewMap').hidden = S.tab !== 'map'; $('#viewInbox').hidden = S.tab !== 'inbox'; $('#viewFairs').hidden = S.tab !== 'fairs'; $('#viewImporters').hidden = S.tab !== 'importers'; $('#viewProjects').hidden = S.tab !== 'projects'; $('#viewCompanies').hidden = S.tab !== 'companies';
   const ctx = { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo' };
   if (S.tab === 'fairs') import('./fairs.js').then((m) => m.show(ctx)).catch((err) => state('展示会データを読み込めなかった：' + (err.message || '')));
+  if (S.tab === 'projects') import('./projects.js').then((m) => m.show(ctx)).catch((err) => state('案件を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'companies') import('./companies.js').then((m) => m.show(ctx)).catch((err) => state('関連企業を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'importers') import('./importers.js').then((m) => m.show(ctx)).catch((err) => state('インポーターを読み込めなかった：' + (err.message || '')));
   document.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === S.tab ? 'page' : 'false'));
@@ -327,7 +330,7 @@ $('#loginForm').addEventListener('submit', async (e) => {
 
 // 社内ツールなので、メンバー以外には入口だけを見せる
 function showGate() {
-  ['#viewMap', '#viewInbox', '#viewFairs', '#viewImporters', '#viewCompanies'].forEach((v) => { $(v).hidden = true; });
+  ['#viewMap', '#viewInbox', '#viewFairs', '#viewImporters', '#viewCompanies', '#viewProjects'].forEach((v) => { $(v).hidden = true; });
   $('#viewGate').hidden = false;
   $('#gateMsg').textContent = S.user
     ? `${S.user.email} はメンバーに登録されていない。管理者（中村）に登録を依頼してほしい。`
@@ -337,14 +340,17 @@ function showGate() {
 let booted = false;
 async function refreshPrivate() {
   S.member = S.demo;
-  if (S.user && !S.demo) { S.members = await api.members(); S.member = S.members.some((m) => m.email.toLowerCase() === S.user.email.toLowerCase()); }
-  document.querySelectorAll('.nav .tab').forEach((b) => { b.hidden = !S.member || (b.id === 'tabInbox'); });
+  if (S.user && !S.demo) { S.members = await api.members(); const me = S.members.find((m) => m.email.toLowerCase() === S.user.email.toLowerCase()); S.member = !!me; S.internal = !!me && (me.role || 'admin') === 'admin'; }
+  if (S.demo) S.internal = true;
+  document.querySelectorAll('.nav .tab').forEach((b) => { b.hidden = !S.member || (b.id === 'tabInbox') || (b.hasAttribute('data-internal') && !S.internal); });
   authUi();
   if (!S.member) { S.cases = []; S.tracking = {}; S.candidates = []; showGate(); return; }
-  S.cases = await api.cases(S.seedCases);
-  [S.tracking, S.candidates] = await Promise.all([api.tracking(), api.candidates()]);
+  if (S.internal) {
+    S.cases = await api.cases(S.seedCases);
+    [S.tracking, S.candidates] = await Promise.all([api.tracking(), api.candidates()]);
+  }
   if (!booted) { buildMap(); form(); booted = true; }
-  setTab(location.hash.slice(1) || 'map');
+  setTab(location.hash.slice(1) || 'projects');
 }
 
 /* ---------- 起動 ---------- */
@@ -365,7 +371,7 @@ async function start() {
     }
     await refreshPrivate();
     window.addEventListener('hashchange', () => setTab(location.hash.slice(1)));
-    window.addEventListener('focus', async () => { if (S.demo || !S.member) return; try { S.cases = await api.cases(); [S.tracking, S.candidates] = await Promise.all([api.tracking(), api.candidates()]); render(); } catch { /* 次の機会に */ } });
+    window.addEventListener('focus', async () => { if (S.demo || !S.internal) return; try { S.cases = await api.cases(); [S.tracking, S.candidates] = await Promise.all([api.tracking(), api.candidates()]); render(); } catch { /* 次の機会に */ } });
   } catch (err) {
     $('#viewGate').hidden = false; $('#gateMsg').textContent = 'データを読み込めなかった。ページを開き直してほしい。';
     state(String(err.message || err));
