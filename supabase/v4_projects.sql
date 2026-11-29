@@ -3,14 +3,14 @@
 --
 -- 権限の考え方
 --   members.role = 'admin'   … SandBoxConnections（すべてのタブ）。既存のメンバーは全員これになる。
---   members.role = 'partner' … 日本エージェンシーなど（案件・見込み客・海外展示会・海外インポーターだけ）
+--   members.role = 'partner' … 日本エージェンシーなど（案件・海外展示会・海外インポーター・関連企業。国内自治体案件と新着候補は見えない）
 --   workspace …… 将来、別の会社に販売したときにデータを分けるための区切り。今は 'marugoto' 1つだけ。
 
 alter table public.members add column if not exists role text not null default 'admin';
 alter table public.members drop constraint if exists members_role_check;
 alter table public.members add constraint members_role_check check (role in ('admin', 'partner'));
 
--- SandBox社内だけが見るもの（国内自治体案件・新着候補・関連企業）の判定
+-- SandBox社内だけが見るもの（国内自治体案件・新着候補）の判定
 create or replace function public.is_internal() returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (
@@ -33,12 +33,13 @@ drop policy if exists tracking_all on public.case_tracking;
 create policy tracking_all on public.case_tracking for all to authenticated using (public.is_internal()) with check (public.is_internal());
 drop policy if exists candidates_all on public.candidates;
 create policy candidates_all on public.candidates for all to authenticated using (public.is_internal()) with check (public.is_internal());
+-- 関連企業・商品・現地調査（PASSAGE）はパートナーにも見せる（2026-11-29 決定）
 drop policy if exists companies_all on public.companies;
-create policy companies_all on public.companies for all to authenticated using (public.is_internal()) with check (public.is_internal());
+create policy companies_all on public.companies for all to authenticated using (public.is_member()) with check (public.is_member());
 drop policy if exists products_all on public.products;
-create policy products_all on public.products for all to authenticated using (public.is_internal()) with check (public.is_internal());
+create policy products_all on public.products for all to authenticated using (public.is_member()) with check (public.is_member());
 drop policy if exists observations_all on public.field_observations;
-create policy observations_all on public.field_observations for all to authenticated using (public.is_internal()) with check (public.is_internal());
+create policy observations_all on public.field_observations for all to authenticated using (public.is_member()) with check (public.is_member());
 
 -- 見込み客 〜 案件（1社1案件。段階で「見込み客」と「進行中の案件」に分かれて見える）
 create table if not exists public.projects (

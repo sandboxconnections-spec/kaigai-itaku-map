@@ -211,8 +211,8 @@ function render() {
 function pick(c) { S.sel = c; render(); }
 function setTab(t) {
   if (!S.member) { showGate(); return; }
-  // 日本エージェンシーなどのパートナーは、案件・展示会・インポーターだけ
-  const allowed = S.internal ? ['projects', 'map', 'inbox', 'fairs', 'importers', 'companies'] : ['projects', 'fairs', 'importers'];
+  // 日本エージェンシーなどのパートナーは、国内自治体案件と新着候補を見ない
+  const allowed = S.internal ? ['projects', 'map', 'inbox', 'fairs', 'importers', 'companies'] : ['projects', 'fairs', 'importers', 'companies'];
   S.tab = allowed.includes(t) ? t : 'projects';
   $('#viewGate').hidden = true;
   $('#viewMap').hidden = S.tab !== 'map'; $('#viewInbox').hidden = S.tab !== 'inbox'; $('#viewFairs').hidden = S.tab !== 'fairs'; $('#viewImporters').hidden = S.tab !== 'importers'; $('#viewProjects').hidden = S.tab !== 'projects'; $('#viewCompanies').hidden = S.tab !== 'companies';
