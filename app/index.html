@@ -21,7 +21,7 @@
 <nav class="nav" aria-label="メニュー">
  <div class="wrap">
   <a class="brand" href="#map" aria-label="委託案件マップ トップへ"><img src="img/logo.png" alt="まるごと海外事業部" width="1000" height="350"><span class="tool">委託案件マップ<small>社内ツール</small></span></a>
-  <button class="tab" data-tab="projects" hidden>案件</button>
+  <button class="tab" data-tab="projects" hidden>参加企業</button>
   <button class="tab" data-tab="map" aria-current="page" data-internal hidden>国内自治体案件</button>
   <button class="tab" data-tab="fairs" hidden>海外展示会</button>
   <button class="tab" data-tab="importers" hidden>海外インポーター</button>
@@ -250,26 +250,31 @@
 <header class="band top">
  <div class="wrap">
   <p class="kicker">まるごと海外事業部｜SandBoxConnections × 日本エージェンシー</p>
-  <h1>案件</h1>
-  <p class="lead">見込み客から契約、海外調査のSTEP1〜5、納品までを一緒に追う。</p>
+  <h1>参加企業</h1>
+  <p class="lead">まるごと海外事業部の調査ステップに沿って、どの企業がどこまで進んでいるか、どの国で何を調べたかを一覧にする。</p>
   <div class="kpis" id="pjKpis"></div>
   <div class="fairForm pjForm">
-   <div class="wide"><label class="f" for="pjQ">企業名・商品・担当・メモで絞り込み</label><input id="pjQ" type="search" placeholder="例：ゆず　タイ"></div>
+   <div class="wide"><label class="f" for="pjQ">企業名・商品・業界・市場・メモで絞り込み</label><input id="pjQ" type="search" placeholder="例：ゆず　タイ"></div>
    <div><label class="f" for="pjCountryF">国</label><select id="pjCountryF"></select></div>
    <div class="pjNewBox"><button type="button" class="btn primary" id="pjNew">＋ 新しい見込み客</button></div>
   </div>
   <p class="examples"><span class="f">表示</span>
+   <button type="button" class="chip" data-pview="steps">進み具合（企業×ステップ）</button>
+   <button type="button" class="chip" data-pview="map">国別マップ</button>
+   <button type="button" class="chip" data-pview="ov">業界の概況一覧</button>
+   <button type="button" class="chip" data-pview="run">調査中の企業</button>
    <button type="button" class="chip" data-pview="lead">見込み客</button>
-   <button type="button" class="chip" data-pview="run">進行中の案件</button>
    <button type="button" class="chip" data-pview="tasks">確認事項</button>
-   <button type="button" class="chip" data-pview="end">過去案件・保留・失注</button>
+   <button type="button" class="chip" data-pview="end">過去の参加企業・保留・失注</button>
   </p>
  </div>
 </header>
 <main class="band">
  <div class="wrap">
+  <h2 class="sech">まるごと海外事業部の調査ステップ</h2>
+  <div id="pjSteps"></div>
   <div class="fctl">
-   <div><span class="f">営業の窓口</span><div class="chips"><button class="chip" data-porg="すべて">すべて</button><button class="chip" data-porg="SandBoxConnections">SandBoxConnections</button><button class="chip" data-porg="日本エージェンシー">日本エージェンシー</button></div></div>
+   <div id="pjOrgBox"><span class="f">営業の窓口</span><div class="chips"><button class="chip" data-porg="すべて">すべて</button><button class="chip" data-porg="SandBoxConnections">SandBoxConnections</button><button class="chip" data-porg="日本エージェンシー">日本エージェンシー</button></div></div>
    <div id="pjDoneBox" hidden><label class="chk"><input type="checkbox" id="pjDone"> 完了したものも表示</label></div>
   </div>
   <p class="note" id="pjStatus" role="status"></p>
@@ -341,7 +346,7 @@
  </div>
 </footer>
 
-<dialog id="dProject" class="wide" aria-label="案件の編集"></dialog>
+<dialog id="dProject" class="wide" aria-label="参加企業の編集"></dialog>
 
 <dialog id="dLogin">
  <form id="loginForm" method="dialog">
