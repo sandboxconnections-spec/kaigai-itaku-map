@@ -28,8 +28,18 @@ async function load() {
   ]);
   for (const r of [c, p, o, i]) if (r.error) throw r.error;
   CO.companies = c.data; CO.products = p.data.map((x) => ({ ...x, image_urls: x.image_urls || [] })); CO.obs = o.data;
+  await signThumbs(sb);
   CO.importers = new Map(i.data.map((x) => [x.id, x]));
-  const last = s.data?.[0]; CO.lastSync = last ? `${last.ran_at.slice(0, 16).replace('T', ' ')}　${last.summary}` : 'まだ同期していない';
+  const last = s.data?.[0]; CO.lastSync = last ? `${last.ran_at.slice(0, 16).replace('T', ' ')}　${last.summary}` : 'まだ取り込んでいない';
+}
+
+// 商品の写真は非公開バケット product-images にパスで持つ。見るときに1時間有効のURLを作る
+async function signThumbs(sb) {
+  const want = CO.products.map((p) => [p, (p.image_paths || [])[0] || p.label_image_path]).filter(([, path]) => path);
+  if (!want.length) return;
+  const { data, error } = await sb.storage.from('product-images').createSignedUrls(want.map(([, path]) => path), 3600);
+  if (error) { console.warn('商品の写真のURLを作れませんでした', error.message); return; }
+  data.forEach((d, i) => { if (d?.signedUrl) want[i][0].thumb = d.signedUrl; });
 }
 
 function match(text) { const q = CO.q.toLowerCase(); return !q || q.split(/[、,\s]+/).filter(Boolean).every((w) => text.toLowerCase().includes(w)); }
@@ -66,7 +76,7 @@ function companyCard(c) {
 function productCard(p) {
   const c = comp(p.company_id) || {};
   return `<article class="case fair prod">
-    ${p.image_urls?.[0] ? `<img class="pimg" src="${esc(p.image_urls[0])}" alt="" loading="lazy">` : ''}
+    ${(p.thumb || p.image_urls?.[0]) ? `<img class="pimg" src="${esc(p.thumb || p.image_urls[0])}" alt="" loading="lazy">` : ''}
     <div class="org">${esc(c.name || '企業未登録')}｜${esc(c.prefecture || '')}｜<span class="tag">${esc(p.origin)}</span></div>
     <h4>${esc(p.name_ja || p.name_en)}${p.name_ja && p.name_en ? `<small> / ${esc(p.name_en)}</small>` : ''}</h4>
     <div class="tags">${p.category ? `<span class="tag fit3">${esc(p.category)}</span>` : ''}${p.retail_price != null ? `<span class="tag">小売 ${esc(yen(p.retail_price, p.currency))}</span>` : ''}${p.wholesale_price != null ? `<span class="tag">卸 ${esc(yen(p.wholesale_price, p.currency))}</span>` : ''}${p.hs_code ? `<span class="tag">HS ${esc(p.hs_code)}</span>` : ''}${p.jan_code ? `<span class="tag">JAN ${esc(p.jan_code)}</span>` : ''}</div>
@@ -101,7 +111,7 @@ function render() {
   const prefs = uniq(CO.companies.map((c) => c.prefecture)).sort();
   const sel = $('#cPref'); const cur = CO.pref; sel.innerHTML = '<option value="">すべての産地</option>' + prefs.map((p) => `<option${p === cur ? ' selected' : ''}>${esc(p)}</option>`).join('');
   $('#cSum').innerHTML = `関連企業<b>${CO.companies.length}社</b>・商品<b>${CO.products.length}品</b>・現地調査<b>${CO.obs.length}件</b>（未確認 ${CO.obs.filter((o) => o.status !== '確認済み' && o.status !== '対象外').length}件）。この条件で<b>${list.length}件</b>。`;
-  $('#cSync').textContent = `PASSAGEとの最終同期：${CO.lastSync}`;
+  $('#cSync').textContent = `PASSAGEからの取り込み：${CO.lastSync}`;
   const card = CO.view === 'companies' ? companyCard : CO.view === 'products' ? productCard : obsCard;
   $('#cList').innerHTML = list.length ? list.slice(0, 300).map(card).join('')
     : `<div class="empty">${CO.companies.length || CO.products.length || CO.obs.length ? '条件に合うものがない。' : 'まだデータがない。PASSAGEとの同期（毎朝6時台）を待つか、下の「企業を追加」から登録してほしい。'}</div>`;

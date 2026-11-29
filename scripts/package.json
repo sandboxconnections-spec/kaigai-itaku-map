@@ -1,0 +1,9 @@
+{
+  "name": "kaigai-itaku-map-scripts",
+  "private": true,
+  "type": "module",
+  "description": "PASSAGE からの移行（migrate_from_passage.mjs）で使う。ほかのスクリプトは追加の部品なしで動く",
+  "dependencies": {
+    "pg": "^8.13.0"
+  }
+}

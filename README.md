@@ -129,12 +129,19 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
 ## v3：関連企業・商品タブと PASSAGE 連携
 
 - `supabase/v3_companies.sql` を v2 のあとに一度実行する（関連企業・商品・現地調査・同期記録の表。メンバーだけ閲覧・編集）。
-- 毎朝 `.github/workflows/sync-passage.yml` が PASSAGE から企業（suppliers）・商品（products）・現地調査（field_observations）を取り込む。担当者の氏名・電話・メールは取り込まない。
-- 必要な設定（GitHub → Settings → Secrets and variables → Actions）
-  - Secrets：`SUPABASE_SERVICE_ROLE_KEY`（社内ツール）、`PASSAGE_SERVICE_ROLE_KEY`（PASSAGE）
-  - Variables：`SUPABASE_URL`、`PASSAGE_URL`＝`https://kidpprgynimmkvrfkdlx.supabase.co`、任意で `PASSAGE_BUCKET`（商品画像）・`PASSAGE_OBS_BUCKET`（現地調査の写真、既定 field-photos）
-- PASSAGE 側に必要な追加（現地調査モード）は `docs/passage_field_survey_spec.md`。
-- 試運転：`node scripts/sync_passage.mjs --dry-run`
+- （2026-11-29まで）毎朝の同期 `sync-passage.yml` で PASSAGE から取り込む予定だったが、鍵を登録しないまま、PASSAGE を本体へ移す方針になった（指示書 v0.2）。同期の処理は消した（下の v10）。
+
+## v10：PASSAGE の中身を本体へ移す（段階1）
+
+- `supabase/v10_passage_migration.sql`：受け皿。企業・商品に列を足し、担当者の連絡先（admin だけ）・商品の素材・輸出の参照データ4表・退避の表 `passage_raw`（admin だけ）・非公開バケット `product-images`／`passage-documents` を作る。**本番に流すのは管理者（SBC）の確認のあと。**
+- `scripts/migrate_from_passage.mjs`：移すスクリプト。PASSAGE は読み取り専用でつなぐ。流すのは管理者（SBC）の手元（鍵の値はチャットにもコミットにも書かない）。
+  - 準備：`cd scripts && npm install`。リポジトリの直下に `.env`（コミットしない）を作り、次の名前で値を入れる
+    - 試し流し：`PASSAGE_DB_URL`（必須）・`MAIN_DB_URL`（あれば本体の受け皿も確かめる）
+    - 本番：上の2つ＋`PASSAGE_URL`・`PASSAGE_SERVICE_ROLE_KEY`・`SUPABASE_URL`・`SUPABASE_SERVICE_ROLE_KEY`
+  - 試し流し：`node --env-file=../.env migrate_from_passage.mjs --dry-run` → `scripts/out/` に結果（件数・置き場の無い列・写真の数・バケット）。値（氏名・メール・電話）は出さない
+  - 本番：`node --env-file=../.env migrate_from_passage.mjs --apply --roles owner=admin,staff=admin,viewer=partner`（役割の対応は管理者が決める。`--roles` を付けなければメンバーは入れない。参加待ちも入れるなら `--with-invites`）
+  - 何度流しても同じ結果。表は1つのトランザクションで書き、失敗したら何も変わらない。最後に件数・無作為5件の全列・写真を突き合わせる
+- 商品の写真は、パス（`image_paths`・`label_image_path`）で持ち、画面を出すときに署名付きURLを作る（いままでの同期は8日で切れるURLを入れていた）。
 
 ## v4：案件ボード・見込み客（日本エージェンシーと共同）
 
