@@ -123,3 +123,13 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
 - 展示会：`scripts/fairs/jetro_tradefair_20261128.txt`（ジェトロ「展示会・商談会」全116件）と年間予定を `build_fairs.py` で統合。
 - インポーター：`scripts/importers/build_importers.py` にジェトロ食品輸出商談会の参加バイヤー一覧（5回分・77社）を入れている。一覧は他の商談会（関西・東海・広島・酒類・陶磁器・テキスタイルなど）にもあり、追加できる。
 - 手元で画面を試すときは `dev-data/*.json` を `app/data/` に写し、`config.js` を空にしてデモモードで開く。
+
+## v3：関連企業・商品タブと PASSAGE 連携
+
+- `supabase/v3_companies.sql` を v2 のあとに一度実行する（関連企業・商品・現地調査・同期記録の表。メンバーだけ閲覧・編集）。
+- 毎朝 `.github/workflows/sync-passage.yml` が PASSAGE から企業（suppliers）・商品（products）・現地調査（field_observations）を取り込む。担当者の氏名・電話・メールは取り込まない。
+- 必要な設定（GitHub → Settings → Secrets and variables → Actions）
+  - Secrets：`SUPABASE_SERVICE_ROLE_KEY`（社内ツール）、`PASSAGE_SERVICE_ROLE_KEY`（PASSAGE）
+  - Variables：`SUPABASE_URL`、`PASSAGE_URL`＝`https://kidpprgynimmkvrfkdlx.supabase.co`、任意で `PASSAGE_BUCKET`（商品画像）・`PASSAGE_OBS_BUCKET`（現地調査の写真、既定 field-photos）
+- PASSAGE 側に必要な追加（現地調査モード）は `docs/passage_field_survey_spec.md`。
+- 試運転：`node scripts/sync_passage.mjs --dry-run`

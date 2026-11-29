@@ -211,11 +211,12 @@ function render() {
 function pick(c) { S.sel = c; render(); }
 function setTab(t) {
   if (!S.member) { showGate(); return; }
-  S.tab = ['inbox', 'fairs', 'importers'].includes(t) ? t : 'map';
+  S.tab = ['inbox', 'fairs', 'importers', 'companies'].includes(t) ? t : 'map';
   $('#viewGate').hidden = true;
-  $('#viewMap').hidden = S.tab !== 'map'; $('#viewInbox').hidden = S.tab !== 'inbox'; $('#viewFairs').hidden = S.tab !== 'fairs'; $('#viewImporters').hidden = S.tab !== 'importers';
+  $('#viewMap').hidden = S.tab !== 'map'; $('#viewInbox').hidden = S.tab !== 'inbox'; $('#viewFairs').hidden = S.tab !== 'fairs'; $('#viewImporters').hidden = S.tab !== 'importers'; $('#viewCompanies').hidden = S.tab !== 'companies';
   const ctx = { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo' };
   if (S.tab === 'fairs') import('./fairs.js').then((m) => m.show(ctx)).catch((err) => state('展示会データを読み込めなかった：' + (err.message || '')));
+  if (S.tab === 'companies') import('./companies.js').then((m) => m.show(ctx)).catch((err) => state('関連企業を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'importers') import('./importers.js').then((m) => m.show(ctx)).catch((err) => state('インポーターを読み込めなかった：' + (err.message || '')));
   document.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === S.tab ? 'page' : 'false'));
   if (location.hash !== '#' + S.tab) history.replaceState(null, '', '#' + S.tab);
@@ -326,7 +327,7 @@ $('#loginForm').addEventListener('submit', async (e) => {
 
 // 社内ツールなので、メンバー以外には入口だけを見せる
 function showGate() {
-  ['#viewMap', '#viewInbox', '#viewFairs', '#viewImporters'].forEach((v) => { $(v).hidden = true; });
+  ['#viewMap', '#viewInbox', '#viewFairs', '#viewImporters', '#viewCompanies'].forEach((v) => { $(v).hidden = true; });
   $('#viewGate').hidden = false;
   $('#gateMsg').textContent = S.user
     ? `${S.user.email} はメンバーに登録されていない。管理者（中村）に登録を依頼してほしい。`

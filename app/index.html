@@ -24,6 +24,7 @@
   <button class="tab" data-tab="map" aria-current="page" hidden>国内自治体案件</button>
   <button class="tab" data-tab="fairs" hidden>海外展示会</button>
   <button class="tab" data-tab="importers" hidden>海外インポーター</button>
+  <button class="tab" data-tab="companies" hidden>関連企業・商品</button>
   <button class="tab" data-tab="inbox" id="tabInbox" hidden>新着候補<span class="badge" id="inboxN" hidden></span></button>
   <span class="who" id="who"></span>
   <button class="btn" id="bLogin">ログイン</button>
@@ -239,6 +240,50 @@
    </form>
   </details>
   <p class="note" style="margin-top:16px">出典：ジェトロの各商談会の参加バイヤー一覧（食品輸出商談会：FOODEX JAPAN 2026・2027、東京、SMTS 2025〜2027、関西、東海、広島、ブラジル向け、台湾、ASEAN／酒類：九州・山陰・奈良滋賀／タイ業務向け、上海引き合い情報、陶磁器、テキスタイル、水素・燃料電池、コンテンツ オンライン商談会2026）。各社の詳しい関心は、出典のリンク先で確認できる。企業の情報は各商談会の時点のもの。連絡の前にウェブサイトで最新の状況を確かめる。</p>
+ </div>
+</main>
+</div>
+
+
+<div id="viewCompanies" hidden>
+<header class="band top">
+ <div class="wrap">
+  <p class="kicker">2×2インターンシップ・丸ごと海外事業部で扱う企業</p>
+  <h1>関連企業・商品</h1>
+  <p class="lead">企業の紹介と商品をまとめ、どんな商品か・どこの商品か・現地のどこで売られているかで探せる。</p>
+  <p class="meta">企業と商品は PASSAGE から毎朝自動で取り込む。学生が PASSAGE の現地調査モードで撮った写真は、製造会社を「関連企業」に、インポーターを「海外インポーター」に自動で振り分けて、ここに反映する。<span id="cSync"></span></p>
+  <div class="fairForm cForm">
+   <div class="wide"><label class="f" for="cQ">商品名・会社名・品目・産地・国（スペース区切りで絞り込み）</label><input id="cQ" type="search" placeholder="例：味噌　石川　タイ"></div>
+   <div><label class="f" for="cPref">産地</label><select id="cPref"></select></div>
+  </div>
+  <p class="examples"><span class="f">表示</span>
+   <button type="button" class="chip" data-cview="products">商品</button>
+   <button type="button" class="chip" data-cview="companies">企業</button>
+   <button type="button" class="chip" data-cview="obs">現地調査（学生の写真）</button>
+  </p>
+ </div>
+</header>
+<main class="band">
+ <div class="wrap">
+  <p class="fsum" id="cSum" role="status"></p>
+  <div class="fctl">
+   <div id="cCatsBox"><span class="f">品目</span><div class="chips" id="cCats"></div></div>
+   <div id="cOriginsBox"><span class="f">データの出どころ</span><div class="chips" id="cOrigins"></div></div>
+   <div id="cStsBox" hidden><span class="f">確認の状況</span><div class="chips" id="cSts"></div></div>
+  </div>
+  <div class="cgrid" id="cList"></div>
+  <details style="margin-top:24px">
+   <summary>企業を追加する（PASSAGEに無い企業）</summary>
+   <form id="caForm" class="form">
+    <div class="wide"><label class="f" for="caName">会社名</label><input id="caName" required maxlength="120"></div>
+    <div><label class="f" for="caPref">都道府県</label><select id="caPref"></select></div>
+    <div class="wide"><label class="f" for="caAddr">住所</label><input id="caAddr" maxlength="200"></div>
+    <div class="wide"><label class="f" for="caDesc">企業紹介</label><input id="caDesc" maxlength="300"></div>
+    <div class="wide"><label class="f" for="caCh">販路</label><input id="caCh" maxlength="200"></div>
+    <div class="wide"><label class="f" for="caUrl">ウェブサイト</label><input id="caUrl" type="url" placeholder="https://"></div>
+    <div class="wide"><button class="btn" type="submit">追加する</button> <span class="note" id="caMsg" role="status"></span></div>
+   </form>
+  </details>
  </div>
 </main>
 </div>
