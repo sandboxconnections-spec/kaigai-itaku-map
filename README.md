@@ -143,6 +143,17 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
   - 何度流しても同じ結果。表は1つのトランザクションで書き、失敗したら何も変わらない。最後に件数・無作為5件の全列・写真を突き合わせる
 - 商品の写真は、パス（`image_paths`・`label_image_path`）で持ち、画面を出すときに署名付きURLを作る（いままでの同期は8日で切れるURLを入れていた）。
 
+## 段階2：写真を読む部品（ocr-extract）と、商品・企業の編集
+
+- `supabase/functions/ocr-extract/index.ts`：PASSAGE の ocr-extract を移したもの。ログインしたメンバーだけが使える（本体の `is_member()` で確かめる）
+  - ラベル：`{ image_base64, media_type }`。返す形は PASSAGE と同じ
+  - 現地調査：`{ mode: "field_survey", images: [最大3枚], country_hint }`。返す形は `docs/passage_field_survey_spec.md` の4章。電話・メールの形は返す前に消す
+  - 決まりは PASSAGE と同じ：base64 で7,000,000字まで・混雑時は3回やり直す・モデル claude-haiku-4-5
+- 置き方：Supabase → Edge Functions → 新しい関数 `ocr-extract` → コードを貼って Deploy。**Verify JWT は OFF**（関数の中でメンバーかを確かめるため）。Secrets に `ANTHROPIC_API_KEY`（値はチャットに貼らない）
+- 画面（関連企業・商品）：商品の追加・編集・削除、素材、写真（長辺1600px・品質70に縮めて非公開バケットへ）、「ラベルの写真から読み取る」（45秒で打ち切り。失敗したら手入力で続ける）。企業の編集・削除、担当者の連絡先（admin だけ）
+  - v10 が流れるまでは、古い項目だけで動く（区分・荷姿・素材・写真は出さない）
+  - 削除と写真の追加は admin だけ
+
 ## v4：案件ボード・見込み客（日本エージェンシーと共同）
 
 - `supabase/v4_projects.sql` を v3 のあとに一度実行する。

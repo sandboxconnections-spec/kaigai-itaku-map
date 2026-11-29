@@ -370,3 +370,22 @@ table.plan tr.ok td{background:rgba(115,209,245,.18)}
 .dsub{font-size:15px;margin:14px 0 6px}
 .pcosts input,.pcosts select{min-height:36px;padding:4px 8px;font-size:14px;width:100%}.pcosts td:nth-child(2) input{min-width:110px}
 @media (max-width:720px){.ctable td{white-space:normal}}
+
+/* 関連企業・商品の編集（段階2） */
+.btn.sm{padding:3px 8px;font-size:12px}
+.scanbox{border:2px dashed var(--ink);border-radius:10px;padding:10px 12px;margin-top:10px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.scanbox #peScanOut{flex-basis:100%}
+.scanres dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:6px 0}
+.scanres dt{font-weight:700;font-size:13px}
+.scanres dd{margin:0;font-size:13px}
+.scanres button.tag{cursor:pointer;border:1px solid var(--ink)}
+.ptable{width:100%;border-collapse:collapse;margin-top:6px}
+.ptable td,.ptable th{padding:4px;text-align:left;font-size:13px}
+.ptable input{width:100%}
+.pphotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:8px 0}
+.pphotos figure{margin:0;border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--bg)}
+.pphotos img{width:100%;height:110px;object-fit:contain;display:block;background:#fff}
+.pphotos figcaption{font-size:12px;margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+@media (max-width:720px){.scanbox{padding:8px}.pphotos{grid-template-columns:repeat(2,1fr)}}
+label.chk{display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer}
+label.chk input[type=checkbox]{width:18px;height:18px;flex:none;margin:0}

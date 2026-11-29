@@ -1,8 +1,9 @@
 // 関連企業・商品：2×2インターンシップ／丸ごと海外事業部で扱う企業と商品（PASSAGEから同期）＋学生の現地調査
 import { esc } from './worldmap.js';
+import { init as initEdit, openProduct, openCompany, PREF47 } from './catalog_edit.js';
 
 const $ = (s, r = document) => r.querySelector(s);
-const CO = { companies: [], products: [], obs: [], importers: new Map(), lastSync: '', ctx: null, view: 'products', q: '', cat: 'すべて', pref: '', origin: 'すべて', st: 'すべて', loaded: false, wired: false };
+const CO = { companies: [], products: [], obs: [], materials: [], contacts: [], v10: false, importers: new Map(), lastSync: '', ctx: null, view: 'products', q: '', cat: 'すべて', pref: '', origin: 'すべて', st: 'すべて', loaded: false, wired: false };
 const OBS_ST = ['自動分類', '確認済み', '要確認', '対象外'];
 const ORIGINS = ['すべて', 'PASSAGE', '現地調査', '追加'];
 const yen = (v, c) => (v == null ? '' : `${Number(v).toLocaleString('ja-JP')}${c && c !== 'JPY' ? ' ' + c : '円'}`);
@@ -16,7 +17,7 @@ async function load() {
   const ctx = CO.ctx;
   if (ctx.demo) {
     const d = await fetch('data/companies_sample.json').then((r) => r.json()).catch(() => ({ companies: [], products: [], observations: [] }));
-    CO.companies = d.companies; CO.products = d.products; CO.obs = d.observations; CO.lastSync = 'デモ用サンプル';
+    CO.companies = d.companies; CO.products = d.products; CO.obs = d.observations; CO.lastSync = 'デモ用サンプル'; CO.v10 = true; CO.materials = d.materials || [];
     const im = await fetch('data/importers.json').then((r) => r.json()).catch(() => ({ importers: [] }));
     CO.importers = new Map(im.importers.map((i) => [i.id, i])); return;
   }
@@ -28,6 +29,9 @@ async function load() {
   ]);
   for (const r of [c, p, o, i]) if (r.error) throw r.error;
   CO.companies = c.data; CO.products = p.data.map((x) => ({ ...x, image_urls: x.image_urls || [] })); CO.obs = o.data;
+  // v10（PASSAGEの受け皿）が流れていれば、素材も読む。まだなら古い項目だけで動かす
+  const m = await sb.from('product_materials').select('*').order('sort_order');
+  CO.v10 = !m.error; CO.materials = m.error ? [] : m.data;
   await signThumbs(sb);
   CO.importers = new Map(i.data.map((x) => [x.id, x]));
   const last = s.data?.[0]; CO.lastSync = last ? `${last.ran_at.slice(0, 16).replace('T', ' ')}　${last.summary}` : 'まだ取り込んでいない';
@@ -70,7 +74,7 @@ function companyCard(c) {
     ${ps.length ? `<div class="tags">${ps.slice(0, 12).map((p) => `<span class="tag">${esc(p.name_ja || p.name_en)}${p.category ? `（${esc(p.category)}）` : ''}</span>`).join('')}${ps.length > 12 ? `<span class="tag">ほか${ps.length - 12}品</span>` : ''}</div>` : '<p class="ftags">商品はまだ登録されていない</p>'}
     ${seenLine(obsOfC(c.id))}
     ${c.address ? `<p class="ftags">住所：${esc(c.address)}</p>` : ''}
-    <div class="row">${/^https?:\/\//.test(c.url) ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">ウェブサイト</a>` : ''}<button class="btn" data-cprod="${esc(c.id)}">この会社の商品を見る</button></div>
+    <div class="row">${/^https?:\/\//.test(c.url) ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">ウェブサイト</a>` : ''}<button class="btn" data-cprod="${esc(c.id)}">この会社の商品を見る</button><button class="btn ghost" data-cedit="${esc(c.id)}">編集</button><button class="btn ghost" data-padd="${esc(c.id)}">商品を追加</button></div>
   </article>`;
 }
 function productCard(p) {
@@ -85,7 +89,13 @@ function productCard(p) {
     ${p.certifications ? `<p class="ftags">認証：${esc(p.certifications)}</p>` : ''}
     ${p.export_history ? `<p class="ftags">輸出実績：${esc(p.export_history)}</p>` : ''}
     ${seenLine(obsOfP(p.id))}
+    ${matsLine(p.id)}
+    <div class="row"><button class="btn ghost" data-pedit="${esc(p.id)}">編集</button></div>
   </article>`;
+}
+function matsLine(pid) {
+  const ms = CO.materials.filter((m) => m.product_id === pid);
+  return ms.length ? `<p class="ftags">素材：${ms.map((m) => esc([m.part, m.material].filter(Boolean).join('：'))).join('・')}</p>` : '';
 }
 function obsCard(o) {
   const c = comp(o.company_id); const i = CO.importers.get(o.importer_id);
@@ -114,7 +124,7 @@ function render() {
   $('#cSync').textContent = `PASSAGEからの取り込み：${CO.lastSync}`;
   const card = CO.view === 'companies' ? companyCard : CO.view === 'products' ? productCard : obsCard;
   $('#cList').innerHTML = list.length ? list.slice(0, 300).map(card).join('')
-    : `<div class="empty">${CO.companies.length || CO.products.length || CO.obs.length ? '条件に合うものがない。' : 'まだデータがない。PASSAGEとの同期（毎朝6時台）を待つか、下の「企業を追加」から登録してほしい。'}</div>`;
+    : `<div class="empty">${CO.companies.length || CO.products.length || CO.obs.length ? '条件に合うものがない。' : 'まだデータがない。下の「企業を追加」か、上の「商品を追加」から登録してほしい。'}</div>`;
 }
 
 async function addCompany(e) {
@@ -136,16 +146,20 @@ export async function show(ctx) {
   if (!CO.loaded) { await load(); CO.loaded = true; }
   if (!CO.wired) {
     CO.wired = true;
-    const PREF47 = ['北海道', '青森県', '岩手県', '宮城県', '秋田県', '山形県', '福島県', '茨城県', '栃木県', '群馬県', '埼玉県', '千葉県', '東京都', '神奈川県', '新潟県', '富山県', '石川県', '福井県', '山梨県', '長野県', '岐阜県', '静岡県', '愛知県', '三重県', '滋賀県', '京都府', '大阪府', '兵庫県', '奈良県', '和歌山県', '鳥取県', '島根県', '岡山県', '広島県', '山口県', '徳島県', '香川県', '愛媛県', '高知県', '福岡県', '佐賀県', '長崎県', '熊本県', '大分県', '宮崎県', '鹿児島県', '沖縄県'];
     $('#caPref').innerHTML = '<option value="">（未選択）</option>' + PREF47.map((p) => `<option${p === '石川県' ? ' selected' : ''}>${p}</option>`).join('');
     let t; $('#cQ').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { CO.q = e.target.value.trim(); render(); }, 250); });
     $('#cPref').addEventListener('change', (e) => { CO.pref = e.target.value; render(); });
     $('#caForm').addEventListener('submit', addCompany);
+    initEdit(CO, render);
+    $('#cAddProd').addEventListener('click', () => openProduct(null));
     $('#viewCompanies').addEventListener('click', (e) => {
       const v = e.target.closest('[data-cview]'); if (v) { CO.view = v.dataset.cview; render(); return; }
       const c = e.target.closest('[data-ccat]'); if (c) { CO.cat = c.dataset.ccat; render(); return; }
       const o = e.target.closest('[data-corigin]'); if (o) { CO.origin = o.dataset.corigin; render(); return; }
       const s = e.target.closest('[data-cst]'); if (s) { CO.st = s.dataset.cst; render(); return; }
+      const pe = e.target.closest('[data-pedit]'); if (pe) { openProduct(pe.dataset.pedit); return; }
+      const ce = e.target.closest('[data-cedit]'); if (ce) { openCompany(ce.dataset.cedit); return; }
+      const pa = e.target.closest('[data-padd]'); if (pa) { openProduct(null, pa.dataset.padd); return; }
       const cp = e.target.closest('[data-cprod]'); if (cp) { const co = comp(cp.dataset.cprod); CO.view = 'products'; CO.q = co ? co.name : ''; $('#cQ').value = CO.q; render(); window.scrollTo({ top: $('#cList').offsetTop - 120, behavior: 'smooth' }); }
     });
     $('#viewCompanies').addEventListener('change', async (e) => {

@@ -20,7 +20,7 @@ import pg from 'pg';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { norm, prefOf, categoryOf } from './passage_map.mjs';
+import { norm, prefOf, categoryOf } from '../app/passage_map.mjs';
 
 for (const ev of ['uncaughtException', 'unhandledRejection']) process.on(ev, (e) => { if (!e?.quiet) { console.error(e); process.exit(1); } });
 

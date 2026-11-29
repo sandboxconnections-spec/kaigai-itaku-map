@@ -296,7 +296,7 @@
   <p class="kicker">2×2インターンシップ・丸ごと海外事業部で扱う企業</p>
   <h1>関連企業・商品</h1>
   <p class="lead">企業の紹介と商品をまとめ、どんな商品か・どこの商品か・現地のどこで売られているかで探せる。</p>
-  <p class="meta">企業と商品は PASSAGE から毎朝自動で取り込む。学生が PASSAGE の現地調査モードで撮った写真は、製造会社を「関連企業」に、インポーターを「海外インポーター」に自動で振り分けて、ここに反映する。<span id="cSync"></span></p>
+  <p class="meta">企業と商品は PASSAGE から移し、ここで追加・編集する（PASSAGEは閉じる予定）。商品はラベルの写真から読み取って登録できる。学生が調査アプリで撮った店頭の写真は、製造会社を「関連企業」に、インポーターを「海外インポーター」に振り分けて、ここに出す（準備中）。<span id="cSync"></span></p>
   <div class="fairForm cForm">
    <div class="wide"><label class="f" for="cQ">商品名・会社名・品目・産地・国（スペース区切りで絞り込み）</label><input id="cQ" type="search" placeholder="例：味噌　石川　タイ"></div>
    <div><label class="f" for="cPref">産地</label><select id="cPref"></select></div>
@@ -311,6 +311,7 @@
 <main class="band">
  <div class="wrap">
   <p class="fsum" id="cSum" role="status"></p>
+  <div class="row"><button type="button" class="btn" id="cAddProd">商品を追加</button></div>
   <div class="fctl">
    <div id="cCatsBox"><span class="f">品目</span><div class="chips" id="cCats"></div></div>
    <div id="cOriginsBox"><span class="f">データの出どころ</span><div class="chips" id="cOrigins"></div></div>
