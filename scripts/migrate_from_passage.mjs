@@ -14,6 +14,7 @@
 // 要る鍵の名前
 //   --dry-run ：PASSAGE_DB_URL（必須）・MAIN_DB_URL（あれば本体の受け皿も確かめる）
 //   --apply   ：PASSAGE_DB_URL・MAIN_DB_URL・PASSAGE_URL・PASSAGE_SERVICE_ROLE_KEY・SUPABASE_URL・SUPABASE_SERVICE_ROLE_KEY
+//              （鍵は古い service_role でも、新しい secret キー sb_secret_… でもよい）
 //   （任意）PG_SSL_CA：データベースの証明書ファイル。無ければ暗号化はするが証明書は確かめない
 import pg from 'pg';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
@@ -281,14 +282,16 @@ if (APPLY) {
   const PS = env('PASSAGE_URL').replace(/\/$/, ''), PK = env('PASSAGE_SERVICE_ROLE_KEY');
   const MS = env('SUPABASE_URL').replace(/\/$/, ''), MK = env('SUPABASE_SERVICE_ROLE_KEY');
   const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
+  // 古い service_role キー（JWT・eyJ…）は Authorization にも付ける。新しい secret キー（sb_secret_…）は apikey だけで送る
+  const auth = (k) => (k.startsWith('eyJ') ? { apikey: k, Authorization: `Bearer ${k}` } : { apikey: k });
   const files = { copied: 0, failed: [] };
   for (const o of objects) {
     try {
-      const g = await fetch(`${PS}/storage/v1/object/${o.bucket_id}/${enc(o.name)}`, { headers: { apikey: PK, Authorization: `Bearer ${PK}` } });
+      const g = await fetch(`${PS}/storage/v1/object/${o.bucket_id}/${enc(o.name)}`, { headers: auth(PK) });
       if (!g.ok) throw new Error(`読めない ${g.status}`);
       const body = Buffer.from(await g.arrayBuffer());
       const u = await fetch(`${MS}/storage/v1/object/${BUCKETS[o.bucket_id]}/${enc(o.name)}`, { method: 'POST', body,
-        headers: { apikey: MK, Authorization: `Bearer ${MK}`, 'x-upsert': 'true', 'Content-Type': o.mime || 'application/octet-stream' } });
+        headers: { ...auth(MK), 'x-upsert': 'true', 'Content-Type': o.mime || 'application/octet-stream' } });
       if (!u.ok) throw new Error(`書けない ${u.status}`);
       files.copied++;
     } catch (e) { files.failed.push({ bucket: o.bucket_id, name: o.name, error: e.message }); }
