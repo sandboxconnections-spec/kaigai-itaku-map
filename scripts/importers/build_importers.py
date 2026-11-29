@@ -24,6 +24,7 @@ S = {  # 出典
  'SH26': ('ジェトロ 中国（上海）引き合い情報一覧（2026年10月2日）', 'https://www.jetro.go.jp/ext_images/_Events/aff/Trade_Inquiry_List_Shanghai.pdf'),
  'CE27': ('日本産陶磁器 海外バイヤー招へい商談会（美濃焼新春見本市・佐賀、2027年1月）参加バイヤー一覧', 'https://www5.jetro.go.jp/newsletter/gif/2026/buyerlist_gif.pdf'),
  'TX26': ('バイヤー招へい型テキスタイル商談会 in神戸（2026年12月）参加予定バイヤー', 'https://www.jetro.go.jp/ext_images/_Events/kob/2026Textile/Textile_invitation26_buyer_r.pdf'),
+ 'CT26': ('コンテンツ オンライン商談会2026 バイヤー一覧（86社）', 'https://www.jetro.go.jp/ext_images/_Events/dnf/content_buyerlist2026.pdf'),
  'H226': ('水素・燃料電池分野 バイヤー招へい商談会 2026（大阪）バイヤー一覧', 'https://www.jetro.go.jp/ext_images/_Events/osa/2026/buyerprofile-2.pdf'),
 }
 
@@ -59,7 +60,10 @@ C = {
  'ベトナム': (10.82, 106.63, 'ベトナム', 'ASEAN'), 'ジャカルタ北': (-6.14, 106.86, 'インドネシア', 'ASEAN'), 'マニラ首都圏': (14.60, 121.03, 'フィリピン', 'ASEAN'),
  'ニュージーランド': (-36.85, 174.76, 'ニュージーランド', 'オセアニア'), '新北': (25.01, 121.47, '台湾', '東アジア'), '台北': (25.03, 121.56, '台湾', '東アジア'),
  '桃園': (24.99, 121.30, '台湾', '東アジア'), '許昌': (34.04, 113.85, '中国', '東アジア'), 'サンフランシスコ': (37.77, -122.42, '米国', '北米'),
- 'トロント': (43.65, -79.38, 'カナダ', '北米'), 'ミラノ': (45.46, 9.19, 'イタリア', '欧州'), 'ボローニャ': (44.49, 11.34, 'イタリア', '欧州'),
+ 'トロント': (43.65, -79.38, 'カナダ', '北米'),
+ 'ロサンゼルス': (34.05, -118.24, '米国', '北米'), 'カラチ': (24.86, 67.01, 'パキスタン', '南アジア'), '香港': (22.32, 114.17, '香港', '東アジア'),
+ 'テルアビブ': (32.09, 34.78, 'イスラエル', '中東・アフリカ'), 'ヨハネスブルグ': (-26.20, 28.05, '南アフリカ', '中東・アフリカ'),
+ 'マドリード': (40.42, -3.70, 'スペイン', '欧州'), 'ワルシャワ': (52.23, 21.01, 'ポーランド', '欧州'), 'ベルリン': (52.52, 13.40, 'ドイツ', '欧州'), 'ヘルシンキ': (60.17, 24.94, 'フィンランド', '欧州'), 'ミラノ': (45.46, 9.19, 'イタリア', '欧州'), 'ボローニャ': (44.49, 11.34, 'イタリア', '欧州'),
 }
 
 # 都市｜企業名｜業種｜関心品目（1位,2位,3位）｜具体品目｜URL｜出典
@@ -88,7 +92,7 @@ R = '''
 ヌエボレオン|TOTS GLOBAL (GMG TOTS SA DE CV)|商社・卸売業,食品加工業|飲料,冷凍食品,米・雑穀・麺類||https://www.totsglobal.com|TK26,HR26
 ロンドン|Longdan Ltd|商社・卸売業,小売業|菓子類,飲料,米・雑穀・麺類||https://longdan.co.uk/|TK26
 プラハ|HANA TRADING s.r.o. (SUSI.CZ)|商社・卸売業,小売業|米・雑穀・麺類,調味料,野菜・フルーツ||https://www.susi.cz/|TK26,HR26
-ブカレスト|JAPANOS FRIENDS SA|外食|調味料,米・雑穀・麺類,缶詰・瓶詰・粉類・乾物||https://www.japanos.ro|TK26
+ブカレスト|JAPANOS FRIENDS SA|外食|調味料,米・雑穀・麺類,缶詰・瓶詰・粉類・乾物|コンテンツ商談会にもアニメショップ・キャラクターグッズ小売として参加|https://www.japanos.ro|TK26,CT26
 ソフィア|LA DOSE ORGANIC LTD.|商社・卸売業,食品加工業|健康食品,製菓・製パン材料,調味料||https://ladoseorganic.com|TK26
 メンドリシオ|Kitsune Trading SAGL|商社・卸売業,小売業|酒類,調味料,飲料||https://kitsunetrading.ch|TK26,HR26
 ギプスコア|EUSKALASIA S.L.|商社・卸売業,小売業,外食|調味料,米・雑穀・麺類,飲料||https://www.euskalasia.com|TK26
@@ -196,12 +200,113 @@ H2 = """ビルバオ|IDOM Consulting, Engineering, Architecture, S.A.U.|エン�
 OTHER = """ニューヨーク|Korin, Inc.|商社・卸売業|陶磁器,食器,包丁・調理道具|業務用和食器（レストラン向け）|https://www.korin.com/|CE27|陶磁器・生活用品
 サンフランシスコ|1-81 Agency|商社・卸売業,小売業|陶磁器,食器,生活用品||https://www.1-81agency.com|CE27|陶磁器・生活用品
 トロント|Object of Living|小売業|陶磁器,食器,生活用品||https://www.objectofliving.com|CE27|陶磁器・生活用品
-ブカレスト|CS SALES AND MARKETING SRL (Japanese Essence)|商社・卸売業|陶磁器,食器,生活用品||https://japanese-essence.com/|CE27|陶磁器・生活用品
+ブカレスト|CS SALES AND MARKETING SRL (Japanese Essence)|商社・卸売業|陶磁器,食器,生活用品|コンテンツ商談会にもキャラクターグッズ小売として参加|https://japanese-essence.com/|CE27,CT26|陶磁器・生活用品
 シドニー|Seifuu Living Pty Ltd|小売業|陶磁器,食器,生活用品||https://seifuucreations.com.au/|CE27|陶磁器・生活用品
 ミラノ|Giorgio Armani|アパレルブランド|生地（織物・編物）|メインラインのデザイナー兼コーディネーター（織物担当）が来日||TX26|ファッション・繊維
 ボローニャ|CP Company / Tristate International SA|アパレルブランド|生地（織物・編物）|R&D素材調達チーム||TX26|ファッション・繊維
 ロンドン|Perfect Moment|アパレルブランド|生地（織物・編物）|素材開発マネージャー||TX26|ファッション・繊維
 ロンドン|STUDIO NICHOLSON|アパレルブランド|生地（織物・編物）|素材開発者兼バイヤー||TX26|ファッション・繊維"""
+
+# コンテンツ分野（コンテンツ オンライン商談会2026）：国｜企業名｜カテゴリー｜URL（都市は一覧に無いので国の代表点に置く）
+CONTENT = """米国|Patencio Development|LA|
+米国|Ripple Junction Design Co.|RT|https://ripplejunction.com/
+米国|JOYNTY HOLDINGS LLC|AG|
+ブラジル|Tesaki Licensing|LA|https://tesaki.com.br/
+ブラジル|Box Brazil Media Group|BC|https://boxbrazil.tv.br/
+ブラジル|Watch TV|OT|https://descubra.watch.tv.br/
+ブラジル|Sato Company|CI|https://sato.tv.br/
+ブラジル|Pikaboom Ltd|AG|https://pikaboom.gg/
+メキシコ|Cinemex|CI|https://cinemex.com/
+メキシコ|Arcade Media SA de CV|OT|https://arcademedia.mx/
+オーストラリア|SMASH! Inc.|EV|https://smash.org.au/
+インド|Green Gold Animation|PR|https://greengold.tv/
+インド|Animation Xpress.com|EV|https://animationxpress.com/
+インド|Reliance Animation Studios Pvt. Ltd.|BC|https://relianceanimation.com/
+インド|GRAPHITI MULTIMEDIA PRIVATE LIMITED|PR|https://graphiti.net/
+インドネシア|RTV|BC|https://rtv.co.id/
+韓国|GRAFIZIX Co., Ltd|PR|https://grafizix.com/
+韓国|RITERA PICTURES Co., Ltd.|PR|https://riterapictures.com/
+韓国|Stella& Inc.|PR|https://stelland.io/
+カンボジア|Westec Media Limited|CI|https://westecmedia.com/
+中国|Fun Way Brands (Beijing) Co., Ltd.|LA|
+中国|Animation International (Shanghai) Ltd.|PR|https://ai-china.com.cn/
+中国|Muse Animation (Shanghai) Co.,Ltd.|LA|https://e-muse.com/en/
+台湾|66cc Company Limited|CI|https://www.facebook.com/66cc.films/
+香港|Wang Fai Company Limited|LA|
+パキスタン|Strategic Alliances|AG|
+フィリピン|ABS-CBN Global Ltd.|BC|https://mytfc.com/
+フィリピン|Empire Multimedia Corporation|CI|https://empiremultimedia.com/
+タイ|Sahamongkolfilm International|CI|https://sahamongkolfilm.com/
+タイ|GMM TV CO., LTD.|PR|https://gmm-tv.com/
+タイ|EFF Company Limited|BC|https://www.facebook.com/CartoonClubChannel
+タイ|GDH 559 Co., Ltd.|PR|https://gdh559.com/
+タイ|Index Creative Village|EV|https://indexcreativevillage.com/
+タイ|Marano Business Solutions|CI|https://maranobusiness.com/
+タイ|Carnival Supply Co., Ltd.|RT|https://carnivalbkk.com/
+タイ|FANFANS CAFE CO., LTD|RT|https://www.facebook.com/FanfanscafeTH
+タイ|K.A.BRAND CO.,LTD.|RT|https://ka-brand.com/
+タイ|kidz and kitz co., ltd|DI|https://kidzandkai.com/
+タイ|New Game Entertainment Pte. Ltd.|LA|https://newgame-entertainment.com/
+タイ|Wish Network Co., Ltd.|LC|https://wishnetworkgroup.com/
+タイ|FKCorporation (Thailand) Co.,Ltd|LC|https://fkcorpo.com/
+タイ|LIVE VIEWING ENTERTAINMENT PTE. LTD.|CI|https://liveviewing.com/about-us/
+タイ|BeBlock Bangkok Co.,Ltd.|LA|https://beblock-bangkok.co.th/en/index.html
+タイ|BRAVE GROUP APAC (THAILAND) CO., LTD.|RT|https://bravegroupapac.co.th/ja/about
+ベトナム|MCV CORPORATION|CI|https://mcv.com.vn/
+ベトナム|ADD COMMUNICATION CO. LTD|CI|https://addmedia.vn/
+ベトナム|Sun Wolf Animation Company Limited|PR|https://sunwolfstudio.com/english
+ベトナム|Galaxy Studio JSC|OT|https://galaxycine.vn/
+ベトナム|MOCKINGBIRD PICTURES CO.,LTD|CI|https://mockingbird.vn/
+ベトナム|Lucky Star Media Company Ltd|OT|
+ベトナム|B Plus Joint Stock Company|BC|https://bplusvn.com/en
+マレーシア|M&M CREATIONS HOLDINGS SDN. BHD.|CI|https://mmcreations.com.my/
+マレーシア|JUNBOKU EVENT PLANNING|AG|https://junbokuevent.com/
+マレーシア|Zensekai Holding Sdn Bhd|PR|https://zensekai.asia/
+マレーシア|MYTV Broadcasting Sdn Bhd|OT|https://mana2.my/
+マレーシア|Promo Synergy Works|LC|https://promosynergyworks.com/
+マレーシア|Pipapo Sdn Bhd|PR|https://pipapo.my/
+マレーシア|Rakugaki Projects Sdn Bhd|EV|https://animangaki.com/
+マレーシア|DBS Asia Management Sdn Bhd|CI|https://cos-mic.com/
+イスラエル|LDI|CI|https://ldi.co.il/
+イスラエル|Particula LTD|LC|https://particula-tech.com/
+イスラエル|Jerusalem film festival - Jerusalem Cinematheque|CI|https://jer-cin.org.il/en
+トルコ|FILMARTI FILM SAN TIC LTD|CI|https://filmarti.com.tr/
+トルコ|ermoda tekstil konfeksiyon|LC|https://ermoda.com.tr/
+南アフリカ|Xvolve (PTY) LTD|LA|https://spoonkie.com/
+南アフリカ|Comic Con Africa|EV|https://comicconafrica.co.za/
+南アフリカ|STER KINEKOR THEATRES|CI|https://sterkinekor.com/
+南アフリカ|Toys R Us (South Africa)|RT|https://toysrus.co.za/
+英国|Trinity Film CineAsia|CI|https://trinitycineasia.com/
+スペイン|JONU PLAY|OT|
+ドイツ|Plaion Pictures|CI|https://plaionpictures.com/
+ドイツ|heo GmbH|RT|https://heo.com/de/en
+ドイツ|Figuya GmbH|DI|https://figuya.com/en
+ドイツ|AKV Events GmbH|DI|https://animemesse.de/
+ハンガリー|SzimplaFilm|CI|https://anilogue.eu/2026
+フランス|EUROZOOM|CI|https://eurozoom.fr/
+フランス|PJB Entertainment|BC|
+ポーランド|TVP Telewizja Polska|BC|https://tvp.pl/
+ルーマニア|Anime Culture Club|CI|https://www.facebook.com/AnimeCultureClubCluj/
+ルーマニア|Saroafilm Global Distribution|PR|https://saroafilm.com/
+ルーマニア|CU VÂNĂ SRL|PR|https://vana.ro/
+ブルガリア|NAKAMA NGO|EV|https://aniventure.net/
+ブルガリア|PRO FILMS OOD|BC|https://profilms.bg/
+フィンランド|Helsinki Cine Aasia|CI|https://helsinkicineaasia.fi/en/"""
+CT_TYPE = {'LA': ('ライセンスエージェント・IPエージェント', ['キャラクターIP・ライセンス', '作品の商品化']),
+           'RT': ('小売（アニメショップ・キャラクターグッズ・アパレル）', ['キャラクターグッズ', 'キャラクターIP・ライセンス']),
+           'AG': ('エージェント・アグリゲーター', ['作品・IPの仲介']),
+           'BC': ('放送局・プラットフォーム', ['映像作品（放送・配信）']),
+           'OT': ('OTT配信サービス', ['映像作品（配信）']),
+           'CI': ('映画館・配給会社・映画祭', ['映画・アニメ作品（上映・配給）']),
+           'EV': ('コンベンション・イベント企画', ['イベント出展・コラボ']),
+           'PR': ('制作会社（共同制作・フォーマット・書籍の映像化）', ['共同制作・フォーマット', '書籍の映像化']),
+           'LC': ('ライセンシー', ['キャラクターIP・ライセンス']),
+           'DI': ('ディストリビューター', ['キャラクターグッズ（卸）'])}
+CT_PLACE = {'米国': 'ロサンゼルス', 'ブラジル': 'サンパウロ', 'メキシコ': 'メキシコシティ', 'オーストラリア': 'シドニー', 'インド': 'ムンバイ',
+            'インドネシア': 'ジャカルタ', '韓国': 'ソウル', 'カンボジア': 'プノンペン', '中国': '上海', '台湾': '台北', '香港': '香港', 'パキスタン': 'カラチ',
+            'フィリピン': 'マニラ首都圏', 'タイ': 'バンコク', 'ベトナム': 'ホーチミン', 'マレーシア': 'クアラルンプール', 'イスラエル': 'テルアビブ',
+            'トルコ': 'イスタンブール', '南アフリカ': 'ヨハネスブルグ', '英国': 'ロンドン', 'スペイン': 'マドリード', 'ドイツ': 'ベルリン',
+            'ハンガリー': 'ブダペスト', 'フランス': 'パリ', 'ポーランド': 'ワルシャワ', 'ルーマニア': 'ブカレスト', 'ブルガリア': 'ソフィア', 'フィンランド': 'ヘルシンキ'}
 
 out = []
 for line in R.strip().splitlines() + ['@'+x for x in H2.splitlines()] + ['#'+x for x in OTHER.splitlines()]:
@@ -216,6 +321,13 @@ for line in R.strip().splitlines() + ['@'+x for x in H2.splitlines()] + ['#'+x f
     out.append(dict(id=iid, name=name, country=country, city=city, region=region, lat=lat, lng=lng, category=cat,
                     buyer_types=types.split(','), interests=ints, detail=detail, url=url if url.startswith('http') else '',
                     source='、'.join(s[0] for s in src), source_url=src[0][1]))
+for line in CONTENT.splitlines():
+    country, name, code, url = line.split('|')
+    lat, lng, _, region = C[CT_PLACE[country]]
+    typ, ints = CT_TYPE[code]
+    out.append(dict(id='i_' + hashlib.md5(name.lower().encode()).hexdigest()[:10], name=name, country=country, city='', region=region,
+                    lat=lat, lng=lng, category='コンテンツ', buyer_types=[typ], interests=ints, detail='', url=url,
+                    source=S['CT26'][0], source_url=S['CT26'][1]))
 ids = [o['id'] for o in out]; assert len(ids) == len(set(ids)), 'duplicate'
 
 (ROOT / 'dev-data').mkdir(exist_ok=True)

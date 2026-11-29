@@ -75,13 +75,13 @@ function ownerField(id) {
 
 function cards(list) {
   const w = wanted();
-  const shown = I.sel ? list.filter((x) => x.m.city === I.sel) : list;
+  const shown = I.sel ? list.filter((x) => (x.m.city || x.m.country) === I.sel) : list;
   $('#iCount').textContent = `${shown.length}社` + (I.sel ? `（${I.sel}）` : '');
   const open = new Set([...document.querySelectorAll('#iList details.edit[open]')].map((d) => d.dataset.id));
   $('#iList').innerHTML = shown.length ? shown.map((x, idx) => {
     const m = x.m; const t = I.tracking[m.id] || {};
     return `<article class="case fair">
-      <div class="org">${w.any ? `<span class="rank">${list.indexOf(x) + 1}</span>` : ''}${esc(m.country)}・${esc(m.city)}｜${esc(m.buyer_types.join('・'))}${m.category && m.category !== '食品・飲料' ? `｜${esc(m.category)}` : ''}</div>
+      <div class="org">${w.any ? `<span class="rank">${list.indexOf(x) + 1}</span>` : ''}${esc(m.country)}${m.city ? '・' + esc(m.city) : ''}｜${esc(m.buyer_types.join('・'))}${m.category && m.category !== '食品・飲料' ? `｜${esc(m.category)}` : ''}</div>
       <h4>${esc(m.name)}</h4>
       <div class="tags">${m.interests.map((c, i) => `<span class="tag${w.cats.has(c) ? ' fit3' : ''}">${i + 1}. ${esc(c)}</span>`).join('')}</div>
       ${m.detail ? `<p>具体的な関心：${esc(m.detail)}</p>` : ''}
@@ -118,8 +118,8 @@ function links() {
 
 function drawMap(list) {
   const w = wanted(); const byCity = new Map();
-  list.forEach((x, i) => { const k = x.m.city; if (x.m.lat == null) return; if (!byCity.has(k)) byCity.set(k, []); byCity.get(k).push({ ...x, rank: i + 1 }); });
-  const points = [...byCity.values()].map((arr) => ({ key: arr[0].m.city, lng: arr[0].m.lng, lat: arr[0].m.lat, label: w.any && arr[0].rank <= 10 ? String(arr[0].rank) : (arr.length > 1 ? String(arr.length) : ''), cls: w.any && arr[0].rank <= 10 ? 'top' : '', title: `${arr[0].m.city} ${arr.length}社` }));
+  list.forEach((x, i) => { const k = x.m.city || x.m.country; if (x.m.lat == null) return; if (!byCity.has(k)) byCity.set(k, []); byCity.get(k).push({ ...x, rank: i + 1 }); });
+  const points = [...byCity.values()].map((arr) => ({ key: arr[0].m.city || arr[0].m.country, lng: arr[0].m.lng, lat: arr[0].m.lat, label: w.any && arr[0].rank <= 10 ? String(arr[0].rank) : (arr.length > 1 ? String(arr.length) : ''), cls: w.any && arr[0].rank <= 10 ? 'top' : '', title: `${arr[0].m.city || arr[0].m.country} ${arr.length}社` }));
   drawWorld($('#imap'), { on: new Set(), points, zoom: I.region !== 'すべて', sel: I.sel });
 }
 
@@ -130,7 +130,7 @@ function render() {
   $('#iTypes').innerHTML = chipsHtml(TYPES, 'itype', I.type);
   $('#iSts').innerHTML = chipsHtml(['すべて', ...ST], 'ist2', I.st);
   $('#iFields').innerHTML = chipsHtml(['すべて', ...new Set(I.list.map((m) => m.category).filter(Boolean))], 'ifield', I.field);
-  if (I.sel && !list.some((x) => x.m.city === I.sel)) I.sel = null;
+  if (I.sel && !list.some((x) => (x.m.city || x.m.country) === I.sel)) I.sel = null;
   const nC = new Set(list.map((x) => x.m.country)).size;
   $('#iSum').innerHTML = w.any ? (list.length ? `合いそうな企業は<b>${list.length}社</b>（${nC}か国）。いちばん合うのは<b>${esc(list[0].m.name)}</b>（${esc(list[0].m.country)}）。` : '登録済みの企業には見つからなかった。下の「外部で探す」を使ってほしい。')
     : `登録済みのインポーターは<b>${I.list.length}社</b>。この条件では${list.length}社（${nC}か国）。品目を入れると、関心の高い順に並べ替える。`;
@@ -209,7 +209,7 @@ export async function show(ctx) {
     });
     wirePins($('#imap'), $('#itip'), $('#iMapBox .fig'), {
       onPick: (key) => { I.sel = I.sel === key ? null : key; render(); $('#iList').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
-      tipHtml: (key) => { const l = scoreAll().filter((x) => x.m.city === key); return `<b>${esc(key)}</b><br>${l.slice(0, 5).map((x) => esc(x.m.name)).join('<br>')}${l.length > 5 ? `<br>ほか${l.length - 5}社` : ''}`; },
+      tipHtml: (key) => { const l = scoreAll().filter((x) => (x.m.city || x.m.country) === key); return `<b>${esc(key)}</b><br>${l.slice(0, 5).map((x) => esc(x.m.name)).join('<br>')}${l.length > 5 ? `<br>ほか${l.length - 5}社` : ''}`; },
     });
     let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (!$('#viewImporters').hidden) render(); }, 200); });
   }
