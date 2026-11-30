@@ -448,3 +448,4 @@ dialog.deckdlg{max-width:1180px;width:96vw}
 .drm{font-size:12px;color:var(--sub);display:flex;justify-content:space-between;gap:6px}.drm code{font-size:11px}
 .drb{font-size:14px;margin:4px 0}
 .dkform .jaleft{outline:3px solid #FEF56C;outline-offset:1px;background:#FFFDE6}
+.dsel input[type=checkbox]{width:22px;height:22px;min-height:0;margin:0}
