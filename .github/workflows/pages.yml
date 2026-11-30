@@ -12,11 +12,9 @@ concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
-  deploy:
+  # 公式の手順と同じく「作る」と「公開する」を分ける（同じジョブだと、成果物が見つからずに失敗することがあったため）
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       # リポジトリ変数に Supabase の URL と anon key があれば config.js をそれで書き換える
@@ -30,5 +28,12 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: app
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
