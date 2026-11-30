@@ -1,7 +1,7 @@
 // ボーダーくん：調査を手伝うしまうまのキャラクター（CrossBorder for Student のオリジナル）
 // - 大きな目は、指やマウスの方を見る（動きを減らす設定の端末では動かさない）
 // - 気分：normal（ふつう）・happy（よろこび）・think（考え中）・cheer（お祝い・体つき）
-// - 話す言葉は業務の丁寧な言い方（「！」は使わない）
+// - ボーダーくんの言葉だけはカジュアル（2026-11-30 中村の判断）。画面のほかの言葉は業務の丁寧な言い方のまま
 
 const INK = '#1F2433';
 let uid = 0;
@@ -104,7 +104,7 @@ if (!reduce && typeof window !== 'undefined') {
 }
 
 /** お祝いの画面（報告の送信・課題の提出など）。閉じると resolve */
-export function celebrate({ title, text = '', button = '続ける' }) {
+export function celebrate({ title, text = '', button = 'OK' }) {
   return new Promise((resolve) => {
     const old = document.getElementById('bkCelebrate'); if (old) old.remove();
     const colors = ['#FEF56C', '#73D1F5', '#FF7A8A', '#7BE0A8', '#FFFFFF', '#FFB547'];

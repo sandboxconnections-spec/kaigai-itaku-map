@@ -195,7 +195,7 @@ function viewLogin(message = '') {
   S.me = null; S.tab = 'home'; setHeader(); $('#tabbar')?.remove();
   $('#main').innerHTML = `<section class="card login">
    <div class="bk-hero">${borderkun({ size: 132 })}</div>
-   ${borderkunSays('CrossBorder for Student へようこそ。調査の記録を、ボーダーくんがお手伝いします。', { size: 0, tone: 'nofig' })}
+   ${borderkunSays('CrossBorder for Student へようこそ！調査の記録、ボクが一緒に手伝うよ。', { size: 0, tone: 'nofig' })}
    <h1>ログイン</h1>
    <p class="note">運営から受け取ったログイン番号とパスワードを入れてください。${DEMO ? '（デモ：ログイン番号 2400001・パスワードは何でも可）' : ''}</p>
    <form id="fLogin">
@@ -296,7 +296,7 @@ async function sendNow() {
     if (d.isTrip) openTrip({ ...d, daily_report_id: reportId }, null, true);
     viewHome();
     const n = streak().n;
-    celebrate({ title: '本日の活動報告を送信しました', text: d.isTrip ? '出張のお話があったので、出張申請書の下書きを作りました。足りない項目だけ入れてください。' : n >= 2 ? `続けて${n}日、報告できています。この調子で進めましょう。` : '受け取りました。本日もよろしくお願いします。' });
+    celebrate({ title: '本日の活動報告を送信しました', text: d.isTrip ? '出張の話があったから、申請書の下書きを作っておいたよ。足りないところだけ入れてね。' : n >= 2 ? `続けて${n}日、報告できてるね。この調子！` : '受け取ったよ！今日もよろしくね。' });
   } catch (err) { setRep({ mode: R.result ? 'review' : 'text', msg: err.message }); }
 }
 
@@ -452,7 +452,7 @@ function recordsHistory() {
   const items = [...S.records.map((r) => ({ at: r.created_at, kind: r.kind, status: r.status, note: r.review_note, text: r.findings || r.quotes })),
     ...S.photos.map((o) => ({ at: o.created_at, kind: '現地の写真', status: '', note: '', text: [o.product_name, o.brand, o.price != null ? `${o.price} ${o.currency || ''}` : '', o.note].filter(Boolean).join('・') }))]
     .sort((a, b) => b.at.localeCompare(a.at));
-  if (!items.length) return `<section class="card">${borderkunSays('まだ記録はありません。写真1枚からでも始められます。', { size: 64, mood: 'think' })}</section>`;
+  if (!items.length) return `<section class="card">${borderkunSays('まだ記録はないみたい。写真1枚からでも始められるよ。', { size: 64, mood: 'think' })}</section>`;
   return `<section class="card"><details class="mat"><summary>これまでの記録（${items.length}件）</summary><ul class="plain">${items.map((x) => `<li>${x.status ? `<span class="tag ${x.status === '確認済み' ? 'ok' : x.status === '差し戻し' ? 'ng' : ''}">${esc(x.status)}</span>` : ''}<b>${esc(x.kind)}</b> <span class="note">${esc(jdate(x.at.slice(0, 10)))}</span>${x.status === '差し戻し' && x.note ? `<br><span class="back">理由：${esc(x.note)}</span>` : ''}<br>${esc((x.text || '').length > 140 ? x.text.slice(0, 140) + '…' : x.text || '')}</li>`).join('')}</ul></details></section>`;
 }
 
@@ -524,7 +524,7 @@ async function onTrip(e) {
       costs: d.costs, total: d.total, currency: d.currency, purpose: d.purpose, task_key: d.task_key || '', task_label: d.task_label || '' };
     if (T.id) delete doc.daily_report_id;
     b.disabled = true;
-    try { await api.submitTrip(doc, T.id); S.trip = null; await api.load(); S.tab = 'home'; viewHome(); celebrate({ title: '出張申請を出しました', text: '運営が確認します。結果はホームの一番上に出ます。' }); }
+    try { await api.submitTrip(doc, T.id); S.trip = null; await api.load(); S.tab = 'home'; viewHome(); celebrate({ title: '出張申請を出しました', text: '運営さんが確認するよ。結果はホームの一番上に出るからね。' }); }
     catch (err) { T.msg = '申請できませんでした：' + err.message; b.disabled = false; renderTrip(); }
   }
 }
@@ -616,19 +616,20 @@ function alertsHtml() {
 // ボーダーくんがホームで話すこと（いちばん大事なことを1つだけ）
 function homeTalk() {
   const cur = currentTask(); const st = streak();
-  const tail = st.n >= 3 ? `続けて${st.n}日、報告できています。` : '';
-  if (!todayReport()) return { mood: 'normal', text: `${greet()}。本日の活動報告をお待ちしています。赤いボタンを押して、1回で話してください。` };
+  const tail = st.n >= 3 ? `続けて${st.n}日、報告できてるね。すごい！` : '';
+  const hi = greet() === 'おはようございます' ? 'おはよう' : greet();
+  if (!todayReport()) return { mood: 'normal', text: `${hi}！今日の報告、まだだよ。赤いボタンを押して、1回で話してみてね。` };
   if (S.trips.some((t) => t.status === '差し戻し') || S.records.some((r) => r.status === '差し戻し') || S.subs.some((x) => x.status === '差し戻し') || cur?.status === '差し戻し')
-    return { mood: 'think', text: '差し戻しが届いています。理由を確かめて、直して出し直しましょう。' };
-  if (cur && cur.status === '提出済み') return { mood: 'happy', text: `提出を受け付けました。運営の確認をお待ちください。${tail}` };
+    return { mood: 'think', text: '差し戻しが来てるよ。理由を見て、直して出し直そう。' };
+  if (cur && cur.status === '提出済み') return { mood: 'happy', text: `提出ありがとう！運営さんの確認を待とうね。${tail}` };
   if (cur && cur.task_key !== 'learning' && !cur.task_key.startsWith('summary:')) {
     const left = cur.goal - cur.record_count;
     return left > 0
-      ? { mood: 'normal', text: `いまの課題は「${cur.kind}」です。記録はあと${left}件で目標です。${tail}` }
-      : { mood: 'happy', text: `記録が目標の${cur.goal}件に届きました。「課題」から提出できます。${tail}` };
+      ? { mood: 'normal', text: `いまの課題は「${cur.kind}」だよ。記録はあと${left}件で目標！${tail}` }
+      : { mood: 'happy', text: `記録が目標の${cur.goal}件に届いたよ！「課題」から提出できるよ。${tail}` };
   }
-  if (cur && cur.task_key === 'learning') return { mood: 'normal', text: '最初の課題は前提知識です。「学ぶ」で資料を読み、要点を話して提出してください。' };
-  return { mood: 'happy', text: `本日もお疲れさまです。気づいたことは「記録する」から残しましょう。${tail}` };
+  if (cur && cur.task_key === 'learning') return { mood: 'normal', text: '最初の課題は前提知識だよ。「学ぶ」で資料を読んで、要点を話して出してね。' };
+  return { mood: 'happy', text: `今日もおつかれさま！気づいたことは「記録する」に残しておこう。${tail}` };
 }
 
 function homeHtml() {
@@ -677,7 +678,7 @@ function tasksTabHtml() {
 
 function recordTabHtml() {
   return `<h1 class="pt">記録する</h1>
-  ${borderkunSays('種類は選ばなくて大丈夫です。写真・録音・メモ・貼り付けを入れると、ボーダーくんが仕分けます。', { size: 70 })}
+  ${borderkunSays('種類は選ばなくて大丈夫！写真・録音・メモ・貼り付けを入れてくれたら、ボクが仕分けるよ。', { size: 70 })}
   <section class="card" id="recCard" aria-label="記録する"></section>
   ${recordsHistory()}`;
 }
@@ -797,14 +798,14 @@ function viewHome() {
   $('#taskCard')?.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-task]'); if (!b) return;
     b.disabled = true;
-    try { await api.submitTask(b.dataset.task); await api.load(); viewHome(); celebrate({ title: '課題を提出しました', text: '運営が確認すると、次の課題が開きます。' }); }
+    try { await api.submitTask(b.dataset.task); await api.load(); viewHome(); celebrate({ title: '課題を提出しました', text: 'おつかれさま！運営さんが確認したら、次の課題が開くよ。' }); }
     catch (err) { const m = $('#taskMsg'); m.textContent = '提出できませんでした：' + err.message; m.className = 'msg err'; b.disabled = false; }
   });
   $('#fSub')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const body = $('#sBody').value.trim(); const msg = $('#sMsg');
     if (!body) { msg.textContent = '内容を話すか書いてください。'; msg.className = 'msg err'; return; }
-    try { await api.submit($('#sCountry').value, body); await api.load(); viewHome(); celebrate({ title: '要点を提出しました', text: '運営が確認します。確認されると、次の調査課題が開きます。' }); }
+    try { await api.submit($('#sCountry').value, body); await api.load(); viewHome(); celebrate({ title: '要点を提出しました', text: 'ばっちり！運営さんが確認したら、次の調査課題が開くよ。' }); }
     catch (err) { msg.textContent = '提出できませんでした：' + err.message; msg.className = 'msg err'; }
   });
   const mic = $('#sMic'); const speech = window.SpeechRecognition || window.webkitSpeechRecognition;
