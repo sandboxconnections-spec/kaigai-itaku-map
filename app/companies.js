@@ -18,6 +18,7 @@ async function load() {
   if (ctx.demo) {
     const d = await fetch('data/companies_sample.json').then((r) => r.json()).catch(() => ({ companies: [], products: [], observations: [] }));
     CO.companies = d.companies; CO.products = d.products; CO.obs = d.observations; CO.lastSync = 'デモ用サンプル'; CO.v10 = true; CO.materials = d.materials || [];
+    if (!ctx.internal()) CO.products.forEach((p) => { delete p.wholesale_price; }); // 本番と同じく partner には卸値を渡さない
     const im = await fetch('data/importers.json').then((r) => r.json()).catch(() => ({ importers: [] }));
     CO.importers = new Map(im.importers.map((i) => [i.id, i])); return;
   }
@@ -32,6 +33,11 @@ async function load() {
   // v10（PASSAGEの受け皿）が流れていれば、素材も読む。まだなら古い項目だけで動かす
   const m = await sb.from('product_materials').select('*').order('sort_order');
   CO.v10 = !m.error; CO.materials = m.error ? [] : m.data;
+  // 卸値は admin だけの表（v11）。partner には読みに行かない（読んでも0件）
+  if (ctx.internal()) {
+    const w = await sb.from('product_wholesale').select('product_id,wholesale_price');
+    if (!w.error) { const byId = new Map(w.data.map((r) => [r.product_id, r.wholesale_price])); CO.products.forEach((p) => { p.wholesale_price = byId.get(p.id) ?? null; }); }
+  }
   await signThumbs(sb);
   CO.importers = new Map(i.data.map((x) => [x.id, x]));
   const last = s.data?.[0]; CO.lastSync = last ? `${last.ran_at.slice(0, 16).replace('T', ' ')}　${last.summary}` : 'まだ取り込んでいない';

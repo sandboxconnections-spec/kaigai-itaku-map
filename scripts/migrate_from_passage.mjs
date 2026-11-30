@@ -9,7 +9,7 @@
 // 使い方（管理者（SBC）の手元で。鍵の値はチャットにもコミットにも書かない）
 //   cd scripts && npm install
 //   node --env-file=../.env migrate_from_passage.mjs --dry-run
-//   node --env-file=../.env migrate_from_passage.mjs --apply [--roles owner=admin,staff=admin,viewer=partner] [--with-invites]
+//   node --env-file=../.env migrate_from_passage.mjs --apply [--roles owner=admin,staff=admin,viewer=partner] [--with-invites] [--skip-files]
 //
 // 要る鍵の名前
 //   --dry-run ：PASSAGE_DB_URL（必須）・MAIN_DB_URL（あれば本体の受け皿も確かめる）
@@ -28,6 +28,7 @@ const ARGS = process.argv.slice(2);
 const DRY = ARGS.includes('--dry-run');
 const APPLY = ARGS.includes('--apply');
 const WITH_INVITES = ARGS.includes('--with-invites');
+const SKIP_FILES = ARGS.includes('--skip-files'); // 写真・書類（Storage）を写さない（指示書 v1.1 段階1-3）
 const ROLES = Object.fromEntries((ARGS[ARGS.indexOf('--roles') + 1] && ARGS.includes('--roles') ? ARGS[ARGS.indexOf('--roles') + 1] : '')
   .split(',').filter(Boolean).map((kv) => kv.split('=').map((s) => s.trim())));
 if (DRY === APPLY) {
@@ -182,7 +183,7 @@ let dst = null;
 if (M_URL) {
   dst = await connect(M_URL, DRY);   // 試し流しでは本体も読み取り専用でつなぐ
   const need = { companies: ['storage_address', 'order_contact', 'order_method'], products: ['passage_category', 'tax_basis', 'has_sds', 'label_image_path', 'image_paths', 'units_per_case', 'units_per_case_note', 'case_width_mm', 'case_height_mm', 'case_depth_mm', 'case_weight_g', 'min_delivery_unit'],
-    company_contacts: ['passage_id'], product_materials: ['passage_id'], export_countries: ['code'], export_tariff_rates: ['passage_id'], export_required_fields: ['passage_id'], export_reg_rules: ['passage_id'], passage_raw: ['row'] };
+    company_contacts: ['passage_id'], product_materials: ['passage_id'], export_countries: ['code'], export_tariff_rates: ['passage_id'], export_required_fields: ['passage_id'], export_reg_rules: ['passage_id'], passage_raw: ['row'], product_wholesale: ['wholesale_price'] };
   const have = (await dst.query(`select table_name, column_name from information_schema.columns where table_schema = 'public' and table_name = any($1)`, [Object.keys(need)])).rows;
   const missing = Object.entries(need).flatMap(([t, cs]) => cs.filter((c) => !have.some((h) => h.table_name === t && h.column_name === c)).map((c) => `${t}.${c}`));
   const mb = (await dst.query(`select id from storage.buckets where id = any($1)`, [Object.values(BUCKETS)])).rows.map((r) => r.id);
@@ -191,7 +192,7 @@ if (M_URL) {
   report.main = { db_host: host(M_URL), v10_applied: missing.length === 0, missing_columns: missing, buckets_missing: Object.values(BUCKETS).filter((b) => !mb.includes(b)),
     already_from_passage: already, passage_members_already_in_main: [...profEmails].filter((e) => memberEmails.has(e)).length };
   if (APPLY && (missing.length || report.main.buckets_missing.length)) {
-    finish(1, '本体に v10 が流れていません。supabase/v10_passage_migration.sql を先に流してください。');
+    finish(1, '本体に v10・v11 が流れていません。supabase/v10_passage_migration.sql と v11_wholesale_admin_only.sql を先に流してください。');
   }
 }
 
@@ -233,7 +234,7 @@ if (APPLY) {
       await upsert('products', 'passage_id', { id: pid(p.id), passage_id: p.id, company_id: p.supplier_id ? cMap.get(p.supplier_id) ?? null : null,
         name_ja: txt(p.name_ja), name_en: txt(p.name_en), category: categoryOf(p.hs_code, p.category), passage_category: txt(p.category),
         description: txt(p.description), story: txt(p.story), usage: txt(p.usage_description), jan_code: txt(p.jan_code), hs_code: txt(p.hs_code),
-        certifications: txt(p.certifications), export_history: txt(p.export_history), retail_price: p.retail_price, wholesale_price: p.wholesale_price,
+        certifications: txt(p.certifications), export_history: txt(p.export_history), retail_price: p.retail_price,
         tax_basis: p.tax_basis, currency: txt(p.currency) || 'JPY', has_sds: !!p.has_sds, label_image_path: txt(p.label_image_path), image_paths: p.image_paths || [],
         image_urls: [], units_per_case: p.units_per_case, units_per_case_note: txt(p.units_per_case_note), case_width_mm: p.case_width_mm, case_height_mm: p.case_height_mm,
         case_depth_mm: p.case_depth_mm, case_weight_g: p.case_weight_g, min_order_qty: p.min_order_qty == null ? '' : String(p.min_order_qty),
@@ -241,6 +242,12 @@ if (APPLY) {
       bump('products');
     }
     pMap = new Map((await dst.query('select id, passage_id from products where passage_id is not null')).rows.map((r) => [r.passage_id, r.id]));
+    // 卸値は admin だけの表（v11）。partner には見せない
+    for (const p of R('products')) {
+      if (p.wholesale_price == null) continue;
+      await upsert('product_wholesale', 'product_id', { product_id: pMap.get(p.id), wholesale_price: p.wholesale_price, updated_at: p.updated_at });
+      bump('product_wholesale');
+    }
     // 素材：PASSAGE に無くなった行は、PASSAGE から来た行に限って消す（本体で足した行は残す）
     for (const m of R('product_materials')) {
       await upsert('product_materials', 'passage_id', { id: 'pm_' + hex(m.id, 32), passage_id: m.id, product_id: pMap.get(m.product_id), sort_order: m.sort_order,
@@ -279,12 +286,13 @@ if (APPLY) {
   report.written = done;
 
   // 写真と書類（Storage）：本体の非公開バケットへ同じパスで写す。上書きなので何度流しても同じ
+  const files = { copied: 0, failed: [], skipped: SKIP_FILES };
+  if (!SKIP_FILES) {
   const PS = env('PASSAGE_URL').replace(/\/$/, ''), PK = env('PASSAGE_SERVICE_ROLE_KEY');
   const MS = env('SUPABASE_URL').replace(/\/$/, ''), MK = env('SUPABASE_SERVICE_ROLE_KEY');
   const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
   // 古い service_role キー（JWT・eyJ…）は Authorization にも付ける。新しい secret キー（sb_secret_…）は apikey だけで送る
   const auth = (k) => (k.startsWith('eyJ') ? { apikey: k, Authorization: `Bearer ${k}` } : { apikey: k });
-  const files = { copied: 0, failed: [] };
   for (const o of objects) {
     try {
       const g = await fetch(`${PS}/storage/v1/object/${o.bucket_id}/${enc(o.name)}`, { headers: auth(PK) });
@@ -295,6 +303,7 @@ if (APPLY) {
       if (!u.ok) throw new Error(`書けない ${u.status}`);
       files.copied++;
     } catch (e) { files.failed.push({ bucket: o.bucket_id, name: o.name, error: e.message }); }
+  }
   }
   report.files = files;
 
@@ -313,8 +322,8 @@ if (APPLY) {
       ['reg_rules → export_reg_rules', R('reg_rules').length, await n('select count(*) n from export_reg_rules where passage_id = any($1)', [ids(R('reg_rules'))])],
       ...await Promise.all(Object.entries(MAP).filter(([, m]) => m.key).map(async ([t, m]) => [`${t} → passage_raw`, R(t).length,
         await n('select count(*) n from passage_raw where table_name = $1 and passage_id = any($2)', [t, R(t).map((r) => String(r[m.key]))])])),
-      ...await Promise.all(Object.entries(BUCKETS).map(async ([b, to]) => [`バケット ${b} → ${to}`, objects.filter((o) => o.bucket_id === b).length,
-        await n('select count(*) n from storage.objects where bucket_id = $1 and name = any($2)', [to, objects.filter((o) => o.bucket_id === b).map((o) => o.name)])])),
+      ...(SKIP_FILES ? [] : await Promise.all(Object.entries(BUCKETS).map(async ([b, to]) => [`バケット ${b} → ${to}`, objects.filter((o) => o.bucket_id === b).length,
+        await n('select count(*) n from storage.objects where bucket_id = $1 and name = any($2)', [to, objects.filter((o) => o.bucket_id === b).map((o) => o.name)])]))),
     ].map(([what, passage, main]) => ({ what, passage, main, ok: passage === main })),
     sample5: [],
   };
@@ -322,7 +331,7 @@ if (APPLY) {
   const pick = [...R('products')].sort(() => Math.random() - 0.5).slice(0, 5);
   const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null) || (a != null && b != null && Number(a) === Number(b) && a !== '' && b !== '');
   for (const p of pick) {
-    const m = (await dst.query('select * from products where passage_id = $1', [p.id])).rows[0] || {};
+    const m = (await dst.query('select pr.*, w.wholesale_price from products pr left join product_wholesale w on w.product_id = pr.id where pr.passage_id = $1', [p.id])).rows[0] || {};
     const orgOk = report.checks.organizations.all_rows_in_one_org;
     const pairs = {
       id: [p.id, m.passage_id], org_id: [orgOk, true], supplier_id: [p.supplier_id ? cMap.get(p.supplier_id) : null, m.company_id],
@@ -384,7 +393,7 @@ function toMarkdown(r) {
     `- 無いバケット：${r.main.buckets_missing.join('・') || 'なし'}`, `- すでにPASSAGEから入っている行：企業 ${r.main.already_from_passage.companies}・商品 ${r.main.already_from_passage.products}`,
     `- PASSAGEのメンバーのうち、本体のメンバーにもいる人：${r.main.passage_members_already_in_main}人`);
   if (r.written) L.push('', '## 書いた行', '', ...Object.entries(r.written).map(([k, v]) => `- ${k}：${v}`));
-  if (r.files) L.push('', `## 写したファイル`, '', `- 写した：${r.files.copied}件／失敗：${r.files.failed.length}件`, ...r.files.failed.map((f) => `  - ${f.bucket}/${f.name}：${f.error}`));
+  if (r.files) L.push('', `## 写したファイル`, '', r.files.skipped ? '- 写していない（--skip-files）' : `- 写した：${r.files.copied}件／失敗：${r.files.failed.length}件`, ...r.files.failed.map((f) => `  - ${f.bucket}/${f.name}：${f.error}`));
   if (r.verify) {
     L.push('', '## 突き合わせ', '', '| 何を | PASSAGE | 本体 | 一致 |', '|---|---:|---:|---|', ...r.verify.counts.map((v) => `| ${v.what} | ${v.passage} | ${v.main} | ${v.ok ? '○' : '**×**'} |`));
     L.push('', '無作為の5件（商品の全列）：', '', ...r.verify.sample5.map((s) => `- ${s.passage_id.slice(0, 8)}…：${s.columns_checked}列を比べて、違い ${s.mismatched.length ? '**' + s.mismatched.join('・') + '**' : '0'}`));

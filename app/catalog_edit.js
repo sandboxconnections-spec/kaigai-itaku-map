@@ -102,7 +102,7 @@ export async function openProduct(id, presetCompany = '') {
    </div>
    <h3 class="dsec">価格</h3>
    <div class="form">
-    ${nf('wholesale_price', '卸値')}${nf('retail_price', '小売価格')}
+    ${internal ? nf('wholesale_price', '卸値（SandBoxConnectionsだけが見る）') : ''}${nf('retail_price', '小売価格')}
     ${v10 ? `<div><label class="f" for="pe_tax_basis">税</label><select id="pe_tax_basis">${opts([['excl', '税抜'], ['incl', '税込']], p.tax_basis || 'excl')}</select></div>` : ''}
     ${f('currency', '通貨', 'maxlength="8"')}
    </div>
@@ -187,7 +187,7 @@ export async function openProduct(id, presetCompany = '') {
       const doc = {
         company_id: val('company_id') || null, name_ja: name, name_en: val('name_en'), jan_code: half(val('jan_code')), hs_code: half(val('hs_code')),
         status: val('status'), currency: half(val('currency')).toUpperCase() || 'JPY',
-        wholesale_price: toNum(val('wholesale_price'), '卸値'), retail_price: toNum(val('retail_price'), '小売価格'),
+        retail_price: toNum(val('retail_price'), '小売価格'),
         min_order_qty: half(val('min_order_qty')), lead_time: val('lead_time'),
         description: val('description'), usage: val('usage'), story: val('story'), export_history: val('export_history'), certifications: val('certifications'),
         updated_at: new Date().toISOString(),
@@ -203,10 +203,18 @@ export async function openProduct(id, presetCompany = '') {
         doc.image_paths = st.photos; doc.label_image_path = st.label;
       }
       doc.category = val('category') || categoryOf(doc.hs_code, doc.passage_category || '');
+      const wholesale = internal ? toNum(val('wholesale_price'), '卸値') : undefined;
       let saved;
       if (ctx().demo) saved = { ...p, ...doc };
       else if (isNew) { const r = await ctx().sb.from('products').insert({ id: p.id, origin: '追加', ...doc }).select().single(); if (r.error) throw r.error; saved = r.data; }
       else { const r = await ctx().sb.from('products').update(doc).eq('id', p.id).select().single(); if (r.error) throw r.error; saved = r.data; }
+      // 卸値は admin だけの表（v11）。partner の保存では触らない
+      if (internal && !ctx().demo) {
+        const r = wholesale == null ? await ctx().sb.from('product_wholesale').delete().eq('product_id', p.id)
+          : await ctx().sb.from('product_wholesale').upsert({ product_id: p.id, wholesale_price: wholesale, updated_at: new Date().toISOString() });
+        if (r.error) throw r.error;
+      }
+      if (internal) saved.wholesale_price = wholesale ?? null; else saved.wholesale_price = undefined;
       if (v10) {
         const rows = [...d.querySelectorAll('#peMats tbody tr')].map((tr) => ({ part: tr.querySelector('[data-k="part"]').value.trim(), material: tr.querySelector('[data-k="material"]').value.trim() })).filter((r) => r.part || r.material);
         if (!ctx().demo) { const r = await ctx().sb.rpc('replace_product_materials', { p_product_id: p.id, p_rows: rows }); if (r.error) throw r.error; }
