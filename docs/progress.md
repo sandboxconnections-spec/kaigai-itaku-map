@@ -107,3 +107,5 @@ partner: 卸値を足す = 断られた（row-level security）
     ```
   - まだ確かめていないこと：本番の学生アカウントで「記録する」を通すこと（ログインは中村が行う）。写真の読み取りは ANTHROPIC_API_KEY を入れてから。地図は本番の画面で表示を確かめる（試験環境から地図の部品を読めないため）
   - 決めて置いた初期値（変えられる）：標準の調査計画4行／遅れ＝締切まで、残りの課題1つあたり3日未満／録音は10分で自動で止める
+  - 公開：C3 のコミット（4d61c4c）の GitHub Pages の公開が、GitHub 側のエラー（"No artifacts named github-pages were found"・成果物は1つできていた）で失敗したため、同じジョブを再実行して成功。公開ページで student.js が新しい版・records.js 200・コンソールのエラー 0、地図の部品（Leaflet 1.9.4）と OpenStreetMap の地図画像が公開ページから読めることを確かめた
+- 気づいたこと（段階3の外）：毎朝の「締切通知」（GitHub Actions）が 11/29・11/30 とも失敗している。原因はリポジトリの秘密 `SUPABASE_SERVICE_ROLE_KEY` が無いこと（ログ：「環境変数が足りない: SUPABASE_SERVICE_ROLE_KEY」）。鍵を入れるのは中村
