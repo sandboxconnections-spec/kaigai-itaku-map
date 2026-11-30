@@ -342,7 +342,7 @@ let booted = false;
 async function refreshPrivate() {
   S.member = S.demo;
   if (S.user && !S.demo) { S.members = await api.members(); const me = S.members.find((m) => m.email.toLowerCase() === S.user.email.toLowerCase()); S.member = !!me && me.role !== 'student'; S.internal = S.member && (me.role || 'admin') === 'admin'; }
-  if (S.demo) S.internal = true;
+  if (S.demo) S.internal = DEMO_ROLE !== 'partner';
   document.querySelectorAll('.nav .tab').forEach((b) => { b.hidden = !S.member || (b.id === 'tabInbox') || (b.hasAttribute('data-internal') && !S.internal); });
   authUi();
   if (!S.member) { S.cases = []; S.tracking = {}; S.candidates = []; showGate(); return; }
@@ -355,19 +355,23 @@ async function refreshPrivate() {
 }
 
 /* ---------- 起動 ---------- */
+// ?demo を付けると、本番の設定があっても見本のデータだけで動く（?demo=partner で partner の見え方）
+const DEMO_Q = new URLSearchParams(location.search).has('demo');
+const DEMO_ROLE = new URLSearchParams(location.search).get('demo') || 'admin';
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0; let p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document.body, { childList: true, subtree: true });
 
 async function start() {
   try {
     S.map = await fetch('data/japan.json').then((r) => r.json());
     S.prefs = PREFS;
-    if (CFG.supabaseUrl && CFG.supabaseAnonKey) {
+    if (CFG.supabaseUrl && CFG.supabaseAnonKey && !DEMO_Q) {
       const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm');
       S.sb = createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
       const { data } = await S.sb.auth.getSession(); S.user = data.session?.user || null;
       S.sb.auth.onAuthStateChange((_ev, session) => { const u = session?.user || null; if ((u?.id || null) !== (S.user?.id || null)) { S.user = u; refreshPrivate().catch((err) => state(err.message)); } });
     } else {
       S.demo = true; $('#demo').hidden = false;
+      if (DEMO_Q) $('#demo').textContent = `デモ版（${DEMO_ROLE === 'partner' ? '日本エージェンシー（partner）の見え方' : 'SandBoxConnections（admin）の見え方'}）。見本のデータだけで動き、本番のデータには触れません。操作した内容はこの端末にだけ残ります。`;
       S.seedCases = await fetch('data/seed.json').then((r) => r.json()).then((d) => d.cases).catch(() => []);
     }
     await refreshPrivate();

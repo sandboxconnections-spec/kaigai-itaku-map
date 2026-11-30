@@ -5,7 +5,8 @@ import { startCapture, canRecord, canTranscribe, MAX_SECONDS } from './recorder.
 import { classify, LABEL, toResearchRecord, shrinkPhoto, currentPosition, maskContacts } from './records.js';
 import { draftTrip, missingOf, FIELD_LABEL } from './trip.js';
 const CFG = window.APP_CONFIG || {};
-const DEMO = !(CFG.supabaseUrl && CFG.supabaseAnonKey);
+// ?demo を付けると、本番の設定があっても見本のデータだけで動く（本番のデータには触れない）
+const DEMO = !(CFG.supabaseUrl && CFG.supabaseAnonKey) || new URLSearchParams(location.search).has('demo');
 const DOMAIN = CFG.studentEmailDomain || 'students.crossborder.invalid'; // student-accounts の STUDENT_EMAIL_DOMAIN と同じにする
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -687,6 +688,7 @@ async function route() {
   catch (err) { await api.signOut(); S.user = null; viewLogin(err.message); }
 }
 
+if (DEMO) { const b = document.createElement('p'); b.className = 'demobar'; b.textContent = 'デモ版：見本のデータだけで動きます。本番のデータには触れません（ログイン番号 2400001・パスワードは何でも可）。'; document.querySelector('.bar').after(b); }
 $('#logout').addEventListener('click', async () => { S.rep.cap?.cancel(); S.rc.cap?.cancel(); resetRep(); resetRecord(); await api.signOut(); S.user = null; viewLogin(); });
 
 (async () => {

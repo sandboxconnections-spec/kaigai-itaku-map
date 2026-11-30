@@ -10,7 +10,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const daysTo = (d) => (d ? Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000) : null);
 const md = (d) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '');
 const rid = (p) => p + Math.random().toString(16).slice(2, 12);
-const studentApp = () => new URL('student/', location.href).href;
+const studentApp = () => new URL(ST.ctx?.demo ? 'student/?demo' : 'student/', location.href.split('?')[0].split('#')[0]).href;
 
 // ---------------------------------------------------------------------------
 const db = {

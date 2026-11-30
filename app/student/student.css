@@ -86,3 +86,4 @@ label.btn{cursor:pointer}
 ul.forms li{padding:10px 0}
 ol.rform{padding-left:20px;font-size:14px}
 ol.rform li{margin:6px 0}
+.demobar{margin:0;background:var(--yel);color:#231F20;font-size:13px;font-weight:700;text-align:center;padding:6px 12px;border-bottom:2px solid #231F20}
