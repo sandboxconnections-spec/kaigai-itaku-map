@@ -1,9 +1,9 @@
 // 学生（CrossBorder for Student の運営）— SandBoxConnections（admin）だけが見るタブ
-// 指示書 v1.1 段階3：S-2 ログイン番号の発行・初期化／C-2 帰国日と締切／担当企業／C-6 学習キットと要点の提出の確認
+// 指示書 v1.1 段階3：S-2 ログイン番号の発行・初期化／C-1 毎朝の活動報告（録音は運営だけが聞ける）／C-2 帰国日と締切／担当企業／C-6 学習キットと要点の提出の確認
 import { esc } from './worldmap.js';
 
 const $ = (s, r = document) => r.querySelector(s);
-const ST = { ctx: null, loaded: false, wired: false, students: [], links: [], deadlines: [], materials: [], subs: [], projects: [] };
+const ST = { ctx: null, loaded: false, wired: false, students: [], links: [], deadlines: [], materials: [], subs: [], projects: [], reports: [], todayRep: [], repSid: '' };
 const REVIEW = ['未確認', '確認済み', '差し戻し'];
 const today = () => new Date().toISOString().slice(0, 10);
 const daysTo = (d) => (d ? Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000) : null);
@@ -24,7 +24,13 @@ const db = {
         ST.deadlines = [{ id: 'sdD1', student_id: 'stD1', title: '中間報告', due_on: addDays(12) }];
         ST.materials = [{ id: 'lmD1', country: 'タイ', title: 'タイの基礎情報（国・地域別に見る）', source: 'ジェトロ', url: 'https://www.jetro.go.jp/world/asia/th/', summary: '人口・経済の規模、日本からの輸出の主な品目、規制の入口を確かめる。', sort: 0, active: true }];
         ST.subs = [{ id: 'lsD1', student_id: 'stD1', country: 'タイ', body: '人口は約7000万人。日本食の店は［電話伏せ字］が多い（例）。', masked: true, status: '未確認', review_note: '', created_at: new Date().toISOString() }];
+        ST.students.push({ id: 'stD2', login_no: '2400002', display_name: '学生B', active: true, return_date: addDays(40), timezone: 'Asia/Bangkok' });
+        ST.reports = [
+          { id: 'drD1', student_id: 'stD1', report_date: today(), body: '昨日はスーパー2店の店頭調査をしました。本日は輸入業者への聞き取りです。来週チェンマイの展示会に行きたいです。', is_off: false, audio_path: 'demo', audio_seconds: 48, transcribed_by: '端末の音声入力', masked: false, created_at: new Date().toISOString() },
+          { id: 'drD0', student_id: 'stD1', report_date: addDays(-1), body: '本日は休み', is_off: true, audio_path: '', audio_seconds: null, transcribed_by: '文字で入力', masked: false, created_at: new Date(Date.now() - 86400000).toISOString() },
+        ];
       }
+      ST.todayRep = ST.students.filter((s) => s.active).map((s) => ({ student_id: s.id, local_date: today(), reported: ST.reports.some((r) => r.student_id === s.id && r.report_date === today()) }));
       return;
     }
     const sb = c.sb;
@@ -38,6 +44,23 @@ const db = {
     ]);
     for (const r of [s, l, d, m, b, p]) if (r.error) throw new Error(r.error.message.includes('does not exist') ? 'データベースの更新（v12）がまだ流れていない。' : r.error.message);
     ST.students = s.data; ST.links = l.data; ST.deadlines = d.data; ST.materials = m.data; ST.subs = b.data; ST.projects = p.data;
+    await this.loadReports();
+  },
+  async loadReports() {
+    if (ST.ctx.demo) return;
+    const [r, t] = await Promise.all([
+      ST.ctx.sb.from('daily_reports').select('*').order('report_date', { ascending: false }).order('created_at', { ascending: false }).limit(300),
+      ST.ctx.sb.rpc('student_report_today'),
+    ]);
+    ST.repReady = !r.error && !t.error;
+    ST.reports = r.error ? [] : r.data; ST.todayRep = t.error ? [] : t.data;
+  },
+  // 録音は非公開。聞くときだけ10分で切れる署名付きのリンクを作る
+  async audioUrl(path) {
+    if (ST.ctx.demo) throw new Error('デモには録音がない。');
+    const { data, error } = await ST.ctx.sb.storage.from('student-audio').createSignedUrl(path, 600);
+    if (error) throw new Error(error.message);
+    return data.signedUrl;
   },
   async write(table, op, row, match) {
     if (ST.ctx.demo) return row;
@@ -95,6 +118,7 @@ function render() {
   const pending = ST.subs.filter((x) => x.status === '未確認').length;
   root.innerHTML = `
   <p class="fsum">学生<b>${ST.students.filter((s) => s.active).length}人</b>・学習キット<b>${ST.materials.length}件</b>・要点の提出<b>${ST.subs.length}件</b>（確認待ち ${pending}件）</p>
+  ${reportsSec()}
   <section class="stsec">
    <h2>ログイン番号の発行</h2>
    <form id="stNew" class="form">
@@ -130,6 +154,28 @@ function render() {
   </section>`;
 }
 
+// C-1 毎朝の活動報告：本日の報告済み・未報告と、学生ごとの一覧（録音を聞ける）
+function reportsSec() {
+  if (ST.repReady === false) return '<section class="stsec"><h2>毎朝の活動報告</h2><p class="empty">データベースの更新（v13）がまだ流れていない。</p></section>';
+  const done = ST.todayRep.filter((x) => x.reported), yet = ST.todayRep.filter((x) => !x.reported);
+  const name = (sid) => { const s = stu(sid) || {}; return `${s.display_name || '（表示名なし）'}（${s.login_no || ''}）`; };
+  const list = ST.reports.filter((r) => !ST.repSid || r.student_id === ST.repSid).slice(0, ST.repSid ? 120 : 40);
+  return `<section class="stsec" id="stRep">
+   <h2>毎朝の活動報告</h2>
+   <p class="note">日付は学生ごとの現地時間で区切る。録音は運営だけが聞ける（partner には出ない）。</p>
+   <div class="reptoday">
+    <div class="rt ng"><p class="f">本日まだ報告していない<b>${yet.length}人</b></p>${yet.map((x) => `<span class="tag">${esc(name(x.student_id))}</span>`).join(' ') || '<span class="note">全員が報告済み</span>'}</div>
+    <div class="rt ok"><p class="f">本日報告済み<b>${done.length}人</b></p>${done.map((x) => `<span class="tag">${esc(name(x.student_id))}</span>`).join(' ') || '<span class="note">まだいない</span>'}</div>
+   </div>
+   <div class="repfil"><label class="f" for="repSid">学生</label><select id="repSid"><option value="">すべての学生（新しい${list.length}件）</option>${ST.students.map((s) => `<option value="${esc(s.id)}"${s.id === ST.repSid ? ' selected' : ''}>${esc(name(s.id))}</option>`).join('')}</select></div>
+   ${list.length ? list.map((r) => `<article class="case rep" data-repid="${esc(r.id)}">
+     <div class="org">${esc(name(r.student_id))}｜${esc(r.report_date)}${r.is_off ? '｜<span class="tag">休み</span>' : ''}｜${esc(r.transcribed_by || '録音だけ')}${r.masked ? '｜<span class="tag money">連絡先らしい文字を伏せた</span>' : ''}</div>
+     <p class="subbody">${esc(r.body || '（文字なし）')}</p>
+     ${r.audio_path ? `<div class="repplay"><button type="button" class="btn sm" data-play="${esc(r.audio_path)}">録音を聞く${r.audio_seconds ? `（${Math.floor(r.audio_seconds / 60)}:${String(r.audio_seconds % 60).padStart(2, '0')}）` : ''}</button></div>` : ''}
+    </article>`).join('') : '<p class="empty">まだ報告は無い。</p>'}
+  </section>`;
+}
+
 function msg(t, id = '#stMsg') { const el = $(id); if (el) el.textContent = t; }
 
 function showCredentials(r) {
@@ -147,6 +193,12 @@ async function onClick(e) {
   const t = e.target;
   const tr = t.closest('tr[data-sid]'); const sid = tr?.dataset.sid;
   try {
+    if (t.dataset.play) {
+      const box = t.closest('.repplay');
+      try { const url = await db.audioUrl(t.dataset.play); box.innerHTML = `<audio controls autoplay src="${esc(url)}"></audio>`; }
+      catch (err) { box.insertAdjacentHTML('beforeend', `<span class="note">聞けなかった：${esc(err.message)}</span>`); }
+      return;
+    }
     if (t.dataset.unlink && sid) {
       await db.write('project_students', 'delete', null, { project_id: t.dataset.unlink, student_id: sid });
       ST.links = ST.links.filter((l) => !(l.project_id === t.dataset.unlink && l.student_id === sid)); render(); return;
@@ -194,6 +246,7 @@ async function onClick(e) {
 
 async function onChange(e) {
   const t = e.target; const tr = t.closest('tr[data-sid]'); const sid = tr?.dataset.sid;
+  if (t.id === 'repSid') { ST.repSid = t.value; render(); return; }
   try {
     if (t.classList.contains('stLink') && t.value && sid) {
       await db.write('project_students', 'insert', { project_id: t.value, student_id: sid });
@@ -230,6 +283,6 @@ export async function show(ctx) {
     root.addEventListener('click', onClick); root.addEventListener('change', onChange); root.addEventListener('submit', onSubmit);
     const a = $('#stAppLink'); if (a) a.href = studentApp();
   }
-  try { if (!ST.loaded) { await db.load(); ST.loaded = true; } render(); }
+  try { if (!ST.loaded) { await db.load(); ST.loaded = true; } else await db.loadReports(); render(); }
   catch (err) { $('#stRoot').innerHTML = `<div class="empty">読み込めなかった：${esc(err.message)}</div>`; }
 }

@@ -408,3 +408,12 @@ dl.cred{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:10px 0}
 dl.cred dt{font-weight:700}
 dl.cred dd{margin:0}
 dl.cred .pw{font-size:22px;letter-spacing:.08em;font-family:ui-monospace,Menlo,monospace}
+/* 学生タブ：毎朝の活動報告 */
+.reptoday{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.reptoday .rt{border:2px solid var(--line);border-radius:12px;padding:8px 12px}
+.reptoday .rt.ng{border-color:#d6453d}
+.reptoday .rt .f b{font-size:20px;margin-left:6px}
+.reptoday .tag{margin:2px 2px 2px 0}
+.case.rep .subbody{white-space:pre-wrap}
+.repplay audio{width:min(100%,420px)}
+.repfil{display:flex;align-items:center;gap:8px;margin:12px 0}.repfil .f{margin:0}.repfil select{width:auto;max-width:100%}

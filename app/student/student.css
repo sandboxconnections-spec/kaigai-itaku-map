@@ -48,3 +48,19 @@ details.mat summary{cursor:pointer;font-weight:700}
 .loading{color:var(--sub)}
 .foot{color:var(--sub);font-size:12px;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 .login{max-width:420px;margin:24px auto}
+/* C-1 毎朝の活動報告 */
+.card.rep.pin{border-color:var(--red);box-shadow:4px 4px 0 var(--red)}
+.guide{margin:4px 0 12px;padding-left:22px;font-size:15px}
+.guide li{margin:2px 0}
+.btn.big{min-height:60px;font-size:18px}
+.btn.sm{min-height:40px;padding:6px 14px;font-size:14px}
+.recnow{display:flex;align-items:center;gap:8px;font-weight:700;margin:0 0 8px;flex-wrap:wrap}
+.recnow b{font-variant-numeric:tabular-nums;font-size:20px}
+.recnow .dot{width:12px;height:12px;border-radius:50%;background:var(--red);animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.recnow .dot{animation:none}}
+.live{min-height:4.5em;max-height:12em;overflow:auto;background:var(--panel);border-radius:10px;padding:10px 12px;margin:0 0 12px;white-space:pre-wrap}
+.repbody{white-space:pre-wrap;background:var(--panel);border-radius:10px;padding:10px 12px;margin:8px 0}
+.repaudio{width:100%;margin:6px 0}
+.msg.ok{color:var(--ok);font-weight:700}
+.msg.ok:empty{display:none}

@@ -107,6 +107,8 @@ const db = {
     P.rready = !rp.error && !rr.error;
     P.plan = rp.error ? [] : rp.data; P.records = rr.error ? [] : rr.data;
     if (P.ctx.internal()) { const pc = await sb.from('project_costs').select('*'); P.cready = !pc.error; P.costs = pc.error ? [] : pc.data; }
+    // 学生の毎朝の活動報告（運営だけ。v13 が無ければ出さない）
+    if (P.ctx.internal()) { const tr = await sb.rpc('student_report_today'); P.unrep = tr.error ? 0 : tr.data.filter((x) => !x.reported).length; }
   },
   keep() { if (P.ctx.demo) try { localStorage.setItem(LSK, JSON.stringify({ projects: P.projects, steps: P.steps, tasks: P.tasks, plan: P.plan, records: P.records, costs: P.costs })); } catch { /* 保存できない環境 */ } },
   async project(doc) {
@@ -379,6 +381,7 @@ function nudge() {
     late && `<button class="nd warn" data-nd="late"><b>${late}</b>件<span>期限切れの確認事項</span></button>`,
     quiet.length && `<button class="nd" data-nd="quiet" title="${esc(quiet.map((p) => p.client_name).join('、'))}"><b>${quiet.length}</b>社<span>この7日間 記録がない（現地調査中）</span></button>`,
     P.rready && noplan && `<button class="nd" data-nd="noplan"><b>${noplan}</b>社<span>調査計画がまだ</span></button>`,
+    P.ctx.internal() && P.unrep && `<button class="nd" data-tab="students"><b>${P.unrep}</b>人<span>本日の活動報告がまだの学生</span></button>`,
   ].filter(Boolean);
   return items.length ? `<section class="nudge" aria-label="今日の確認"><h2>今日の確認</h2><div>${items.join('')}</div></section>` : '';
 }
