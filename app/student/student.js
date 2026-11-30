@@ -191,7 +191,7 @@ function setHeader() {
 }
 
 function viewLogin(message = '') {
-  S.me = null; setHeader();
+  S.me = null; S.tab = 'home'; setHeader(); $('#tabbar')?.remove();
   $('#main').innerHTML = `<section class="card login">
    <h1>ログイン</h1>
    <p class="note">運営から受け取ったログイン番号とパスワードを入れてください。${DEMO ? '（デモ：ログイン番号 2400001・パスワードは何でも可）' : ''}</p>
@@ -212,7 +212,7 @@ function viewLogin(message = '') {
 }
 
 function viewSetPassword() {
-  setHeader();
+  setHeader(); $('#tabbar')?.remove();
   $('#main').innerHTML = `<section class="card login">
    <h1>パスワードを決めてください</h1>
    <p class="note">初めてのログインです。ご自身だけが知るパスワードを決めてから、先へ進みます。</p>
@@ -292,7 +292,7 @@ async function sendNow() {
     const d = draftTrip(body, localToday());
     if (d.isTrip) openTrip({ ...d, daily_report_id: reportId }, null, true);
     viewHome();
-    const m = $('#repMsg'); if (m) m.textContent = d.isTrip ? '本日の活動報告を送信しました。出張のお話があったので、出張申請書の下書きを作りました。' : '本日の活動報告を送信しました。';
+    toast(d.isTrip ? '本日の活動報告を送信しました。出張のお話があったので、出張申請書の下書きを作りました。' : '本日の活動報告を送信しました。');
   } catch (err) { setRep({ mode: R.result ? 'review' : 'text', msg: err.message }); }
 }
 
@@ -322,7 +322,7 @@ async function onRep(e) {
   if (k === 'save') {
     const body = $('#repText').value.trim(); const d = todayReport();
     if (!body && !d.audio_path) { setRep({ msg: '内容を書いてください。' }); return; }
-    try { await api.editReport(d.id, body); resetRep(); await api.load(); viewHome(); const m = $('#repMsg'); if (m) m.textContent = '直しました。'; }
+    try { await api.editReport(d.id, body); resetRep(); await api.load(); viewHome(); toast('直しました。'); }
     catch (err) { setRep({ msg: '保存できませんでした：' + err.message }); }
   }
   void R;
@@ -366,7 +366,7 @@ function tasksHtml() {
       ${!isLearning && cur.status !== '提出済み' ? `<button type="button" class="btn primary" data-task="${esc(cur.task_key)}"${canSubmit ? '' : ' disabled'}>この課題を提出する</button>${canSubmit || isSummary ? '' : '<span class="note">記録を1件以上入れると提出できます。</span>'}` : ''}
     </div>`;
   }
-  return `<section class="card" id="taskCard"><h2>調査課題</h2>
+  return `<section class="card" id="taskCard">
     <p class="note">確認済み ${done.length}／全 ${S.tasks.length}件</p>
     ${done.length ? `<ol class="done">${done.map((t) => `<li><span class="tag ok">確認済み</span>${name(t)}</li>`).join('')}</ol>` : ''}
     ${curHtml}
@@ -385,8 +385,7 @@ function recordHtml() {
   const text = $('#rText')?.value ?? R.text ?? '';
   const type = classify({ text, hasAudio: !!R.result?.blob?.size, photoCount: R.files.length });
   const recOk = canRecord();
-  return `<h2>記録する</h2>
-    <p class="note">写真・録音・メモ・メールやAIとの会話の貼り付け・リンクを、ここから入れてください。種類はアプリが判定します。${cur && !['learning'].includes(cur.task_key) ? `いまの課題（${esc(cur.kind)}）に自動で付きます。` : ''}</p>
+  return `<p class="note">写真・録音・メモ・メールやAIとの会話の貼り付け・リンクを、ここから入れてください。種類はアプリが判定します。${cur && !['learning'].includes(cur.task_key) ? `いまの課題（${esc(cur.kind)}）に自動で付きます。` : ''}</p>
     ${geoPref() ? '' : `<div class="consent"><p><b>位置情報について</b><br>記録した時点の位置だけを保存します。見られるのは運営だけです（企業の方には出ません）。</p>
       <div class="row"><button type="button" class="btn sm primary" data-geo="yes">位置を付ける</button><button type="button" class="btn sm" data-geo="no">付けない</button></div></div>`}
     <label class="f" for="rText">メモ・貼り付け・リンク</label>
@@ -438,8 +437,9 @@ async function onRecord(e) {
     try {
       const pos = geoPref() === 'yes' ? await currentPosition() : null;
       const r = await api.saveRecord({ type, text, respondent: R.resp || '', result: R.result, files: R.files, pos });
-      resetRecord(`記録しました（判定：${r.label}）。${r.readErr ? '写真の読み取りはできませんでしたが、写真は届いています。' : ''}${geoPref() === 'yes' && !pos ? '位置は取れませんでした。' : ''}`, true);
+      resetRecord();
       await api.load(); viewHome();
+      toast(`記録しました（判定：${r.label}）。${r.readErr ? '写真の読み取りはできませんでしたが、写真は届いています。' : ''}${geoPref() === 'yes' && !pos ? '位置は取れませんでした。' : ''}`);
     } catch (err) { R.busy = false; R.msg = err.message; R.ok = false; renderRecord(); }
   }
 }
@@ -520,7 +520,7 @@ async function onTrip(e) {
       costs: d.costs, total: d.total, currency: d.currency, purpose: d.purpose, task_key: d.task_key || '', task_label: d.task_label || '' };
     if (T.id) delete doc.daily_report_id;
     b.disabled = true;
-    try { await api.submitTrip(doc, T.id); S.trip = null; await api.load(); viewHome(); const m = $('#repMsg'); if (m) m.textContent = '出張申請を出しました。運営が確認します。結果はこの画面の一番上に出ます。'; }
+    try { await api.submitTrip(doc, T.id); S.trip = null; await api.load(); S.tab = 'home'; viewHome(); toast('出張申請を出しました。運営が確認します。結果はホームの一番上に出ます。'); }
     catch (err) { T.msg = '申請できませんでした：' + err.message; b.disabled = false; renderTrip(); }
   }
 }
@@ -559,49 +559,139 @@ function formsHtml() {
 
 function countries() { return [...new Set(S.projects.map((p) => p.country).filter(Boolean))]; }
 
-function viewHome() {
-  setHeader();
+// ---------------------------------------------------------------------------
+// 画面の骨組み：上に挨拶、下に5つのタブ（ホーム・課題・記録する・予定・学ぶ）
+const ICON = {
+  home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  tasks: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  plan: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+  learn: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  flame: '<path d="M12 22c4 0 7-2.7 7-7 0-3.5-2.5-6-4-8-.5 2-1.5 3-3 3 0-3-1-6-4-8 0 4-5 7-5 13 0 4.3 4 7 9 7z"/>',
+  plane: '<path d="M2 16l20-8-20-8 4 8-4 8zM6 8h8"/>',
+  flag: '<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',
+  doc: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M8 13h8M8 17h6"/>',
+};
+const icon = (k, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
+const TABS = [['home', 'ホーム', 'home'], ['tasks', '課題', 'tasks'], ['record', '記録する', 'plus'], ['plan', '予定', 'plan'], ['learn', '学ぶ', 'learn']];
+
+function ring(pct, label, size = 120) {
+  const r = 52, c = 2 * Math.PI * r, p = Math.max(0, Math.min(100, pct));
+  return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 120 120" role="img" aria-label="${esc(label)}">
+    <circle cx="60" cy="60" r="${r}" class="ring-bg"/><circle cx="60" cy="60" r="${r}" class="ring-fg" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p / 100)}"/>
+    <text x="60" y="58" class="ring-num">${Math.round(p)}<tspan class="ring-pct">%</tspan></text><text x="60" y="80" class="ring-sub">${esc(label)}</text></svg>`;
+}
+// 続けて報告した日数（本日まだなら昨日から数える）と、直近7日の報告の有無
+function streak() {
+  const days = new Set(S.reports.map((r) => r.report_date));
+  const today = localToday();
+  const back = (n) => { const d = new Date(today + 'T00:00:00'); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  let n = 0; let i = days.has(today) ? 0 : 1;
+  while (days.has(back(i))) { n += 1; i += 1; }
+  const week = [6, 5, 4, 3, 2, 1, 0].map((k) => { const d = back(k); return { d, done: days.has(d), wd: '日月火水木金土'[new Date(d + 'T00:00:00').getDay()], today: k === 0 }; });
+  return { n, week };
+}
+function greet() {
+  let h = 12; try { h = Number(new Intl.DateTimeFormat('en-US', { timeZone: S.me?.timezone || 'Asia/Bangkok', hour: 'numeric', hour12: false }).format(new Date())); } catch { /* 端末の時刻 */ }
+  return h < 10 ? 'おはようございます' : h < 18 ? 'こんにちは' : 'こんばんは';
+}
+let toastTimer = null;
+function toast(text) {
+  let t = $('#toast'); if (!t) { t = document.createElement('p'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.textContent = text; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 4200);
+}
+
+function alertsHtml() {
+  const back = S.subs.filter((s) => s.status === '差し戻し');
+  return `${tripResults()}
+  ${back.map((s) => `<section class="card alert" role="alert"><h2>要点の提出が差し戻されました</h2><p class="note">${esc(jdate(s.created_at.slice(0, 10)))}に提出した要点（${esc(s.country || '国の指定なし')}）</p><p><b>理由：</b>${esc(s.review_note)}</p><button type="button" class="btn sm" data-go="learn">「学ぶ」で出し直す</button></section>`).join('')}
+  ${S.records.filter((r) => r.status === '差し戻し').map((r) => `<section class="card alert" role="alert"><h2>記録が差し戻されました</h2><p class="note">${esc(jdate(r.created_at.slice(0, 10)))}の記録（${esc(r.kind)}）</p><p><b>理由：</b>${esc(r.review_note)}</p><button type="button" class="btn sm" data-go="record">記録し直す</button></section>`).join('')}`;
+}
+
+function homeHtml() {
+  const sent = !!todayReport();
   const ret = daysTo(S.me.return_date);
+  const next = S.deadlines.find((d) => daysTo(d.due_on) >= 0);
+  const st = streak();
+  const done = S.tasks.filter((t) => t.status === '確認済み').length;
+  const cur = currentTask();
+  const pct = S.tasks.length ? Math.round((done / S.tasks.length) * 100) : 0;
+  const recCount = S.records.length + S.photos.length;
+  const repCard = `<section class="card rep${sent ? '' : ' pin'}" id="repCard" aria-label="本日の活動報告"></section>`;
+  return `
+  ${alertsHtml()}
+  ${sent ? '' : repCard}
+  <section class="hero" aria-label="いま取り組む調査課題">
+    <p class="hero-k">いま取り組む調査課題</p>
+    ${cur ? `<p class="hero-t">${esc(cur.kind)}${cur.target ? `<span>（${esc(cur.target)}）</span>` : ''}</p><p class="hero-s">${esc(cur.client_name || cur.topic)}</p>
+      <div class="bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="width:${pct}%"></span></div>
+      <p class="hero-p">課題 ${done}／${S.tasks.length} 確認済み・${pct}%</p>` : `<p class="hero-t">${S.tasks.length ? 'すべての課題が確認済みです' : '課題は準備中です'}</p>`}
+    <button type="button" class="hero-go" data-go="tasks" aria-label="課題を開く">›</button>
+  </section>
+  <div class="grid2">
+    <div class="tile t-blue">${icon('plane', 'tic')}<p class="tv">${ret == null ? '—' : ret >= 0 ? `${ret}<small>日</small>` : '<small>帰国済み</small>'}</p><p class="tl">帰国まで</p><p class="ts">${S.me.return_date ? esc(jdate(S.me.return_date)) : '運営が登録します'}</p></div>
+    <div class="tile t-amber">${icon('flag', 'tic')}<p class="tv">${next ? `${daysTo(next.due_on)}<small>日</small>` : '—'}</p><p class="tl">次の締切</p><p class="ts">${next ? esc(next.title) : '運営が登録します'}</p></div>
+    <div class="tile t-rose">${icon('flame', 'tic')}<p class="tv">${st.n}<small>日</small></p><p class="tl">続けて報告</p><p class="ts">毎朝1分の報告</p></div>
+    <div class="tile t-green">${icon('doc', 'tic')}<p class="tv">${recCount}<small>件</small></p><p class="tl">入れた記録</p><p class="ts">「記録する」から</p></div>
+  </div>
+  <section class="card week" aria-label="直近7日の報告">
+    <h2>この7日の報告</h2>
+    <ol class="days">${st.week.map((w) => `<li class="${w.done ? 'on' : ''}${w.today ? ' now' : ''}"><span class="dot">${w.done ? '✓' : ''}</span><span class="wd">${w.today ? '今日' : w.wd}</span></li>`).join('')}</ol>
+  </section>
+  ${sent ? repCard : ''}`;
+}
+
+function tasksTabHtml() {
+  const done = S.tasks.filter((t) => t.status === '確認済み').length;
+  const pct = S.tasks.length ? (done / S.tasks.length) * 100 : 0;
+  return `<h1 class="pt">調査課題</h1>
+  ${S.tasks.length ? `<section class="card ringcard">${ring(pct, '確認済み')}
+    <ul class="legend"><li><i class="lg-ok"></i>確認済み<b>${done}</b></li><li><i class="lg-cur"></i>取り組み中<b>${S.tasks.filter((t) => t.is_current).length}</b></li><li><i class="lg-lock"></i>この先<b>${S.tasks.filter((t) => t.status === '未開放').length}</b></li></ul></section>` : ''}
+  ${tasksHtml() || '<section class="card"><p class="note">調査課題は運営が準備しています。</p></section>'}`;
+}
+
+function recordTabHtml() {
+  return `<h1 class="pt">記録する</h1>
+  <section class="card" id="recCard" aria-label="記録する"></section>
+  ${recordsHistory()}`;
+}
+
+function planTabHtml() {
   const upcoming = S.deadlines.filter((d) => daysTo(d.due_on) >= 0);
-  const next = upcoming[0];
+  const ret = daysTo(S.me.return_date);
+  return `<h1 class="pt">予定</h1>
+  <section class="card">
+    <h2>帰国と締切</h2>
+    <ul class="tl-list">
+      ${upcoming.map((d) => `<li><span class="tl-dot amber"></span><div><b>${esc(d.title)}</b><span class="note">${esc(jdate(d.due_on))}</span></div><span class="pill">あと${daysTo(d.due_on)}日</span></li>`).join('')}
+      ${S.me.return_date ? `<li><span class="tl-dot blue"></span><div><b>帰国</b><span class="note">${esc(jdate(S.me.return_date))}</span></div><span class="pill">${ret >= 0 ? `あと${ret}日` : '帰国済み'}</span></li>` : ''}
+      ${!upcoming.length && !S.me.return_date ? '<li><p class="note">帰国日と締切は運営が登録します。</p></li>' : ''}
+    </ul>
+    ${S.tasks.length ? `<p class="note">次の締切までに終える調査課題：残り <b>${S.tasks.filter((t) => t.status !== '確認済み').length}</b>件${currentTask() ? `（いま：${esc(currentTask().kind)}）` : ''}</p>` : ''}
+  </section>
+  <section class="card">
+    <h2>出張申請</h2>
+    ${S.trips.length ? `<ul class="plain">${S.trips.slice(0, 6).map((t) => `<li><span class="tag ${t.status === '承認' ? 'ok' : t.status === '差し戻し' ? 'ng' : ''}">${esc(t.status)}</span><b>${esc(t.destination)}</b> <span class="note">${esc(jdate(t.trip_date))}${t.trip_date_end && t.trip_date_end !== t.trip_date ? `〜${esc(jdate(t.trip_date_end))}` : ''}</span></li>`).join('')}</ul>` : '<p class="note">朝の報告で行きたい場所を話すと、出張申請書の下書きができます。</p>'}
+    <button type="button" class="btn sm" data-form="trip">出張申請書を開く</button>
+  </section>
+  <section class="card">
+    <h2>担当企業</h2>
+    ${S.projects.length ? `<ul class="plain">${S.projects.map((p) => `<li><b>${esc(p.client_name)}</b>${p.product_name ? `（${esc(p.product_name)}）` : ''}<br><span class="note">${esc([p.country, p.city].filter(Boolean).join('・'))}</span></li>`).join('')}</ul>` : '<p class="note">担当企業は運営が登録します。</p>'}
+  </section>
+  ${pastReports()}`;
+}
+
+function learnTabHtml() {
   const cs = countries();
   const mats = S.materials.filter((m) => !m.country || cs.includes(m.country) || !cs.length);
-  const back = S.subs.filter((s) => s.status === '差し戻し');
   const countryOpts = (cs.length ? cs : ['']).map((c) => `<option value="${esc(c)}">${esc(c || '（国の指定なし）')}</option>`).join('');
   const speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const sent = !!todayReport();
-  const repCard = `<section class="card rep${sent ? '' : ' pin'}" id="repCard" aria-label="本日の活動報告"></section><p class="msg ok" id="repMsg" role="status"></p>`;
-  const tripCard = '<section class="card trip" id="tripCard" aria-label="出張申請書" hidden></section>';
-  $('#main').innerHTML = `
-  ${tripResults()}
-  ${sent ? '' : repCard}
-  ${sent ? '' : tripCard}
-  ${back.map((s) => `<section class="card alert" role="alert"><h2>差し戻しがあります</h2><p class="note">${esc(jdate(s.created_at.slice(0, 10)))}に提出した要点（${esc(s.country || '国の指定なし')}）</p><p><b>理由：</b>${esc(s.review_note)}</p><p class="note">下の「要点を提出する」から、直した内容をもう一度提出してください。</p></section>`).join('')}
-
-  ${sent ? repCard : ''}
-  ${sent ? tripCard : ''}
-  ${S.records.filter((r) => r.status === '差し戻し').map((r) => `<section class="card alert" role="alert"><h2>記録の差し戻しがあります</h2><p class="note">${esc(jdate(r.created_at.slice(0, 10)))}の記録（${esc(r.kind)}）</p><p><b>理由：</b>${esc(r.review_note)}</p><p class="note">内容を確かめて、同じ記録をもう一度「記録する」から入れてください。</p></section>`).join('')}
-  ${tasksHtml()}
-  <section class="card" id="recCard" aria-label="記録する"></section>
-  <section class="card">
-   <h2>予定表</h2>
-   <div class="row">
-    <div class="stat"><p class="note">帰国まで</p><p class="big">${ret == null ? '—' : ret >= 0 ? `${ret}<small>日</small>` : '<small>帰国済み</small>'}</p><p class="note">${S.me.return_date ? `帰国日 ${esc(jdate(S.me.return_date))}` : '帰国日は運営が登録します'}</p></div>
-    <div class="stat"><p class="note">次の締切</p><p class="big">${next ? `${daysTo(next.due_on)}<small>日</small>` : '—'}</p><p class="note">${next ? `${esc(next.title)}（${esc(jdate(next.due_on))}）` : '締切は運営が登録します'}</p></div>
-   </div>
-   ${S.tasks.length ? `<p class="note">次の締切までに終える調査課題：残り <b>${S.tasks.filter((t) => t.status !== '確認済み').length}</b>件${currentTask() ? `（いま：${esc(currentTask().kind)}）` : ''}</p>` : ''}
-   ${upcoming.length > 1 ? `<ul class="plain">${upcoming.slice(1).map((d) => `<li>${esc(d.title)}：${esc(jdate(d.due_on))}（あと${daysTo(d.due_on)}日）</li>`).join('')}</ul>` : ''}
-  </section>
-
-  <section class="card">
-   <h2>担当企業</h2>
-   ${S.projects.length ? `<ul class="plain">${S.projects.map((p) => `<li><b>${esc(p.client_name)}</b>${p.product_name ? `（${esc(p.product_name)}）` : ''}<br><span class="note">${esc([p.country, p.city].filter(Boolean).join('・'))}</span></li>`).join('')}</ul>` : '<p class="note">担当企業は運営が登録します。</p>'}
-  </section>
-
+  return `<h1 class="pt">学ぶ</h1>
   <section class="card">
    <h2>前提知識の学習キット</h2>
    <p class="note">渡航の前に読んでください。読んだら、下の「要点を提出する」から、分かったことを話すか書いて提出します。これが最初の調査課題です。</p>
-   ${mats.map((m) => `<details class="mat"><summary>${esc(m.title)}${m.source ? `<span class="note">（${esc(m.source)}）</span>` : ''}</summary>
+   ${mats.map((m) => `<details class="mat"><summary><span class="mt">${esc(m.title)}${m.source ? `<small>出典：${esc(m.source)}</small>` : ''}</span></summary>
      ${m.summary ? `<p><b>運営の要点：</b>${esc(m.summary)}</p>` : ''}
      ${m.url ? `<p><a href="${esc(m.url)}" target="_blank" rel="noopener">公式のページを開く</a></p>` : ''}
    </details>`).join('') || '<p class="note">学習キットは運営が準備しています。</p>'}
@@ -615,57 +705,84 @@ function viewHome() {
     </ul>
    </details>
   </section>
-
   <section class="card">
    <h2>要点を提出する</h2>
    <form id="fSub">
     ${cs.length > 1 ? `<label class="f" for="sCountry">国</label><select id="sCountry">${countryOpts}</select>` : `<input type="hidden" id="sCountry" value="${esc(cs[0] || '')}">`}
     <label class="f" for="sBody">分かったこと（話して入力するか、書いてください）</label>
     <textarea id="sBody" rows="6" maxlength="8000" placeholder="例：人口は約7000万人（ジェトロ・事実・A）。日本食の店が増えている（意見・C。確かめる問い：店の数は何年で何倍か）"></textarea>
-    <div class="row" style="margin-top:8px">
-     ${speech ? '<button type="button" class="btn rec" id="sMic" aria-pressed="false">話して入力する</button>' : '<span class="note">この端末では音声入力が使えません。書いて提出してください。</span>'}
+    <div class="row" style="margin-top:10px">
+     ${speech ? `<button type="button" class="btn rec" id="sMic" aria-pressed="false">${icon('mic')}話して入力する</button>` : '<span class="note">この端末では音声入力が使えません。書いて提出してください。</span>'}
      <button class="btn primary">提出する</button>
     </div>
     <p class="msg" id="sMsg" role="status"></p>
    </form>
   </section>
-
-  ${formsHtml()}
-  ${pastReports()}
-  ${recordsHistory()}
   <section class="card">
    <h2>提出したもの</h2>
    ${S.subs.length ? `<ul class="plain">${S.subs.map((s) => `<li><span class="tag ${s.status === '確認済み' ? 'ok' : s.status === '差し戻し' ? 'ng' : ''}">${esc(s.status)}</span>${esc(jdate(s.created_at.slice(0, 10)))}・${esc(s.country || '国の指定なし')}${s.masked ? '<br><span class="note">連絡先らしい文字は自動で伏せました。</span>' : ''}<br>${esc(s.body.length > 140 ? s.body.slice(0, 140) + '…' : s.body)}</li>`).join('')}</ul>` : '<p class="note">まだ提出していません。</p>'}
-  </section>`;
+  </section>
+  ${formsHtml()}`;
+}
 
-  renderReport();
-  $('#repCard').addEventListener('click', onRep);
+function navHtml() {
+  const badge = { home: !todayReport(), tasks: S.tasks.some((t) => t.is_current && t.status === '差し戻し'), plan: S.trips.some((t) => t.status === '差し戻し'), learn: S.subs.some((s) => s.status === '差し戻し') };
+  return `<nav class="tabbar" aria-label="画面の切り替え">${TABS.map(([k, label, ic]) => k === 'record'
+    ? `<button type="button" class="tab fab${S.tab === k ? ' on' : ''}" data-tab="${k}" aria-current="${S.tab === k ? 'page' : 'false'}"><span class="fab-in">${icon(ic)}</span><span class="tab-l">${label}</span></button>`
+    : `<button type="button" class="tab${S.tab === k ? ' on' : ''}" data-tab="${k}" aria-current="${S.tab === k ? 'page' : 'false'}">${icon(ic)}<span class="tab-l">${label}</span>${badge[k] ? '<i class="badge" aria-label="お知らせあり"></i>' : ''}</button>`).join('')}</nav>`;
+}
+
+function viewHome() {
+  setHeader();
+  if (!S.tab) S.tab = 'home';
+  const name = S.me.display_name || S.me.login_no;
+  const tripCard = '<section class="card trip" id="tripCard" aria-label="出張申請書" hidden></section>';
+  const body = { home: homeHtml, tasks: tasksTabHtml, record: recordTabHtml, plan: planTabHtml, learn: learnTabHtml }[S.tab] || homeHtml;
+  $('#main').innerHTML = `
+  ${S.tab === 'home' ? `<header class="hello"><div><p class="hi">${esc(greet())}、${esc(name)}さん</p><p class="date">${esc(new Intl.DateTimeFormat('ja-JP', { timeZone: S.me.timezone || 'Asia/Bangkok', month: 'long', day: 'numeric', weekday: 'short' }).format(new Date()))}</p></div><span class="avatar" aria-hidden="true">${esc(name.slice(-1))}</span></header>` : ''}
+  ${tripCard}
+  ${body()}`;
+  let nav = $('#tabbar'); if (!nav) { nav = document.createElement('div'); nav.id = 'tabbar'; document.body.appendChild(nav); }
+  nav.innerHTML = navHtml();
+
   renderTrip();
   $('#tripCard').addEventListener('click', onTrip);
-  if (!S.mainWired) { S.mainWired = true; $('#main').addEventListener('click', (e) => {
-    const f = e.target.closest('[data-form="trip"]'); const r = e.target.closest('[data-retrip]');
-    if (f) { openTrip({}, null, false); renderTrip(); $('#tripCard').scrollIntoView({ block: 'start' }); }
-    if (r) { const t = S.trips.find((x) => x.id === r.dataset.retrip); openTrip({ ...t }, t.id, false); renderTrip(); $('#tripCard').scrollIntoView({ block: 'start' }); }
-  }); }
-  renderRecord();
+  if ($('#repCard')) { renderReport(); $('#repCard').addEventListener('click', onRep); }
+  if (!S.mainWired) {
+    S.mainWired = true;
+    $('#main').addEventListener('click', (e) => {
+      const f = e.target.closest('[data-form="trip"]'); const r = e.target.closest('[data-retrip]'); const g = e.target.closest('[data-go]');
+      if (f) { openTrip({}, null, false); renderTrip(); $('#tripCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+      if (r) { const t = S.trips.find((x) => x.id === r.dataset.retrip); openTrip({ ...t }, t.id, false); renderTrip(); $('#tripCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+      if (g) { S.tab = g.dataset.go; viewHome(); window.scrollTo(0, 0); }
+    });
+    document.addEventListener('click', (e) => {
+      const t = e.target.closest('#tabbar [data-tab]'); if (!t) return;
+      if (S.rep.cap || S.rc.cap) { toast('録音中です。止めてから切り替えてください。'); return; }
+      S.tab = t.dataset.tab; viewHome(); window.scrollTo(0, 0);
+    });
+  }
   const rc = $('#recCard');
-  rc.addEventListener('click', onRecord);
-  rc.addEventListener('input', (e) => { if (e.target.id !== 'rText' && e.target.id !== 'rResp') return; keepRecordInputs(); const t = classify({ text: S.rc.text, hasAudio: !!S.rc.result?.blob?.size, photoCount: S.rc.files.length }); $('#rJudge').innerHTML = t === 'empty' ? '' : `判定：<b>${esc(LABEL[t])}</b>`; });
-  rc.addEventListener('change', (e) => { if (e.target.id !== 'rPhoto') return; keepRecordInputs(); S.rc.files = [...S.rc.files, ...e.target.files].slice(0, 6); renderRecord(); });
+  if (rc) {
+    renderRecord();
+    rc.addEventListener('click', onRecord);
+    rc.addEventListener('input', (e) => { if (e.target.id !== 'rText' && e.target.id !== 'rResp') return; keepRecordInputs(); const t = classify({ text: S.rc.text, hasAudio: !!S.rc.result?.blob?.size, photoCount: S.rc.files.length }); $('#rJudge').innerHTML = t === 'empty' ? '' : `判定：<b>${esc(LABEL[t])}</b>`; });
+    rc.addEventListener('change', (e) => { if (e.target.id !== 'rPhoto') return; keepRecordInputs(); S.rc.files = [...S.rc.files, ...e.target.files].slice(0, 6); renderRecord(); });
+  }
   $('#taskCard')?.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-task]'); if (!b) return;
     b.disabled = true;
-    try { await api.submitTask(b.dataset.task); await api.load(); viewHome(); const m = $('#taskMsg'); if (m) m.textContent = '提出しました。運営が確認すると、次の課題が開きます。'; }
+    try { await api.submitTask(b.dataset.task); await api.load(); viewHome(); toast('提出しました。運営が確認すると、次の課題が開きます。'); }
     catch (err) { const m = $('#taskMsg'); m.textContent = '提出できませんでした：' + err.message; m.className = 'msg err'; b.disabled = false; }
   });
-  $('#fSub').addEventListener('submit', async (e) => {
+  $('#fSub')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const body = $('#sBody').value.trim(); const msg = $('#sMsg');
     if (!body) { msg.textContent = '内容を話すか書いてください。'; msg.className = 'msg err'; return; }
-    try { await api.submit($('#sCountry').value, body); await api.load(); viewHome(); $('#sMsg').textContent = '提出しました。運営が確認します。'; }
+    try { await api.submit($('#sCountry').value, body); await api.load(); viewHome(); toast('提出しました。運営が確認します。'); }
     catch (err) { msg.textContent = '提出できませんでした：' + err.message; msg.className = 'msg err'; }
   });
-  const mic = $('#sMic');
+  const mic = $('#sMic'); const speech = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (mic && speech) {
     let rec = null;
     mic.addEventListener('click', () => {
@@ -673,7 +790,7 @@ function viewHome() {
       rec = new speech(); rec.lang = 'ja-JP'; rec.continuous = true; rec.interimResults = false;
       const ta = $('#sBody');
       rec.onresult = (ev) => { for (let i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) ta.value += (ta.value && !/\s$/.test(ta.value) ? '。' : '') + ev.results[i][0].transcript; };
-      rec.onend = () => { rec = null; mic.setAttribute('aria-pressed', 'false'); mic.textContent = '話して入力する'; };
+      rec.onend = () => { rec = null; mic.setAttribute('aria-pressed', 'false'); mic.innerHTML = `${icon('mic')}話して入力する`; };
       rec.onerror = (ev) => { $('#sMsg').textContent = ev.error === 'not-allowed' ? 'マイクの使用が許可されていません。端末の設定をご確認ください。' : '音声入力が止まりました。'; };
       rec.start(); mic.setAttribute('aria-pressed', 'true'); mic.textContent = '止める';
     });
