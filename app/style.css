@@ -417,3 +417,17 @@ dl.cred .pw{font-size:22px;letter-spacing:.08em;font-family:ui-monospace,Menlo,m
 .case.rep .subbody{white-space:pre-wrap}
 .repplay audio{width:min(100%,420px)}
 .repfil{display:flex;align-items:center;gap:8px;margin:12px 0}.repfil .f{margin:0}.repfil select{width:auto;max-width:100%}
+/* 学生タブ：調査課題と記録 */
+.late{border:2px solid #d6453d;border-radius:12px;padding:8px 12px}
+.tag.warn{border-color:#d6453d;color:#d6453d}
+.sttable tr.sel td{background:var(--panel)}
+.tdetail{border-top:2px solid var(--line);margin-top:14px;padding-top:6px}
+.tdetail h3{font-size:16px;margin:14px 0 6px}
+.tlist{padding-left:22px}
+.tlist li{margin:6px 0}
+.tlist li.cur{font-weight:700}
+.tlist li .row{font-weight:400;justify-content:flex-start}
+.tlist .tNote{max-width:360px}
+.stmap{height:360px;border:2px solid var(--line);border-radius:12px}
+.case.rec .subbody{white-space:pre-wrap}
+.photos img{max-height:160px;max-width:100%;border-radius:8px;margin:4px 4px 0 0}

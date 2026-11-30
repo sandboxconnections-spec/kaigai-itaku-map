@@ -64,3 +64,14 @@ details.mat summary{cursor:pointer;font-weight:700}
 .repaudio{width:100%;margin:6px 0}
 .msg.ok{color:var(--ok);font-weight:700}
 .msg.ok:empty{display:none}
+/* C-3 調査課題・C-7 記録する */
+.task.cur{border:2px solid var(--ink);border-radius:12px;padding:10px 12px;margin:8px 0;background:var(--panel)}
+.task .tk{margin:0;font-size:13px;font-weight:700}
+.task .tt{margin:2px 0 4px;font-size:18px;font-weight:900}
+ol.done,ol.locked{margin:6px 0;padding-left:22px;font-size:14px}
+ol.locked{color:var(--sub)}
+.back{color:var(--red)}
+.consent{border:2px dashed var(--line);border-radius:12px;padding:8px 12px;margin:8px 0;font-size:14px}
+.consent p{margin:0 0 6px}
+.judge{min-height:1.5em;font-size:14px;margin:8px 0}
+label.btn{cursor:pointer}

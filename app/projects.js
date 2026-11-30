@@ -35,7 +35,7 @@ const STD_TASKS = [
 ];
 
 // 調査計画と調査の記録（v8）。記録は3種類だけ：インタビュー／店頭調査／机上調査
-const RKINDS = ['インタビュー', '店頭調査', '机上調査'];
+const RKINDS = ['インタビュー', '店頭調査', '机上調査', 'やり取り']; // やり取り＝企業・インポーターとのメール（調査アプリから入る）
 const RTARGETS = ['消費者', '小売店・バイヤー', '輸入業者・卸', '飲食店・ホテル', '企業・団体', '行政・公的機関'];
 const DECK = ['国の概況', '使用シーン', 'ペルソナ', 'ターゲット市場', '競合・価格', '販路・取扱条件', '展示会', '規制・法律'];
 const REC_ST = ['未確認', '確認済み', '差し戻し'];
@@ -108,7 +108,11 @@ const db = {
     P.plan = rp.error ? [] : rp.data; P.records = rr.error ? [] : rr.data;
     if (P.ctx.internal()) { const pc = await sb.from('project_costs').select('*'); P.cready = !pc.error; P.costs = pc.error ? [] : pc.data; }
     // 学生の毎朝の活動報告（運営だけ。v13 が無ければ出さない）
-    if (P.ctx.internal()) { const tr = await sb.rpc('student_report_today'); P.unrep = tr.error ? 0 : tr.data.filter((x) => !x.reported).length; }
+    if (P.ctx.internal()) {
+      const [tr, pg] = await Promise.all([sb.rpc('student_report_today'), sb.rpc('student_progress_summary')]);
+      P.unrep = tr.error ? 0 : tr.data.filter((x) => !x.reported).length;
+      P.lateStu = pg.error ? 0 : pg.data.filter((x) => x.late).length;
+    }
   },
   keep() { if (P.ctx.demo) try { localStorage.setItem(LSK, JSON.stringify({ projects: P.projects, steps: P.steps, tasks: P.tasks, plan: P.plan, records: P.records, costs: P.costs })); } catch { /* 保存できない環境 */ } },
   async project(doc) {
@@ -354,17 +358,17 @@ function recView() {
     <td>${esc([r.city, r.place].filter(Boolean).join('・') || '—')}${r.respondent ? `<br><small>${esc(r.respondent)}</small>` : ''}</td>
     <td class="fnd">${r.product ? `<b>${esc(r.product)}</b>${r.price != null ? ` ${esc(r.price)} ${esc(r.currency)}` : ''}<br>` : ''}${esc((r.findings || '').slice(0, 140))}${(r.findings || '').length > 140 ? '…' : ''}</td>
     <td>${esc(r.deck_section || '—')}</td>
-    <td><span class="tag ${r.source === 'PASSAGE' ? 'fit3' : ''}">${esc(r.source)}</span></td>
+    <td><span class="tag ${r.source === 'PASSAGE' || r.source === '調査アプリ' ? 'fit3' : ''}">${esc(r.source)}</span></td>
     <td><select data-rst="${esc(r.id)}" aria-label="確認の状況">${opts(REC_ST, r.status)}</select>${r.status === '差し戻し' && r.review_note ? `<br><small class="back">${esc(r.review_note)}</small>` : ''}</td>
     <td><button class="chip" data-redit="${esc(r.id)}">開く</button></td></tr>`; };
-  return `<p class="note">学生がPASSAGEで入れた記録と、社内で手入力した記録。確認して「確認済み」にするか、直してほしい点を書いて「差し戻し」にする。取材相手・学生の氏名や連絡先は入れない。</p>
+  return `<p class="note">学生が CrossBorder for Student（調査アプリ）で入れた記録と、社内で手入力した記録。確認して「確認済み」にするか、直してほしい点を書いて「差し戻し」にする。取材相手・学生の氏名や連絡先は入れない。</p>
     <div class="fctl"><div><label class="f" for="recPid">参加企業</label><select id="recPid"><option value="">すべての企業</option>${cands.map((x) => `<option value="${esc(x.id)}"${x.id === pid ? ' selected' : ''}>${esc(x.client_name)}${x.fiscal_year ? `（${x.fiscal_year}）` : ''}</option>`).join('')}</select></div>
     <div><span class="f">種類</span><div class="chips">${['すべて', ...RKINDS].map((k) => `<button class="chip" data-rkind="${esc(k)}" aria-pressed="${P.recKind === k}">${esc(k)}</button>`).join('')}</div></div>
     <div><span class="f">確認</span><div class="chips">${['すべて', ...REC_ST].map((k) => `<button class="chip" data-rstf="${esc(k)}" aria-pressed="${P.recSt === k}">${esc(k)}${k === 'すべて' ? '' : ` ${P.records.filter((r) => (!pid || r.project_id === pid) && r.status === k).length}`}</button>`).join('')}</div></div>
     <div><button class="btn primary" data-radd="${esc(pid)}">＋ 記録を追加</button></div></div>
     ${planBox}
     <p class="fsum">${rows.length}件</p>
-    ${rows.length ? `<div class="mxwrap"><table class="stack recs"><thead><tr><th>日付</th>${pid ? '' : '<th>参加企業</th>'}<th>種類・相手</th><th>場所・相手の属性</th><th>分かったこと</th><th>営業資料</th><th>入力元</th><th>確認</th><th></th></tr></thead><tbody>${rows.map(recRow).join('')}</tbody></table></div>` : '<div class="empty">記録はまだない。学生はPASSAGEで入力する（連携は準備中）。社内では「記録を追加」から入れられる。</div>'}`;
+    ${rows.length ? `<div class="mxwrap"><table class="stack recs"><thead><tr><th>日付</th>${pid ? '' : '<th>参加企業</th>'}<th>種類・相手</th><th>場所・相手の属性</th><th>分かったこと</th><th>営業資料</th><th>入力元</th><th>確認</th><th></th></tr></thead><tbody>${rows.map(recRow).join('')}</tbody></table></div>` : '<div class="empty">記録はまだない。学生は CrossBorder for Student の「記録する」から入れる。社内では「記録を追加」から入れられる。</div>'}`;
 }
 // 今日の確認：押しつけず、気づけるように。0件の項目は出さない
 function nudge() {
@@ -382,6 +386,7 @@ function nudge() {
     quiet.length && `<button class="nd" data-nd="quiet" title="${esc(quiet.map((p) => p.client_name).join('、'))}"><b>${quiet.length}</b>社<span>この7日間 記録がない（現地調査中）</span></button>`,
     P.rready && noplan && `<button class="nd" data-nd="noplan"><b>${noplan}</b>社<span>調査計画がまだ</span></button>`,
     P.ctx.internal() && P.unrep && `<button class="nd" data-tab="students"><b>${P.unrep}</b>人<span>本日の活動報告がまだの学生</span></button>`,
+    P.ctx.internal() && P.lateStu && `<button class="nd warn" data-tab="students"><b>${P.lateStu}</b>人<span>調査課題が遅れている学生</span></button>`,
   ].filter(Boolean);
   return items.length ? `<section class="nudge" aria-label="今日の確認"><h2>今日の確認</h2><div>${items.join('')}</div></section>` : '';
 }
@@ -695,7 +700,7 @@ function openRecord(id, pid, preset = {}) {
   d.innerHTML = `<form id="rcForm" method="dialog">
    <div class="dhead"><h2>${id ? '調査の記録' : '調査の記録を追加'}</h2><button class="btn" value="cancel" formnovalidate aria-label="閉じる">×</button></div>
    <p class="note warn">取材相手・学生の<b>氏名、電話番号、メールアドレスは書かない</b>。相手は「30代女性・会社員」「輸入業者の購買担当」のように属性で書く。</p>
-   ${r.source === 'PASSAGE' ? '<p class="note">PASSAGEから入った記録。内容の修正は学生に差し戻して直してもらう。</p>' : ''}
+   ${r.source === 'PASSAGE' || r.source === '調査アプリ' ? `<p class="note">${esc(r.source)}から入った学生の記録。内容の修正は学生に差し戻して直してもらう。録音・写真・位置は「学生」タブ（運営だけ）で見る。</p>` : ''}
    <div class="form">
     <div class="wide"><label class="f" for="rcPid">参加企業（必須）</label><select id="rcPid" required><option value="">選ぶ</option>${cands.map((p) => `<option value="${esc(p.id)}"${p.id === r.project_id ? ' selected' : ''}>${esc(p.client_name)}</option>`).join('')}</select></div>
     <div class="wide"><label class="f" for="rcPlan">調査計画のどの項目か</label><select id="rcPlan">${planOpts(r.project_id, r.plan_item_id)}</select></div>
@@ -748,7 +753,7 @@ async function saveRecord(e) {
   e.preventDefault();
   const d = $('#dRecord'); const msg = $('#rcMsg'); const v = (id) => $('#' + id).value.trim();
   const id = d.dataset.rid; const old = id ? P.records.find((x) => x.id === id) : null;
-  const kind = v('rcKind'); const sh = (k) => ({ インタビュー: ['target', 'place', 'respondent', 'quotes', 'audio_url'], 店頭調査: ['target', 'place', 'product', 'price', 'currency'], 机上調査: [] }[kind].includes(k));
+  const kind = v('rcKind'); const sh = (k) => ({ インタビュー: ['target', 'place', 'respondent', 'quotes', 'audio_url'], 店頭調査: ['target', 'place', 'product', 'price', 'currency'], 机上調査: [], やり取り: ['target', 'respondent'] }[kind] || []).includes(k);
   const doc = { project_id: v('rcPid'), plan_item_id: v('rcPlan') || null, kind, target: sh('target') ? v('rcTarget') : '', recorded_on: v('rcDate') || null, country: v('rcCountry'), city: v('rcCity'),
     place: sh('place') ? v('rcPlace') : '', respondent: sh('respondent') ? v('rcResp') : '', product: sh('product') ? v('rcProduct') : '', price: sh('price') && v('rcPrice') !== '' ? Number(v('rcPrice')) : null, currency: sh('currency') ? v('rcCur') : '',
     findings: v('rcFind'), quotes: sh('quotes') ? v('rcQuote') : '', deck_section: v('rcDeck'), photo_url: v('rcPhoto'), audio_url: sh('audio_url') ? v('rcAudio') : '', status: v('rcSt'), review_note: v('rcNote') };

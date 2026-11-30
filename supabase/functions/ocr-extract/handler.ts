@@ -2,7 +2,7 @@
 //  Edge Function: ocr-extract（写真を読む部品）
 //  PASSAGE の ocr-extract を本体へ移したもの（指示書 v0.2 段階2）
 //
-//  呼び方（どちらもログインしたメンバーだけ。公開キー単体では動かない）
+//  呼び方（ログインしたメンバーか、調査アプリの学生だけ。公開キー単体では動かない）
 //   1) ラベル（商品登録の補助）… PASSAGE と同じ
 //      { image_base64, media_type }   または   { storage_path }（バケット product-images のパス）
 //      返す：{ product_name, category, fields{製品名…原産国}, hs_candidates[], ocr_confidence }
@@ -99,20 +99,20 @@ export class HttpError extends Error {
 type Env = { get(k: string): string | undefined };
 type Fetch = typeof fetch;
 
-// ログインしたメンバーかを、本体のデータベースの is_member() で確かめる（利用者のトークンのまま。強い鍵は使わない）
+// ログインしたメンバーか学生かを、本体のデータベースの can_use_ocr() で確かめる（利用者のトークンのまま。強い鍵は使わない）
 export async function requireMember(req: Request, env: Env, f: Fetch) {
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   const url = env.get("SUPABASE_URL"), anon = env.get("SUPABASE_ANON_KEY");
   if (!url || !anon) throw new HttpError(500, "SUPABASE_URL / SUPABASE_ANON_KEY がありません。");
   if (!token || token === anon) throw new HttpError(401, "ログインが必要です（公開キー単体では実行できません）。");
-  const r = await f(`${url}/rest/v1/rpc/is_member`, {
+  const r = await f(`${url}/rest/v1/rpc/can_use_ocr`, {
     method: "POST",
     headers: { apikey: anon, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: "{}",
   });
   if (r.status === 401 || r.status === 403) throw new HttpError(401, "ログインが切れています。もう一度ログインしてください。");
   if (!r.ok) throw new HttpError(502, `メンバーの確認に失敗しました（${r.status}）。`);
-  if ((await r.json()) !== true) throw new HttpError(403, "メンバーだけが使えます。");
+  if ((await r.json()) !== true) throw new HttpError(403, "メンバーか、調査アプリの学生だけが使えます。");
   return token;
 }
 

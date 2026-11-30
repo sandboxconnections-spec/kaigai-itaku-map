@@ -1,9 +1,10 @@
 // 学生（CrossBorder for Student の運営）— SandBoxConnections（admin）だけが見るタブ
-// 指示書 v1.1 段階3：S-2 ログイン番号の発行・初期化／C-1 毎朝の活動報告（録音は運営だけが聞ける）／C-2 帰国日と締切／担当企業／C-6 学習キットと要点の提出の確認
+// 指示書 v1.1 段階3：S-2 ログイン番号の発行・初期化／C-1 毎朝の活動報告（録音は運営だけが聞ける）／C-2 帰国日と締切・遅れ／C-3 調査課題の確認／C-6 学習キット／C-7 学生の記録（録音・写真・位置の地図）
 import { esc } from './worldmap.js';
 
 const $ = (s, r = document) => r.querySelector(s);
-const ST = { ctx: null, loaded: false, wired: false, students: [], links: [], deadlines: [], materials: [], subs: [], projects: [], reports: [], todayRep: [], repSid: '' };
+const ST = { ctx: null, loaded: false, wired: false, students: [], links: [], deadlines: [], materials: [], subs: [], projects: [], reports: [], todayRep: [], repSid: '', progress: [], template: [], planCount: {}, taskSid: '', det: null, mapDay: '' };
+const PKINDS = ['机上調査', '店頭調査', 'インタビュー'];
 const REVIEW = ['未確認', '確認済み', '差し戻し'];
 const today = () => new Date().toISOString().slice(0, 10);
 const daysTo = (d) => (d ? Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000) : null);
@@ -30,6 +31,15 @@ const db = {
           { id: 'drD0', student_id: 'stD1', report_date: addDays(-1), body: '本日は休み', is_off: true, audio_path: '', audio_seconds: null, transcribed_by: '文字で入力', masked: false, created_at: new Date(Date.now() - 86400000).toISOString() },
         ];
       }
+      if (!ST.template.length) {
+        ST.template = [{ id: 'ptD1', kind: '机上調査', target: '', topic: '市場の大きさ・規制・競合を、公開の統計とジェトロの情報で確かめる', goal: 3, sort: 10 },
+          { id: 'ptD2', kind: '店頭調査', target: '小売店・バイヤー', topic: '同じ分野の日本の商品と現地の商品の、売場・価格・輸入者を記録する', goal: 5, sort: 20 },
+          { id: 'ptD3', kind: 'インタビュー', target: '消費者', topic: '使う場面・買う理由・払ってよい価格を聞く', goal: 5, sort: 30 },
+          { id: 'ptD4', kind: 'インタビュー', target: '輸入業者・卸', topic: '取り扱いの条件（量・価格・必要な書類）を聞く', goal: 2, sort: 40 }];
+        ST.progress = [{ student_id: 'stD1', done: 1, remaining: 4, current_kind: '机上調査', current_status: '提出済み', next_due: addDays(5), days_left: 5, late: true },
+          { student_id: 'stD2', done: 0, remaining: 2, current_kind: '前提知識', current_status: '取り組み中', next_due: null, days_left: null, late: false }];
+        if (ST.projects[0]) ST.planCount = { [ST.projects[0].id]: 4 };
+      }
       ST.todayRep = ST.students.filter((s) => s.active).map((s) => ({ student_id: s.id, local_date: today(), reported: ST.reports.some((r) => r.student_id === s.id && r.report_date === today()) }));
       return;
     }
@@ -45,6 +55,50 @@ const db = {
     for (const r of [s, l, d, m, b, p]) if (r.error) throw new Error(r.error.message.includes('does not exist') ? 'データベースの更新（v12）がまだ流れていない。' : r.error.message);
     ST.students = s.data; ST.links = l.data; ST.deadlines = d.data; ST.materials = m.data; ST.subs = b.data; ST.projects = p.data;
     await this.loadReports();
+    await this.loadTasks();
+  },
+  async loadTasks() {
+    if (ST.ctx.demo) return;
+    const sb = ST.ctx.sb;
+    const [pg, tp, pi] = await Promise.all([sb.rpc('student_progress_summary'), sb.from('research_plan_template').select('*').order('sort'), sb.from('research_plan_items').select('project_id')]);
+    ST.taskReady = !pg.error && !tp.error;
+    ST.progress = pg.error ? [] : pg.data; ST.template = tp.error ? [] : tp.data;
+    ST.planCount = {}; for (const r of pi.data || []) ST.planCount[r.project_id] = (ST.planCount[r.project_id] || 0) + 1;
+  },
+  // 学生1人分の課題・記録・録音・写真・位置（位置・録音・写真は admin だけが読める表から）
+  async loadDetail(sid) {
+    if (ST.ctx.demo) {
+      const t = new Date(); const at = (h, m) => { const d = new Date(t); d.setHours(h, m, 0, 0); return d.toISOString(); };
+      ST.det = { sid,
+        tasks: [{ seq: 1, task_key: 'learning', kind: '前提知識', target: '', client_name: '', status: '確認済み', record_count: 1, goal: 1, review_note: '', is_current: false },
+          { seq: 2, task_key: 'rpD1', kind: '机上調査', target: '', client_name: ST.projects[0]?.client_name || '', status: sid === 'stD1' ? '提出済み' : '取り組み中', record_count: 3, goal: 3, review_note: '', is_current: true },
+          { seq: 3, task_key: 'rpD2', kind: '店頭調査', target: '小売店・バイヤー', client_name: ST.projects[0]?.client_name || '', status: '未開放', record_count: 0, goal: 5, review_note: '', is_current: false }],
+        records: [{ id: 'rrD1', kind: 'インタビュー', respondent: '30代女性・会社員', findings: '輸入品は高いが品質を信頼している', quotes: '日本のみそは高いけど、味が安定しているから買います。', status: '未確認', review_note: '', created_at: at(10, 12), source: '調査アプリ' },
+          { id: 'rrD2', kind: 'やり取り', respondent: '輸入業者の購買担当', findings: '件名: 見積もり\n［宛名］\n最小ロットは500箱です。', quotes: '', status: '未確認', review_note: '', created_at: at(15, 40), source: '調査アプリ' }],
+        photos: [{ id: 'oD1', product_name: '米菓 しょうゆ味', brand: '見本', price: 89, currency: 'THB', importer_name: 'Sample (Thailand) Co., Ltd.', note: '', created_at: at(13, 5) }],
+        priv: [{ record_table: 'research_records', record_id: 'rrD1', audio_path: 'demo', photo_paths: [], lat: 13.7466, lng: 100.5393, accuracy_m: 15, local_date: today(), captured_at: at(10, 12) },
+          { record_table: 'field_observations', record_id: 'oD1', audio_path: '', photo_paths: ['demo'], lat: 13.7563, lng: 100.5018, accuracy_m: 30, local_date: today(), captured_at: at(13, 5) }] };
+      return;
+    }
+    const sb = ST.ctx.sb;
+    const [t, r, o, v] = await Promise.all([
+      sb.rpc('student_tasks', { p_student_id: sid }),
+      sb.from('research_records').select('*').eq('student_id', sid).order('created_at', { ascending: false }).limit(200),
+      sb.from('field_observations').select('*').eq('student_id', sid).order('created_at', { ascending: false }).limit(200),
+      sb.from('student_record_private').select('*').eq('student_id', sid).order('captured_at', { ascending: false }).limit(500),
+    ]);
+    for (const x of [t, r, o, v]) if (x.error) throw new Error(x.error.message);
+    ST.det = { sid, tasks: t.data, records: r.data, photos: o.data, priv: v.data };
+  },
+  async signed(bucket, path) {
+    if (ST.ctx.demo) throw new Error('デモには元のファイルがない。');
+    const { data, error } = await ST.ctx.sb.storage.from(bucket).createSignedUrl(path, 600);
+    if (error) throw new Error(error.message);
+    return data.signedUrl;
+  },
+  async rpc(name, args) {
+    if (ST.ctx.demo) return 4;
+    const { data, error } = await ST.ctx.sb.rpc(name, args); if (error) throw new Error(error.message); return data;
   },
   async loadReports() {
     if (ST.ctx.demo) return;
@@ -105,7 +159,7 @@ function studentRow(s) {
   return `<tr data-sid="${esc(s.id)}"${s.active ? '' : ' class="off"'}>
     <td><b>${esc(s.login_no)}</b><br><input class="stName" value="${esc(s.display_name || '')}" maxlength="40" aria-label="表示名" placeholder="表示名"></td>
     <td><input type="date" class="stReturn" value="${esc(s.return_date || '')}" aria-label="帰国日">${r != null ? `<br><span class="note">${r >= 0 ? `あと${r}日` : '帰国済み'}</span>` : ''}</td>
-    <td>${ps.map((p) => `<span class="tag">${esc(p.client_name)}${p.country ? `（${esc(p.country)}）` : ''} <button type="button" class="x" data-unlink="${esc(p.id)}" aria-label="${esc(p.client_name)}を外す">×</button></span>`).join(' ') || '<span class="note">未定</span>'}
+    <td>${ps.map((p) => `<span class="tag">${esc(p.client_name)}${p.country ? `（${esc(p.country)}）` : ''} <button type="button" class="x" data-unlink="${esc(p.id)}" aria-label="${esc(p.client_name)}を外す">×</button></span>${ST.taskReady !== false && !ST.planCount[p.id] ? ` <button type="button" class="btn ghost sm" data-applyplan="${esc(p.id)}" title="調査計画がまだ無い。標準の調査計画を写す">標準の調査計画を入れる</button>` : ''}`).join(' ') || '<span class="note">未定</span>'}
       <br><select class="stLink" aria-label="担当企業を足す"><option value="">＋担当企業を足す</option>${free.map((p) => `<option value="${esc(p.id)}">${esc(p.client_name)}${p.country ? `（${esc(p.country)}）` : ''}</option>`).join('')}</select></td>
     <td>${dlOf(s.id).map((d) => `<span class="tag">${esc(d.title)} ${md(d.due_on)}${(() => { const n = daysTo(d.due_on); return n != null && n >= 0 ? `（あと${n}日）` : ''; })()} <button type="button" class="x" data-dldel="${esc(d.id)}" aria-label="${esc(d.title)}を消す">×</button></span>`).join(' ') || '<span class="note">未登録</span>'}
       <div class="dladd"><input class="dlTitle" placeholder="例 中間報告" maxlength="80" aria-label="締切の名前"><input type="date" class="dlDate" aria-label="締切の日"><button type="button" class="btn sm" data-dladd>足す</button></div></td>
@@ -119,6 +173,7 @@ function render() {
   root.innerHTML = `
   <p class="fsum">学生<b>${ST.students.filter((s) => s.active).length}人</b>・学習キット<b>${ST.materials.length}件</b>・要点の提出<b>${ST.subs.length}件</b>（確認待ち ${pending}件）</p>
   ${reportsSec()}
+  ${tasksSec()}
   <section class="stsec">
    <h2>ログイン番号の発行</h2>
    <form id="stNew" class="form">
@@ -143,6 +198,7 @@ function render() {
     <tr data-mid=""><td><input class="mCountry" maxlength="20" placeholder="例 タイ" aria-label="国"></td><td><input class="mTitle" maxlength="120" placeholder="題名" aria-label="題名"><input class="mSource" maxlength="40" placeholder="出典 例 ジェトロ" aria-label="出典"><input class="mUrl" type="url" placeholder="https://" aria-label="リンク"></td><td><textarea class="mSummary" rows="3" maxlength="2000" placeholder="学生に押さえてほしい要点" aria-label="要点"></textarea></td><td><button type="button" class="btn primary sm" data-msave>足す</button></td></tr>
    </tbody></table></div>
   </section>
+  ${templateSec()}
   <section class="stsec">
    <h2>要点の提出（確認）</h2>
    ${ST.subs.length ? ST.subs.map((x) => { const s = stu(x.student_id) || {}; return `<article class="case subm" data-subid="${esc(x.id)}">
@@ -152,6 +208,7 @@ function render() {
       <input class="subNote" value="${esc(x.review_note || '')}" maxlength="1000" placeholder="差し戻しの理由（差し戻すときは必須）" aria-label="差し戻しの理由">
       <button type="button" class="btn sm" data-subsave>保存</button></div></article>`; }).join('') : '<p class="empty">まだ提出は無い。</p>'}
   </section>`;
+  if (ST.det && ST.det.sid === ST.taskSid) drawMap(); // 描き直すと地図の箱も作り直されるため
 }
 
 // C-1 毎朝の活動報告：本日の報告済み・未報告と、学生ごとの一覧（録音を聞ける）
@@ -176,6 +233,87 @@ function reportsSec() {
   </section>`;
 }
 
+// C-2 遅れ・C-3 調査課題の確認・C-7 学生の記録（録音・写真・位置）
+const fmtTime = (iso) => { try { return new Date(iso).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+function tasksSec() {
+  if (ST.taskReady === false) return '<section class="stsec"><h2>調査課題と記録</h2><p class="empty">データベースの更新（v14）がまだ流れていない。</p></section>';
+  const name = (sid) => { const s = stu(sid) || {}; return `${s.display_name || '（表示名なし）'}（${s.login_no || ''}）`; };
+  const late = ST.progress.filter((x) => x.late);
+  const D = ST.det && ST.det.sid === ST.taskSid ? ST.det : null;
+  return `<section class="stsec" id="stTask">
+   <h2>調査課題と記録</h2>
+   ${late.length ? `<p class="late"><b>遅れ ${late.length}人：</b>${late.map((x) => `${esc(name(x.student_id))}（締切まで${x.days_left}日・残り${x.remaining}件）`).join('、')}<br><span class="note">締切までの日数が、残りの課題1つあたり3日を切ったら「遅れ」にする。</span></p>` : ''}
+   ${ST.progress.length ? `<div class="tscroll"><table class="sttable"><thead><tr><th>学生</th><th>確認済み／残り</th><th>いまの課題</th><th>次の締切</th><th></th></tr></thead><tbody>
+    ${ST.progress.map((x) => `<tr${x.student_id === ST.taskSid ? ' class="sel"' : ''}><td>${esc(name(x.student_id))}${x.late ? ' <span class="tag warn">遅れ</span>' : ''}</td><td>${x.done}／${x.remaining}</td><td>${esc(x.current_kind || '—')}${x.current_status ? `（${esc(x.current_status)}）` : ''}</td><td>${x.next_due ? `${md(x.next_due)}（あと${x.days_left}日）` : '<span class="note">未登録</span>'}</td><td><button type="button" class="btn sm" data-taskstu="${esc(x.student_id)}">課題と記録を見る</button></td></tr>`).join('')}
+   </tbody></table></div>` : '<p class="empty">学生がいない。</p>'}
+   ${D ? detailHtml(D, name(D.sid)) : ''}
+  </section>`;
+}
+function detailHtml(D, who) {
+  const pv = (table, id) => D.priv.find((p) => p.record_table === table && p.record_id === id);
+  const loc = (p) => (p && p.lat != null ? `<span class="note">位置 ${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}${p.accuracy_m ? `（±${Math.round(p.accuracy_m)}m）` : ''}</span>` : '');
+  const items = [...D.records.map((r) => ({ t: 'r', at: r.created_at, r, p: pv('research_records', r.id) })), ...D.photos.map((o) => ({ t: 'o', at: o.created_at || o.captured_at, o, p: pv('field_observations', o.id) }))].sort((a, b) => (b.at || '').localeCompare(a.at || ''));
+  const days = [...new Set(D.priv.filter((p) => p.lat != null).map((p) => p.local_date))].sort().reverse();
+  if (!ST.mapDay || !days.includes(ST.mapDay)) ST.mapDay = days[0] || '';
+  return `<div class="tdetail">
+   <h3>${esc(who)}の調査課題</h3>
+   <ol class="tlist">${D.tasks.map((t) => `<li class="${t.is_current ? 'cur' : ''}" data-tkey="${esc(t.task_key)}"><span class="tag ${t.status === '確認済み' ? 'ok' : t.status === '差し戻し' ? 'ng' : t.status === '提出済み' ? 'money' : ''}">${esc(t.status)}</span> <b>${esc(t.kind)}</b>${t.target ? `（${esc(t.target)}）` : ''}${t.client_name ? `｜${esc(t.client_name)}` : ''} <span class="note">記録 ${t.record_count}／目標 ${t.goal}</span>
+     ${t.status === '提出済み' && t.task_key !== 'learning' ? `<div class="row"><button type="button" class="btn primary sm" data-tok>確認済みにする（次の課題を開く）</button><input class="tNote" maxlength="1000" placeholder="差し戻しの理由（差し戻すときは必須）" aria-label="差し戻しの理由"><button type="button" class="btn sm" data-tng>差し戻す</button></div>` : ''}
+     ${t.status === '提出済み' && t.task_key === 'learning' ? '<span class="note">（下の「要点の提出（確認）」で確認する）</span>' : ''}</li>`).join('')}</ol>
+   <h3>位置の地図（記録した時点の位置。運営だけ）</h3>
+   ${days.length ? `<div class="repfil"><label class="f" for="mapDay">日付</label><select id="mapDay">${days.map((d) => `<option${d === ST.mapDay ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select><span class="note">${D.priv.filter((p) => p.local_date === ST.mapDay && p.lat != null).length}件</span></div><div id="stMap" class="stmap" role="img" aria-label="記録した位置の地図"></div>` : '<p class="empty">位置の付いた記録はまだ無い。</p>'}
+   <h3>記録（${items.length}件）</h3>
+   ${items.length ? items.map((x) => x.t === 'r' ? `<article class="case rec" data-recid="${esc(x.r.id)}">
+      <div class="org"><b>${esc(x.r.kind)}</b>｜${esc(fmtTime(x.at))}${x.r.respondent ? `｜相手：${esc(x.r.respondent)}` : ''} ${loc(x.p)}</div>
+      ${x.r.quotes ? `<p class="subbody"><span class="note">発言：</span>${esc(x.r.quotes)}</p>` : ''}${x.r.findings ? `<p class="subbody">${esc(x.r.findings)}</p>` : ''}
+      ${x.p?.audio_path ? `<div class="repplay"><button type="button" class="btn sm" data-aud="${esc(x.p.audio_path)}">録音を聞く</button></div>` : ''}
+      <div class="row"><select class="rSt" aria-label="確認の状況">${REVIEW.map((v) => `<option${v === x.r.status ? ' selected' : ''}>${v}</option>`).join('')}</select><input class="rNote" value="${esc(x.r.review_note || '')}" maxlength="1000" placeholder="差し戻しの理由（差し戻すときは必須）" aria-label="差し戻しの理由"><button type="button" class="btn sm" data-rsave>保存</button></div>
+     </article>` : `<article class="case rec">
+      <div class="org"><b>現地の写真</b>｜${esc(fmtTime(x.at))} ${loc(x.p)}</div>
+      <p class="subbody">${esc([x.o.product_name, x.o.brand, x.o.price != null ? `${x.o.price} ${x.o.currency || ''}` : '', x.o.importer_name ? `輸入者：${x.o.importer_name}` : '', x.o.note].filter(Boolean).join('｜') || '（読み取りなし）')}</p>
+      ${x.p?.photo_paths?.length ? `<div class="photos"><button type="button" class="btn sm" data-pho="${esc(x.p.photo_paths.join('|'))}">写真を見る（${x.p.photo_paths.length}枚）</button></div>` : ''}
+     </article>`).join('') : '<p class="empty">まだ記録は無い。</p>'}
+  </div>`;
+}
+function templateSec() {
+  if (ST.taskReady === false) return '';
+  return `<section class="stsec">
+   <h2>標準の調査計画（設定）</h2>
+   <p class="note">担当企業の調査計画が空のとき「標準の調査計画を入れる」で写す中身。目標件数と中身はここで変えられる（写したあとの計画は、参加企業の画面で企業ごとに直す）。課題は 前提知識 → 机上調査 → 店頭調査 → 聞き取り → まとめ の順に開く。</p>
+   <div class="tscroll"><table class="sttable"><thead><tr><th>種類</th><th>相手</th><th>調べること</th><th>目標件数</th><th>順</th><th></th></tr></thead><tbody>
+    ${[...ST.template, { id: '' }].map((t) => `<tr data-ptid="${esc(t.id)}"><td><select class="ptKind" aria-label="種類">${PKINDS.map((k) => `<option${k === (t.kind || '机上調査') ? ' selected' : ''}>${k}</option>`).join('')}</select></td>
+     <td><input class="ptTarget" value="${esc(t.target || '')}" maxlength="40" aria-label="相手"></td><td><input class="ptTopic" value="${esc(t.topic || '')}" maxlength="200" aria-label="調べること"></td>
+     <td><input class="ptGoal" type="number" min="0" max="100" value="${esc(t.goal ?? 1)}" aria-label="目標件数"></td><td><input class="ptSort" type="number" value="${esc(t.sort ?? (ST.template.length + 1) * 10)}" aria-label="順"></td>
+     <td>${t.id ? '<button type="button" class="btn sm" data-ptsave>保存</button> <button type="button" class="btn ghost sm" data-ptdel>消す</button>' : '<button type="button" class="btn primary sm" data-ptsave>足す</button>'}</td></tr>`).join('')}
+   </tbody></table></div>
+  </section>`;
+}
+// 地図（Leaflet と OpenStreetMap。開いたときだけ読み込む）
+let leafletP = null;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  if (!leafletP) leafletP = new Promise((res, rej) => {
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(css);
+    const js = document.createElement('script'); js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'; js.onload = () => res(window.L); js.onerror = () => rej(new Error('地図を読み込めなかった')); document.head.appendChild(js);
+  });
+  return leafletP;
+}
+async function drawMap() {
+  const el = $('#stMap'); const D = ST.det; if (!el || !D) return;
+  const pts = D.priv.filter((p) => p.local_date === ST.mapDay && p.lat != null).sort((a, b) => a.captured_at.localeCompare(b.captured_at));
+  try {
+    const L = await loadLeaflet();
+    if (ST.map) { ST.map.remove(); ST.map = null; }
+    const map = L.map(el); ST.map = map;
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+    const label = (p) => { const r = p.record_table === 'research_records' ? D.records.find((x) => x.id === p.record_id) : null; return `${esc(r ? r.kind : '現地の写真')}・${esc(fmtTime(p.captured_at))}`; };
+    const ll = pts.map((p) => [p.lat, p.lng]);
+    pts.forEach((p, i) => L.marker([p.lat, p.lng], { title: `${i + 1}` }).addTo(map).bindPopup(`${i + 1}. ${label(p)}`));
+    if (ll.length > 1) L.polyline(ll, { weight: 2, dashArray: '4 6' }).addTo(map);
+    if (ll.length) map.fitBounds(L.latLngBounds(ll).pad(0.3), { maxZoom: 16 }); else map.setView([13.75, 100.5], 11);
+  } catch (err) { el.innerHTML = `<p class="note">${esc(err.message)}。位置：${pts.map((p) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`).join(' ／ ')}</p>`; }
+}
+
 function msg(t, id = '#stMsg') { const el = $(id); if (el) el.textContent = t; }
 
 function showCredentials(r) {
@@ -198,6 +336,44 @@ async function onClick(e) {
       try { const url = await db.audioUrl(t.dataset.play); box.innerHTML = `<audio controls autoplay src="${esc(url)}"></audio>`; }
       catch (err) { box.insertAdjacentHTML('beforeend', `<span class="note">聞けなかった：${esc(err.message)}</span>`); }
       return;
+    }
+    if (t.dataset.aud || t.dataset.pho) {
+      const box = t.parentElement;
+      try {
+        if (t.dataset.aud) { const url = await db.signed('student-audio', t.dataset.aud); box.innerHTML = `<audio controls autoplay src="${esc(url)}"></audio>`; }
+        else { const urls = []; for (const p of t.dataset.pho.split('|')) urls.push(await db.signed('student-photos', p)); box.innerHTML = urls.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="現地の写真" loading="lazy"></a>`).join(''); }
+      } catch (err) { box.insertAdjacentHTML('beforeend', `<span class="note">開けなかった：${esc(err.message)}</span>`); }
+      return;
+    }
+    if (t.dataset.taskstu) { ST.taskSid = t.dataset.taskstu; await db.loadDetail(ST.taskSid); render(); $('#stTask .tdetail')?.scrollIntoView({ block: 'start' }); return; }
+    if (t.dataset.applyplan) { const n = await db.rpc('apply_plan_template', { p_project_id: t.dataset.applyplan }); ST.planCount[t.dataset.applyplan] = n || 1; if (!ST.ctx.demo) await db.loadTasks(); render(); msg(`標準の調査計画を${n}件入れた。`); return; }
+    const li = t.closest('li[data-tkey]');
+    if (li && (t.hasAttribute('data-tok') || t.hasAttribute('data-tng'))) {
+      const ok = t.hasAttribute('data-tok'); const note = li.querySelector('.tNote').value.trim();
+      if (!ok && !note) { li.querySelector('.tNote').focus(); li.querySelector('.tNote').placeholder = '差し戻しの理由（必須）'; return; }
+      const doc = { status: ok ? '確認済み' : '差し戻し', review_note: ok ? '' : note, reviewed_by: ST.ctx.email(), reviewed_at: new Date().toISOString() };
+      if (ST.ctx.demo) { const x = ST.det.tasks.find((k) => k.task_key === li.dataset.tkey); Object.assign(x, { status: doc.status, is_current: !ok }); if (ok) { const nx = ST.det.tasks.find((k) => k.status === '未開放'); if (nx) Object.assign(nx, { status: '取り組み中', is_current: true }); } }
+      else { await db.write('student_task_progress', 'update', doc, { student_id: ST.taskSid, task_key: li.dataset.tkey }); await db.loadDetail(ST.taskSid); await db.loadTasks(); }
+      render(); return;
+    }
+    const ra = t.closest('[data-recid]');
+    if (ra && t.hasAttribute('data-rsave')) {
+      const status = ra.querySelector('.rSt').value, note = ra.querySelector('.rNote').value.trim();
+      if (status === '差し戻し' && !note) { ra.querySelector('.rNote').focus(); ra.querySelector('.rNote').placeholder = '差し戻しの理由（必須）'; return; }
+      const doc = { status, review_note: note, reviewed_by: ST.ctx.email(), reviewed_at: new Date().toISOString() };
+      await db.write('research_records', 'update', doc, { id: ra.dataset.recid });
+      Object.assign(ST.det.records.find((r) => r.id === ra.dataset.recid), doc); render(); return;
+    }
+    const pt = t.closest('tr[data-ptid]');
+    if (pt && (t.hasAttribute('data-ptsave') || t.hasAttribute('data-ptdel'))) {
+      const id = pt.dataset.ptid;
+      if (t.hasAttribute('data-ptdel')) { await db.write('research_plan_template', 'delete', null, { id }); ST.template = ST.template.filter((x) => x.id !== id); render(); return; }
+      const v = (c) => pt.querySelector(c).value;
+      const doc = { kind: v('.ptKind'), target: v('.ptTarget').trim(), topic: v('.ptTopic').trim(), goal: Math.max(0, Math.min(100, Number(v('.ptGoal')) || 0)), sort: Number(v('.ptSort')) || 0, updated_at: new Date().toISOString() };
+      if (!doc.topic) { msg('調べることを書いてほしい。'); return; }
+      if (id) Object.assign(ST.template.find((x) => x.id === id), await db.write('research_plan_template', 'update', doc, { id }));
+      else ST.template.push(await db.write('research_plan_template', 'insert', { ...(ST.ctx.demo ? { id: rid('pt') } : {}), ...doc }));
+      ST.template.sort((a, b) => a.sort - b.sort); render(); msg('標準の調査計画を保存した。'); return;
     }
     if (t.dataset.unlink && sid) {
       await db.write('project_students', 'delete', null, { project_id: t.dataset.unlink, student_id: sid });
@@ -247,6 +423,7 @@ async function onClick(e) {
 async function onChange(e) {
   const t = e.target; const tr = t.closest('tr[data-sid]'); const sid = tr?.dataset.sid;
   if (t.id === 'repSid') { ST.repSid = t.value; render(); return; }
+  if (t.id === 'mapDay') { ST.mapDay = t.value; render(); return; }
   try {
     if (t.classList.contains('stLink') && t.value && sid) {
       await db.write('project_students', 'insert', { project_id: t.value, student_id: sid });
@@ -283,6 +460,6 @@ export async function show(ctx) {
     root.addEventListener('click', onClick); root.addEventListener('change', onChange); root.addEventListener('submit', onSubmit);
     const a = $('#stAppLink'); if (a) a.href = studentApp();
   }
-  try { if (!ST.loaded) { await db.load(); ST.loaded = true; } else await db.loadReports(); render(); }
+  try { if (!ST.loaded) { await db.load(); ST.loaded = true; } else { await db.loadReports(); await db.loadTasks(); if (ST.taskSid) await db.loadDetail(ST.taskSid); } render(); }
   catch (err) { $('#stRoot').innerHTML = `<div class="empty">読み込めなかった：${esc(err.message)}</div>`; }
 }
