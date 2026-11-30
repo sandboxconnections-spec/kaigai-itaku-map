@@ -27,7 +27,7 @@ jobs:
           window.APP_CONFIG = { supabaseUrl: "${{ vars.SUPABASE_URL }}", supabaseAnonKey: "${{ vars.SUPABASE_ANON_KEY }}" };
           EOF
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: app
       - id: deployment
