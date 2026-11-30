@@ -1,4 +1,11 @@
-# 海外展開 委託案件マップ（Webアプリ）
+# まるごと海外事業部社内ツール（旧：委託案件マップ）
+
+まるごと海外事業部の4つのアプリのうち、運営（SandBoxConnections・日本エージェンシー）が調査を管理する画面。リポジトリ名と公開URL（`kaigai-itaku-map`）は変えていない。
+
+| | 学生が使う | 運営が使う |
+|---|---|---|
+| 留学 | CrossBorder for Study | CrossBorder for Study 管理画面 |
+| 調査 | CrossBorder for Student（調査アプリ・旧 PASSAGE の後継） | **まるごと海外事業部社内ツール（このリポジトリ）** |
 
 国・自治体の海外展開まわりの委託、事務局、執行団体の公募を、都道府県ごとに地図で見るアプリ。
 社内ツールとして、登録メンバー（SBC・日本エージェンシー）だけがログインして使える。
@@ -81,7 +88,7 @@ scripts/
    | Variables | `SUPABASE_ANON_KEY` | anon public key（公開してよい鍵） |
    | Variables | `APP_URL` | 公開URL（通知メールのリンクに使う） |
    | Variables | `NOTIFY_TO` | 毎回受け取る人のメール（カンマ区切り。例 中村さん） |
-   | Variables | `MAIL_FROM` | 送信元（例 `委託案件マップ <notice@独自ドメイン>`） |
+   | Variables | `MAIL_FROM` | 送信元（例 `まるごと海外事業部社内ツール <notice@独自ドメイン>`） |
    | Secrets | `SUPABASE_SERVICE_ROLE_KEY` | service_role key（**絶対に公開しない**） |
    | Secrets | `RESEND_API_KEY` | Resend の API キー |
 

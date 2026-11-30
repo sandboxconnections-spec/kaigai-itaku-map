@@ -35,9 +35,9 @@ const label = (d) => (d === 0 ? '今日が締切' : `締切まであと${d}日`)
 
 for (const [to, items] of byTo) {
   items.sort((a, b) => a.d - b.d);
-  const subject = `【委託案件マップ】締切が近い案件 ${items.length}件（最短：${label(items[0].d)}）`;
+  const subject = `【まるごと海外事業部社内ツール】締切が近い案件 ${items.length}件（最短：${label(items[0].d)}）`;
   const html = `<p>担当・状況が「検討中」「応募予定」の案件で、締切が近いものです。</p><ul>${items.map((x) =>
-    `<li><b>${esc(label(x.d))}</b>（${esc(x.c.deadline)}）｜${esc(x.status)}｜担当：${esc(x.owner_name || '未定')}<br>${esc(x.c.title)}（${esc(x.c.org)}）${/^https:\/\//.test(x.c.url || '') ? `<br><a href="${esc(x.c.url)}">公募ページ</a>` : ''}</li>`).join('')}</ul>${APP_URL ? `<p><a href="${esc(APP_URL)}">委託案件マップを開く</a></p>` : ''}`;
+    `<li><b>${esc(label(x.d))}</b>（${esc(x.c.deadline)}）｜${esc(x.status)}｜担当：${esc(x.owner_name || '未定')}<br>${esc(x.c.title)}（${esc(x.c.org)}）${/^https:\/\//.test(x.c.url || '') ? `<br><a href="${esc(x.c.url)}">公募ページ</a>` : ''}</li>`).join('')}</ul>${APP_URL ? `<p><a href="${esc(APP_URL)}">社内ツールを開く</a></p>` : ''}`;
   if (DRY) { console.log(`--- 試運転：${to}\n${subject}\n${items.map((x) => `  ${label(x.d)} ${x.c.title}`).join('\n')}`); continue; }
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',

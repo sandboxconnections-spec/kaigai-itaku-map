@@ -1,6 +1,6 @@
 {
- "name": "委託案件マップ｜まるごと海外事業部",
- "short_name": "委託案件マップ",
+ "name": "まるごと海外事業部社内ツール",
+ "short_name": "社内ツール",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
