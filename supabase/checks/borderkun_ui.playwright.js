@@ -1,0 +1,27 @@
+const { chromium, devices } = require('playwright');
+(async () => {
+  const b = await chromium.launch(); const c = await b.newContext({ ...devices['iPhone 13'] }); const p = await c.newPage(); const errs = [];
+  p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
+  await p.goto('http://localhost:8765/student/'); await p.waitForTimeout(600);
+  await p.screenshot({ path: 'ui/bk_login.png' });
+  await p.fill('#lNo', '2400001'); await p.fill('#lPw', 'x'); await p.click('#fLogin button'); await p.waitForTimeout(200);
+  await p.fill('#p1', 'mypassword1'); await p.fill('#p2', 'mypassword1'); await p.click('#fPw button'); await p.waitForTimeout(500);
+  console.log('[ホーム] ボーダーくん:', await p.locator('.bk-say .bk-bubble').first().innerText());
+  await p.mouse.move(380, 820); await p.waitForTimeout(200);
+  const t1 = await p.locator('.bk-pupil').first().getAttribute('transform');
+  await p.mouse.move(10, 10); await p.waitForTimeout(200);
+  const t2 = await p.locator('.bk-pupil').first().getAttribute('transform');
+  console.log('[目] 右下へ:', t1, '／左上へ:', t2);
+  await p.screenshot({ path: 'ui/bk_home.png' });
+  await p.click('[data-rep="text"]'); await p.fill('#repText', '昨日は店頭調査をしました。本日は机上調査です。'); await p.click('[data-rep="send"]'); await p.waitForTimeout(900);
+  console.log('[お祝い]', (await p.locator('#bkCelebrate').innerText()).replace(/\s+/g, ' '));
+  await p.screenshot({ path: 'ui/bk_cel.png' });
+  await p.click('.bk-cel-btn'); await p.waitForTimeout(400);
+  console.log('[閉じたあと] お祝い:', await p.locator('#bkCelebrate').count(), '／ボーダーくん:', await p.locator('.bk-say .bk-bubble').first().innerText());
+  await p.screenshot({ path: 'ui/bk_home2.png' });
+  await p.click('#tabbar [data-tab="record"]'); await p.waitForTimeout(300); await p.screenshot({ path: 'ui/bk_record.png' });
+  await p.click('#tabbar [data-tab="tasks"]'); await p.waitForTimeout(300); await p.click('[data-task]'); await p.waitForTimeout(800);
+  console.log('[課題の提出] お祝い:', (await p.locator('#bkCelebrate h2').innerText())); await p.click('.bk-cel-btn'); await p.waitForTimeout(300);
+  const w = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); console.log('横幅:', w.join('/'));
+  console.log('エラー:', errs.length ? errs : 'なし'); await b.close();
+})();
