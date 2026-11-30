@@ -136,3 +136,4 @@ partner: 卸値を足す = 断られた（row-level security）
     ```
 - 公開リポジトリから内部の名前を外した：今回の書きかけ（学生タブの説明・trip.js・v15 の注記）と、前からあった README の例・docs/passage_research_records_spec.md。過去のコミットの履歴には残っている
 
+- 公開の手順の修正（2026-11-30）：GitHub Pages の公開が2回続けて "No artifacts named github-pages were found" で失敗したため、`.github/workflows/pages.yml` の `actions/upload-pages-artifact` を v3 → v4 に上げた。そのあとの公開は1回目で成功（実行 46407057086）。公開ページで trip.js・records.js・recorder.js・forms-a4.html・students_admin.js がすべて 200、コンソールのエラー 0
