@@ -432,3 +432,19 @@ dl.cred .pw{font-size:22px;letter-spacing:.08em;font-family:ui-monospace,Menlo,m
 .case.rec .subbody{white-space:pre-wrap}
 .photos img{max-height:160px;max-width:100%;border-radius:8px;margin:4px 4px 0 0}
 .case.trip .tripdl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:6px 0}.case.trip .tripdl dt{font-weight:700;color:var(--sub)}.case.trip .tripdl dd{margin:0}
+/* 営業資料（段階4）の編集 */
+dialog.deckdlg{max-width:1180px;width:96vw}
+.dsel{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700}.dsel select{min-height:40px}
+.seg{display:inline-flex;gap:4px}.seg .chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.dkgrid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:860px){.dkgrid{grid-template-columns:minmax(0,1fr)}}
+.dkform details{border:2px solid var(--ink);border-radius:12px;padding:6px 12px;margin-bottom:10px;background:var(--card)}
+.dkform summary{font-weight:800;cursor:pointer;min-height:36px;display:flex;align-items:center}
+.df{display:block;margin:8px 0}.df span{display:block;font-size:13px;font-weight:700;color:var(--sub);margin-bottom:3px}
+.df textarea,.dkv textarea,.dkv input{width:100%;font:inherit;font-size:15px;padding:6px 8px;border:1.5px solid var(--line);border-radius:8px;resize:vertical}
+.dkv{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr);gap:6px;margin:6px 0}.dkv input{font-weight:700}
+.dkside{position:sticky;top:0;max-height:70vh;overflow:auto;border:2px solid var(--ink);border-radius:12px;padding:8px 12px;background:var(--card)}
+.drl{list-style:none;margin:0;padding:0}.drl li{border-bottom:1px solid var(--line);padding:8px 0}
+.drm{font-size:12px;color:var(--sub);display:flex;justify-content:space-between;gap:6px}.drm code{font-size:11px}
+.drb{font-size:14px;margin:4px 0}
+.dkform .jaleft{outline:3px solid #FEF56C;outline-offset:1px;background:#FFFDE6}

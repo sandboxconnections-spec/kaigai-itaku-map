@@ -11,6 +11,9 @@
 //      返す：docs/passage_field_survey_spec.md の 4章の形
 //         { product_name, product_name_en, brand, category, hs_code, manufacturer_name, manufacturer_address,
 //           importer_name, importer_address, importer_country, price, currency, barcode, confidence{…} }
+//   3) 営業資料の英語の下訳（段階4。メンバーだけ。学生は使えない）
+//      { mode: "translate", texts: { "<欄の場所>": "日本語の文", … } }
+//      返す：{ texts: { "<欄の場所>": "English", … } }。文の中の [#記録ID] はそのまま残す
 //
 //  見えない決まり（PASSAGE と同じにする）
 //   - 画像は送る前に長辺1600px・品質70に縮める（画面側）。ここでは base64 で 7,000,000字を超えたら断る
@@ -116,6 +119,51 @@ export async function requireMember(req: Request, env: Env, f: Fetch) {
   return token;
 }
 
+// 営業資料の下訳はメンバー（admin・partner）だけ。本体の is_member() で確かめる
+export async function requireStaff(token: string, env: Env, f: Fetch) {
+  const r = await f(`${env.get("SUPABASE_URL")}/rest/v1/rpc/is_member`, {
+    method: "POST",
+    headers: { apikey: env.get("SUPABASE_ANON_KEY")!, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: "{}",
+  });
+  if (!r.ok || (await r.json()) !== true) throw new HttpError(403, "営業資料の下訳は、メンバーだけが使えます。");
+}
+
+// ---- 営業資料の下訳（段階4）--------------------------------------------------------
+export const MAX_TR_ITEMS = 200, MAX_TR_CHARS = 30_000;
+const TR_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: { items: { type: "array", items: { type: "object", additionalProperties: false, properties: { key: { type: "string" }, en: { type: "string" } }, required: ["key", "en"] } } },
+  required: ["items"],
+};
+const TR_SYSTEM =
+  "You translate Japanese B2B sales material for overseas importers and distributors into natural, concise business English. " +
+  "Keep every token of the form [#...] exactly as it is, in the same place in the sentence. Keep numbers, prices, currencies and units exactly. " +
+  "Translate 確認中 as 'To be confirmed'. Do not add information that is not in the Japanese. Return one item per input key.";
+export function checkTexts(texts: unknown) {
+  if (!texts || typeof texts !== "object" || Array.isArray(texts)) throw new HttpError(400, "texts（欄の場所と日本語の文）を送ってください。");
+  const entries = Object.entries(texts as Record<string, unknown>).filter(([k, v]) => typeof k === "string" && k.length <= 80 && typeof v === "string" && v.trim());
+  if (!entries.length) throw new HttpError(400, "訳す文がありません。");
+  if (entries.length > MAX_TR_ITEMS) throw new HttpError(400, `一度に訳せるのは${MAX_TR_ITEMS}か所までです。`);
+  const chars = entries.reduce((n, [, v]) => n + (v as string).length, 0);
+  if (chars > MAX_TR_CHARS) throw new HttpError(413, "文が長すぎます。分けてお試しください。");
+  return entries as [string, string][];
+}
+// 返ってきた訳を、送った欄だけにそろえる。[#記録ID] が消えたり増えたりした欄は使わない
+export function normalizeTranslation(entries: [string, string][], e: Record<string, unknown>) {
+  const ids = (t: string) => [...t.matchAll(/\[#([A-Za-z0-9_-]+)\]/g)].map((m) => m[1]).sort().join(",");
+  const want = new Map(entries);
+  const out: Record<string, string> = {};
+  for (const it of Array.isArray(e.items) ? e.items as Record<string, unknown>[] : []) {
+    const k = String(it.key ?? ""), en = typeof it.en === "string" ? it.en.trim() : "";
+    if (!want.has(k) || !en) continue;
+    if (ids(en) !== ids(want.get(k)!)) continue;
+    out[k] = en;
+  }
+  return { texts: out };
+}
+
 function checkImage(b64: unknown, media: unknown) {
   if (typeof b64 !== "string" || !b64) throw new HttpError(400, "画像がありません。");
   if (b64.length > MAX_IMAGE_B64) throw new HttpError(413, "画像サイズが大きすぎます。縮小して再度お試しください。");
@@ -194,6 +242,17 @@ export async function handle(req: Request, env: Env = Deno.env, f: Fetch = fetch
     if (!apiKey) throw new HttpError(500, "ANTHROPIC_API_KEY が未設定です。Supabase の Edge Functions の Secrets に設定してください。");
     let body: Record<string, unknown>;
     try { body = await req.json(); } catch { throw new HttpError(400, "送られた内容が JSON ではありません。"); }
+
+    if (body.mode === "translate") {
+      await requireStaff(token, env, f);
+      const entries = checkTexts(body.texts);
+      const data = await callAnthropic(apiKey, JSON.stringify({
+        model: MODEL, max_tokens: 8000, system: TR_SYSTEM,
+        output_config: { format: { type: "json_schema", schema: TR_SCHEMA } },
+        messages: [{ role: "user", content: [{ type: "text", text: JSON.stringify(entries.map(([key, ja]) => ({ key, ja }))) }] }],
+      }), f);
+      return json(normalizeTranslation(entries, parseModel(data)));
+    }
 
     if (body.mode === "field_survey") {
       const imgs = Array.isArray(body.images) ? body.images as Record<string, unknown>[] : [];
