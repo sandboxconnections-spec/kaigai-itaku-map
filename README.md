@@ -64,7 +64,7 @@ scripts/
    ```sql
    insert into public.members (email, name, org) values
      ('中村さんのメール', '中村', 'SBC'),
-     ('岡本さんのメール', '岡本', 'SBC'),
+     ('担当者のメール', '氏名', 'SBC'),
      ('エージェンシー担当のメール', '担当者名', '日本エージェンシー');
    ```
 4. Authentication → URL Configuration の **Site URL** と **Redirect URLs** に、公開する URL（例 `https://<ユーザー名>.github.io/kaigai-itaku-map/`）を入れる。

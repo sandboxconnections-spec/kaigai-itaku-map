@@ -1,8 +1,9 @@
 // CrossBorder for Student（調査アプリ）— 学生専用。社内ツールとは別のURL・別のログイン
-// 指示書 v1.1 付録A：S-2 ログイン番号とパスワード（初回に自分で決める）／C-1 毎朝の活動報告／C-2 予定表／C-3 調査課題／C-6 前提知識の学習キットと要点の提出／C-7 記録する
+// 指示書 v1.1 付録A：S-2 ログイン番号とパスワード（初回に自分で決める）／C-1 毎朝の活動報告／C-2 予定表／C-3 調査課題／C-4 出張の申請／C-5 書式の一覧／C-6 前提知識の学習キットと要点の提出／C-7 記録する
 // 学生の操作を増やさない。画面の言葉は業務の丁寧な言い方にする（「！」は使わない）。
 import { startCapture, canRecord, canTranscribe, MAX_SECONDS } from './recorder.js';
 import { classify, LABEL, toResearchRecord, shrinkPhoto, currentPosition, maskContacts } from './records.js';
+import { draftTrip, missingOf, FIELD_LABEL } from './trip.js';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.supabaseUrl && CFG.supabaseAnonKey);
 const DOMAIN = CFG.studentEmailDomain || 'students.crossborder.invalid'; // student-accounts の STUDENT_EMAIL_DOMAIN と同じにする
@@ -11,7 +12,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const daysTo = (d) => (d ? Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000) : null);
 const jdate = (d) => (d ? `${Number(d.slice(5, 7))}月${Number(d.slice(8, 10))}日` : '');
-const S = { sb: null, user: null, me: null, projects: [], deadlines: [], materials: [], subs: [], reports: [], tasks: [], records: [], photos: [], rc: { cap: null, result: null, files: [], msg: '', busy: false, sec: 0 }, rep: { mode: 'idle', cap: null, result: null, text: '', sec: 0, msg: '' } };
+const S = { sb: null, user: null, me: null, projects: [], deadlines: [], materials: [], subs: [], reports: [], tasks: [], records: [], photos: [], trips: [], trip: null, showReport: false, rc: { cap: null, result: null, files: [], msg: '', busy: false, sec: 0 }, rep: { mode: 'idle', cap: null, result: null, text: '', sec: 0, msg: '' } };
 // 学生の現地の日付（日付は現地時間で区切る。データベースも同じ区切りで日付を付ける）
 const localToday = () => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: S.me?.timezone || 'Asia/Bangkok' }).format(new Date()); } catch { return today(); } };
 const hm = (iso) => { try { return new Intl.DateTimeFormat('ja-JP', { timeZone: S.me?.timezone || 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch { return ''; } };
@@ -39,6 +40,7 @@ const demo = {
   ],
   records: [{ id: 'rrD1', kind: '机上調査', findings: 'タイのみその輸入は増えている（ジェトロ・事実・A）。', quotes: '', status: '未確認', review_note: '', plan_item_id: 'rpD1', created_at: new Date(Date.now() - 3600e3).toISOString() }],
   photos: [],
+  trips: [],
   reports: [{ id: 'drD0', report_date: addDays(-1), body: '昨日は机上調査で、タイのみその輸入の統計を確認しました。本日はスーパー2店の店頭調査です。', is_off: false, audio_path: '', transcribed_by: '端末の音声入力', masked: false, created_at: new Date(Date.now() - 86400000).toISOString() }],
 };
 function bumpDemo(planId) { const t = demo.tasks.find((x) => x.task_key === planId); if (t) t.record_count += 1; }
@@ -59,9 +61,9 @@ const api = {
   },
   async signOut() { if (DEMO) { demo.user = null; return; } await S.sb.auth.signOut(); },
   async load() {
-    if (DEMO) { Object.assign(S, { me: demo.me, projects: demo.projects, deadlines: demo.deadlines, materials: demo.materials, subs: demo.subs, reports: demo.reports, tasks: demo.tasks, records: demo.records, photos: demo.photos }); return; }
+    if (DEMO) { Object.assign(S, { me: demo.me, projects: demo.projects, deadlines: demo.deadlines, materials: demo.materials, subs: demo.subs, reports: demo.reports, tasks: demo.tasks, records: demo.records, photos: demo.photos, trips: demo.trips }); return; }
     const sb = S.sb;
-    const [me, p, d, m, s, r, t, rr, ph] = await Promise.all([
+    const [me, p, d, m, s, r, t, rr, ph, tq] = await Promise.all([
       sb.from('students').select('id,login_no,display_name,return_date,timezone').maybeSingle(),
       sb.rpc('student_projects'),
       sb.from('student_deadlines').select('id,title,due_on').order('due_on'),
@@ -71,12 +73,13 @@ const api = {
       sb.rpc('student_tasks'),
       sb.from('research_records').select('id,kind,findings,quotes,respondent,status,review_note,plan_item_id,created_at').order('created_at', { ascending: false }).limit(30), // 学生は自分の行だけ読める（権限で絞られる）
       sb.from('field_observations').select('id,product_name,brand,price,currency,note,plan_item_id,created_at').order('created_at', { ascending: false }).limit(30),
+      sb.from('trip_requests').select('*').order('created_at', { ascending: false }).limit(20),
     ]);
     if (me.error || !me.data) throw new Error('このアカウントは学生用ではないか、利用が止まっています。運営にご連絡ください。');
     for (const x of [p, d, m, s, r]) if (x.error) throw new Error(x.error.message);
     // v14 がまだ流れていなくても、ほかの画面は使えるようにする
     Object.assign(S, { me: me.data, projects: p.data, deadlines: d.data, materials: m.data, subs: s.data, reports: r.data,
-      tasks: t.error ? [] : t.data, records: rr.error ? [] : rr.data, photos: ph.error ? [] : ph.data });
+      tasks: t.error ? [] : t.data, records: rr.error ? [] : rr.data, photos: ph.error ? [] : ph.data, trips: tq.error ? [] : tq.data });
   },
   async submit(country, body) {
     if (DEMO) {
@@ -92,8 +95,9 @@ const api = {
     if (DEMO) {
       if (demo.reports.some((r) => r.report_date === day)) throw new Error('本日の報告はもう送っています。');
       const m = maskDemo(body);
-      demo.reports.unshift({ id: 'dr' + Date.now(), report_date: day, body: m, is_off: isOff, audio_path: result ? `stD1/daily/${day}.${result.ext}` : '', transcribed_by: by, masked: m !== body, created_at: new Date().toISOString() });
-      return;
+      const did = 'dr' + Date.now();
+      demo.reports.unshift({ id: did, report_date: day, body: m, is_off: isOff, audio_path: result ? `stD1/daily/${day}.${result.ext}` : '', transcribed_by: by, masked: m !== body, created_at: new Date().toISOString() });
+      return did;
     }
     let audio_path = '';
     if (result?.blob?.size) {
@@ -101,8 +105,19 @@ const api = {
       const up = await S.sb.storage.from('student-audio').upload(audio_path, result.blob, { contentType: result.mime, upsert: false });
       if (up.error) throw new Error('録音を送れませんでした（' + up.error.message + '）。通信の良い所で、もう一度「送信する」を押してください。');
     }
-    const { error } = await S.sb.from('daily_reports').insert({ student_id: S.me.id, body, is_off: isOff, audio_path, audio_seconds: result ? Math.min(result.seconds, 900) : null, transcribed_by: by });
+    const { data, error } = await S.sb.from('daily_reports').insert({ student_id: S.me.id, body, is_off: isOff, audio_path, audio_seconds: result ? Math.min(result.seconds, 900) : null, transcribed_by: by }).select('id').single();
     if (error) throw new Error(/duplicate|unique/i.test(error.message) ? '本日の報告はもう送っています。' : error.message);
+    return data?.id || null;
+  },
+  async submitTrip(doc, id) {
+    if (DEMO) {
+      if (id) Object.assign(demo.trips.find((x) => x.id === id), doc, { status: '申請中' });
+      else demo.trips.unshift({ id: 'trD' + Date.now(), ...doc, status: '申請中', review_note: '', created_at: new Date().toISOString() });
+      return;
+    }
+    const q = id ? S.sb.from('trip_requests').update(doc).eq('id', id) : S.sb.from('trip_requests').insert({ student_id: S.me.id, ...doc });
+    const { error } = await q;
+    if (error) throw new Error(error.message);
   },
   async submitTask(key) {
     if (DEMO) { const t = demo.tasks.find((x) => x.task_key === key); t.status = '提出済み'; return; }
@@ -271,9 +286,12 @@ async function sendNow() {
   const by = R.result ? (R.result.textOk && body ? '端末の音声入力' : body ? '文字で入力' : '') : '文字で入力';
   setRep({ mode: 'sending', text: body, msg: '' });
   try {
-    await api.sendReport({ body, isOff: isOffText(body), result: R.result, by });
-    resetRep(); await api.load(); viewHome();
-    const m = $('#repMsg'); if (m) m.textContent = '本日の活動報告を送信しました。';
+    const reportId = await api.sendReport({ body, isOff: isOffText(body), result: R.result, by });
+    resetRep(); await api.load();
+    const d = draftTrip(body, localToday());
+    if (d.isTrip) openTrip({ ...d, daily_report_id: reportId }, null, true);
+    viewHome();
+    const m = $('#repMsg'); if (m) m.textContent = d.isTrip ? '本日の活動報告を送信しました。出張のお話があったので、出張申請書の下書きを作りました。' : '本日の活動報告を送信しました。';
   } catch (err) { setRep({ mode: R.result ? 'review' : 'text', msg: err.message }); }
 }
 
@@ -433,6 +451,111 @@ function recordsHistory() {
   return `<section class="card"><details class="mat"><summary>これまでの記録（${items.length}件）</summary><ul class="plain">${items.map((x) => `<li>${x.status ? `<span class="tag ${x.status === '確認済み' ? 'ok' : x.status === '差し戻し' ? 'ng' : ''}">${esc(x.status)}</span>` : ''}<b>${esc(x.kind)}</b> <span class="note">${esc(jdate(x.at.slice(0, 10)))}</span>${x.status === '差し戻し' && x.note ? `<br><span class="back">理由：${esc(x.note)}</span>` : ''}<br>${esc((x.text || '').length > 140 ? x.text.slice(0, 140) + '…' : x.text || '')}</li>`).join('')}</ul></details></section>`;
 }
 
+// ---------------------------------------------------------------------------
+// C-4 出張の申請（朝の報告から下書きを作り、足りない項目だけ尋ねる）／C-5 書式の一覧
+const CURS = ['THB', 'VND', 'INR', 'JPY', 'USD', 'MYR', 'PHP', 'IDR'];
+const COST_ITEMS = ['交通費', '宿泊費', '食費', '入場料・参加費', 'その他'];
+const defaultCur = () => ({ タイ: 'THB', ベトナム: 'VND', インド: 'INR', マレーシア: 'MYR', フィリピン: 'PHP', インドネシア: 'IDR' }[S.projects[0]?.country] || 'JPY');
+const money = (n, c) => `${Number(n || 0).toLocaleString('ja-JP')} ${c || ''}`.trim();
+function taskLabel() { const t = currentTask(); return t ? `${t.kind}${t.client_name ? `（${t.client_name}）` : ''}` : ''; }
+
+function openTrip(d, id = null, fromReport = false) {
+  const cur = currentTask();
+  S.trip = { id, fromReport, editAll: !fromReport, msg: '',
+    d: { destination: d.destination || '', trip_date: d.trip_date || '', trip_date_end: d.trip_date_end || '',
+      costs: (d.costs || []).map((c) => ({ item: c.item, amount: c.amount })), total: d.total ?? null, currency: d.currency || defaultCur(),
+      purpose: d.purpose || '', daily_report_id: d.daily_report_id || null,
+      task_key: d.task_key ?? cur?.task_key ?? '', task_label: d.task_label ?? taskLabel() } };
+  S.trip.ask = new Set(fromReport ? missingOf(S.trip.d) : ['destination', 'trip_date', 'cost', 'purpose']);
+}
+function tripFieldHtml(k, d) {
+  if (k === 'destination') return `<label class="f" for="tDest">行き先</label><input id="tDest" maxlength="100" value="${esc(d.destination)}" placeholder="例：チェンマイ（市場・展示会場などの名前）">`;
+  if (k === 'trip_date') return `<div class="row"><div><label class="f" for="tDate">日付</label><input id="tDate" type="date" value="${esc(d.trip_date)}"></div><div><label class="f" for="tDateEnd">終わりの日（日帰りは空）</label><input id="tDateEnd" type="date" value="${esc(d.trip_date_end)}"></div></div>`;
+  if (k === 'cost') {
+    const rows = d.costs.length ? d.costs : [{ item: '交通費', amount: '' }];
+    return `<label class="f">費用の見込み（内訳）</label>
+      <div id="tCosts">${rows.map((c) => `<div class="row costrow"><select class="tItem" aria-label="費目">${[...new Set([...COST_ITEMS, c.item])].map((x) => `<option${x === c.item ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select><input class="tAmt" type="number" min="0" step="any" inputmode="decimal" value="${esc(c.amount ?? '')}" aria-label="金額" placeholder="金額"></div>`).join('')}</div>
+      <div class="row"><button type="button" class="btn sm" data-trip="addcost">費目を足す</button><label class="f" for="tCur" style="margin:0">通貨</label><select id="tCur" style="width:auto">${CURS.map((c) => `<option${c === d.currency ? ' selected' : ''}>${c}</option>`).join('')}</select></div>`;
+  }
+  return `<label class="f" for="tPurpose">目的（誰に会うか・何を確かめるか）</label><textarea id="tPurpose" rows="3" maxlength="1000" placeholder="例：輸入業者の購買担当に会い、取り扱いの条件を確かめる">${esc(d.purpose)}</textarea>`;
+}
+function tripHtml() {
+  const T = S.trip; if (!T) return '';
+  const d = T.d; const keys = ['destination', 'trip_date', 'cost', 'purpose'];
+  const ask = T.editAll ? keys : keys.filter((k) => T.ask.has(k));
+  const shown = keys.filter((k) => !ask.includes(k));
+  const val = { destination: esc(d.destination), trip_date: `${esc(jdate(d.trip_date))}${d.trip_date_end && d.trip_date_end !== d.trip_date ? `〜${esc(jdate(d.trip_date_end))}` : ''}`,
+    cost: `${d.costs.map((c) => `${esc(c.item)} ${esc(money(c.amount, d.currency))}`).join('、')}${d.costs.length ? '／' : ''}合計 <b>${esc(money(d.total ?? d.costs.reduce((a, c) => a + Number(c.amount || 0), 0), d.currency))}</b>`, purpose: esc(d.purpose) };
+  return `<h2>出張申請書${T.id ? '（出し直し）' : T.fromReport ? '（朝の報告から作った下書き）' : ''}</h2>
+    ${T.fromReport && ask.length ? `<p class="note">朝の報告から読み取りました。<b>${ask.map((k) => FIELD_LABEL[k]).join('・')}</b>だけ入れてください。</p>` : T.fromReport ? '<p class="note">朝の報告からすべて読み取りました。確かめて「この内容で申請」を押してください。</p>' : ''}
+    ${shown.length ? `<dl class="tripdl">${shown.map((k) => `<dt>${FIELD_LABEL[k].replace(/（.*）/, '')}</dt><dd>${val[k]}</dd>`).join('')}<dt>進む課題</dt><dd>${esc(d.task_label || '（いまの課題はありません）')}</dd></dl>` : ''}
+    ${ask.map((k) => tripFieldHtml(k, d)).join('')}
+    ${!shown.length ? `<p class="note">進む課題：${esc(d.task_label || '（いまの課題はありません）')}</p>` : ''}
+    <div class="row" style="margin-top:10px"><button type="button" class="btn primary" data-trip="submit">この内容で申請</button>${T.editAll ? '' : '<button type="button" class="btn sm" data-trip="editall">内容を直す</button>'}<button type="button" class="btn sm ghost" data-trip="cancel">今回は申請しない</button></div>
+    <p class="msg err" role="status">${esc(T.msg)}</p>`;
+}
+function readTripInputs() {
+  const T = S.trip; const d = T.d; const v = (id) => $(id)?.value;
+  if ($('#tDest')) d.destination = v('#tDest').trim();
+  if ($('#tDate')) { d.trip_date = v('#tDate'); d.trip_date_end = v('#tDateEnd'); }
+  if ($('#tCosts')) {
+    d.costs = [...document.querySelectorAll('#tCosts .costrow')].map((r) => ({ item: r.querySelector('.tItem').value, amount: r.querySelector('.tAmt').value === '' ? null : Number(r.querySelector('.tAmt').value) })).filter((c) => c.amount != null && c.amount >= 0);
+    d.currency = v('#tCur'); d.total = d.costs.length ? d.costs.reduce((a, c) => a + c.amount, 0) : null;
+  }
+  if ($('#tPurpose')) d.purpose = v('#tPurpose').trim();
+}
+async function onTrip(e) {
+  const b = e.target.closest('[data-trip]'); if (!b) return;
+  const T = S.trip; readTripInputs(); const k = b.dataset.trip;
+  if (k === 'addcost') { T.d.costs.push({ item: 'その他', amount: null }); if (!T.editAll) T.ask.add('cost'); renderTrip(); return; }
+  if (k === 'editall') { T.editAll = true; renderTrip(); return; }
+  if (k === 'cancel') { S.trip = null; renderTrip(); return; }
+  if (k === 'submit') {
+    const d = T.d; const miss = missingOf(d);
+    if (d.trip_date && d.trip_date < localToday()) miss.push('trip_date');
+    if (d.trip_date_end && d.trip_date_end < d.trip_date) miss.push('trip_date');
+    if (miss.length) { miss.forEach((x) => T.ask.add(x)); T.msg = `${[...new Set(miss)].map((x) => FIELD_LABEL[x]).join('・')}を入れてください。${miss.includes('trip_date') && d.trip_date ? '（日付は本日以降、終わりの日は始まりの日以降）' : ''}`; renderTrip(); return; }
+    const doc = { daily_report_id: d.daily_report_id, destination: d.destination, trip_date: d.trip_date, trip_date_end: d.trip_date_end || null,
+      costs: d.costs, total: d.total, currency: d.currency, purpose: d.purpose, task_key: d.task_key || '', task_label: d.task_label || '' };
+    if (T.id) delete doc.daily_report_id;
+    b.disabled = true;
+    try { await api.submitTrip(doc, T.id); S.trip = null; await api.load(); viewHome(); const m = $('#repMsg'); if (m) m.textContent = '出張申請を出しました。運営が確認します。結果はこの画面の一番上に出ます。'; }
+    catch (err) { T.msg = '申請できませんでした：' + err.message; b.disabled = false; renderTrip(); }
+  }
+}
+function renderTrip() { const el = $('#tripCard'); if (!el) return; el.hidden = !S.trip; el.innerHTML = tripHtml(); }
+
+// 申請の結果（学生の画面の一番上に出す）
+function tripResults() {
+  const recent = S.trips.filter((t) => (t.status === '承認' || t.status === '差し戻し') && (t.trip_date_end || t.trip_date) >= localToday());
+  const pending = S.trips.filter((t) => t.status === '申請中');
+  return recent.map((t) => t.status === '承認'
+    ? `<section class="card okcard" role="status"><h2>出張申請が承認されました</h2><p>${esc(jdate(t.trip_date))}${t.trip_date_end && t.trip_date_end !== t.trip_date ? `〜${esc(jdate(t.trip_date_end))}` : ''}・${esc(t.destination)}（${esc(money(t.total, t.currency))}）</p><p class="note">当日に入れた記録は、この出張に自動で付きます。</p></section>`
+    : `<section class="card alert" role="alert"><h2>出張申請が差し戻されました</h2><p>${esc(jdate(t.trip_date))}・${esc(t.destination)}</p><p><b>理由：</b>${esc(t.review_note)}</p><button type="button" class="btn primary" data-retrip="${esc(t.id)}">直して出し直す</button></section>`).join('')
+    + pending.map((t) => `<section class="card"><p class="note"><span class="tag">申請中</span> 出張申請（${esc(jdate(t.trip_date))}・${esc(t.destination)}）は運営が確認しています。</p></section>`).join('');
+}
+
+const REPORT_FORM = [
+  ['表紙', '企業名・国・調査の期間・表示名（氏名は書かない）'],
+  ['1. 調査の目的と確かめたい仮説', '何を明らかにするために調べたか。仮説は「〜ではないか」の形で書く'],
+  ['2. 調べ方', '机上調査・店頭調査・聞き取りの件数と、相手の属性（例：30代女性・会社員）'],
+  ['3. 分かったこと', '定量・事実・意見・不明・矛盾に分け、確からしさを A・B・C で付ける'],
+  ['4. 競合と価格', '店頭調査の表（商品・ブランド・価格・通貨・輸入者・売場）'],
+  ['5. 販路と取り扱いの条件', '聞き取り・やり取りで分かった、量・価格・必要な書類'],
+  ['6. 仮説の答えと、次に確かめること', '確かめられたこと、まだ確かめられていないことと、そのための問い'],
+  ['7. 出典', '公式の資料・統計の名前とリンク（AIの回答は出典にしない）'],
+];
+function formsHtml() {
+  return `<section class="card" id="formsCard"><h2>書式の一覧</h2>
+    <p class="note">こういうときは、この書式を使います。書式の形は変えずに使ってください。</p>
+    <ul class="plain forms">
+     <li><b>出張して調べたいとき</b> → 出張申請書<br><span class="note">ふだんは朝の報告で話すだけで下書きができます。</span><br><button type="button" class="btn sm" data-form="trip">出張申請書を開く</button></li>
+     <li><b>調査課題の「まとめ」を出すとき</b> → 調査報告書<br><details class="mat"><summary>調査報告書の書式を開く</summary><ol class="rform">${REPORT_FORM.map(([h, n]) => `<li><b>${esc(h)}</b><br><span class="note">${esc(n)}</span></li>`).join('')}</ol></details></li>
+    </ul>
+    <p><a href="forms-a4.html" target="_blank" rel="noopener">紙1枚の版（A4）を開く</a></p>
+  </section>`;
+}
+
 function countries() { return [...new Set(S.projects.map((p) => p.country).filter(Boolean))]; }
 
 function viewHome() {
@@ -447,11 +570,15 @@ function viewHome() {
   const speech = window.SpeechRecognition || window.webkitSpeechRecognition;
   const sent = !!todayReport();
   const repCard = `<section class="card rep${sent ? '' : ' pin'}" id="repCard" aria-label="本日の活動報告"></section><p class="msg ok" id="repMsg" role="status"></p>`;
+  const tripCard = '<section class="card trip" id="tripCard" aria-label="出張申請書" hidden></section>';
   $('#main').innerHTML = `
+  ${tripResults()}
   ${sent ? '' : repCard}
+  ${sent ? '' : tripCard}
   ${back.map((s) => `<section class="card alert" role="alert"><h2>差し戻しがあります</h2><p class="note">${esc(jdate(s.created_at.slice(0, 10)))}に提出した要点（${esc(s.country || '国の指定なし')}）</p><p><b>理由：</b>${esc(s.review_note)}</p><p class="note">下の「要点を提出する」から、直した内容をもう一度提出してください。</p></section>`).join('')}
 
   ${sent ? repCard : ''}
+  ${sent ? tripCard : ''}
   ${S.records.filter((r) => r.status === '差し戻し').map((r) => `<section class="card alert" role="alert"><h2>記録の差し戻しがあります</h2><p class="note">${esc(jdate(r.created_at.slice(0, 10)))}の記録（${esc(r.kind)}）</p><p><b>理由：</b>${esc(r.review_note)}</p><p class="note">内容を確かめて、同じ記録をもう一度「記録する」から入れてください。</p></section>`).join('')}
   ${tasksHtml()}
   <section class="card" id="recCard" aria-label="記録する"></section>
@@ -502,6 +629,7 @@ function viewHome() {
    </form>
   </section>
 
+  ${formsHtml()}
   ${pastReports()}
   ${recordsHistory()}
   <section class="card">
@@ -511,6 +639,13 @@ function viewHome() {
 
   renderReport();
   $('#repCard').addEventListener('click', onRep);
+  renderTrip();
+  $('#tripCard').addEventListener('click', onTrip);
+  if (!S.mainWired) { S.mainWired = true; $('#main').addEventListener('click', (e) => {
+    const f = e.target.closest('[data-form="trip"]'); const r = e.target.closest('[data-retrip]');
+    if (f) { openTrip({}, null, false); renderTrip(); $('#tripCard').scrollIntoView({ block: 'start' }); }
+    if (r) { const t = S.trips.find((x) => x.id === r.dataset.retrip); openTrip({ ...t }, t.id, false); renderTrip(); $('#tripCard').scrollIntoView({ block: 'start' }); }
+  }); }
   renderRecord();
   const rc = $('#recCard');
   rc.addEventListener('click', onRecord);

@@ -75,3 +75,14 @@ ol.locked{color:var(--sub)}
 .consent p{margin:0 0 6px}
 .judge{min-height:1.5em;font-size:14px;margin:8px 0}
 label.btn{cursor:pointer}
+/* C-4 出張申請・C-5 書式の一覧 */
+.card.trip{border-color:var(--blue);box-shadow:4px 4px 0 var(--blue)}
+.card.okcard{border-color:var(--ok);box-shadow:4px 4px 0 var(--ok)}
+.tripdl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:8px 0}
+.tripdl dt{font-weight:700;font-size:14px;color:var(--sub)}
+.tripdl dd{margin:0}
+.costrow{margin:4px 0;flex-wrap:nowrap}
+.costrow select{flex:1 1 50%}.costrow input{flex:1 1 50%}
+ul.forms li{padding:10px 0}
+ol.rform{padding-left:20px;font-size:14px}
+ol.rform li{margin:6px 0}

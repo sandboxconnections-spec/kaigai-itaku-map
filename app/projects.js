@@ -109,7 +109,8 @@ const db = {
     if (P.ctx.internal()) { const pc = await sb.from('project_costs').select('*'); P.cready = !pc.error; P.costs = pc.error ? [] : pc.data; }
     // 学生の毎朝の活動報告（運営だけ。v13 が無ければ出さない）
     if (P.ctx.internal()) {
-      const [tr, pg] = await Promise.all([sb.rpc('student_report_today'), sb.rpc('student_progress_summary')]);
+      const [tr, pg, tq] = await Promise.all([sb.rpc('student_report_today'), sb.rpc('student_progress_summary'), sb.from('trip_requests').select('id', { count: 'exact', head: true }).eq('status', '申請中')]);
+      P.tripPending = tq.error ? 0 : tq.count || 0;
       P.unrep = tr.error ? 0 : tr.data.filter((x) => !x.reported).length;
       P.lateStu = pg.error ? 0 : pg.data.filter((x) => x.late).length;
     }
@@ -387,6 +388,7 @@ function nudge() {
     P.rready && noplan && `<button class="nd" data-nd="noplan"><b>${noplan}</b>社<span>調査計画がまだ</span></button>`,
     P.ctx.internal() && P.unrep && `<button class="nd" data-tab="students"><b>${P.unrep}</b>人<span>本日の活動報告がまだの学生</span></button>`,
     P.ctx.internal() && P.lateStu && `<button class="nd warn" data-tab="students"><b>${P.lateStu}</b>人<span>調査課題が遅れている学生</span></button>`,
+    P.ctx.internal() && P.tripPending && `<button class="nd" data-tab="students"><b>${P.tripPending}</b>件<span>出張申請の確認待ち</span></button>`,
   ].filter(Boolean);
   return items.length ? `<section class="nudge" aria-label="今日の確認"><h2>今日の確認</h2><div>${items.join('')}</div></section>` : '';
 }

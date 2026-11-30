@@ -431,3 +431,4 @@ dl.cred .pw{font-size:22px;letter-spacing:.08em;font-family:ui-monospace,Menlo,m
 .stmap{height:360px;border:2px solid var(--line);border-radius:12px}
 .case.rec .subbody{white-space:pre-wrap}
 .photos img{max-height:160px;max-width:100%;border-radius:8px;margin:4px 4px 0 0}
+.case.trip .tripdl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:6px 0}.case.trip .tripdl dt{font-weight:700;color:var(--sub)}.case.trip .tripdl dd{margin:0}

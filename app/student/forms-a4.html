@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>書式の一覧（紙1枚の版）｜CrossBorder for Student</title>
+<meta name="robots" content="noindex,nofollow">
+<style>
+/* A4 縦1枚に収める。本文は11pt（読みやすさを優先し、文字を小さくして詰めない） */
+@page{size:A4 portrait;margin:14mm 15mm}
+*{box-sizing:border-box}
+body{margin:0;font:11pt/1.55 "Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif;color:#231F20;background:#fff}
+.page{max-width:180mm;margin:0 auto;padding:10mm 0}
+@media print{.page{padding:0}.noprint{display:none !important}}
+h1{font-size:16pt;margin:0 0 2mm;border-bottom:2px solid #231F20;padding-bottom:1.5mm}
+.sub{font-size:9.5pt;color:#555;margin:0 0 4mm}
+h2{font-size:12.5pt;margin:4mm 0 1.5mm;padding-left:2.5mm;border-left:5px solid #73D1F5}
+table{width:100%;border-collapse:collapse}
+th,td{border:1px solid #231F20;padding:1.6mm 2.2mm;vertical-align:top;text-align:left}
+th{background:#eef8fd;font-weight:700}
+.when td:first-child{width:36%}
+.form th{width:30%}
+.form td{height:8mm}
+.form td.tall{height:13mm}
+.cost{display:grid;grid-template-columns:1fr 1fr;gap:1mm 4mm}
+ol{margin:0;padding-left:5.5mm}
+ol li{margin:0 0 1mm}
+.note{font-size:9.5pt;color:#444}
+.btn{display:inline-block;margin:0 0 4mm;padding:2mm 5mm;border:2px solid #231F20;border-radius:999px;background:#fff;font:inherit;font-weight:700;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="page">
+ <button type="button" class="btn noprint" onclick="window.print()">印刷する</button>
+ <h1>書式の一覧（CrossBorder for Student）</h1>
+ <p class="sub">こういうときは、この書式を使います。書式の形は変えずに使ってください。アプリの「書式の一覧」と同じ中身です。出張申請書は仮の書式です。</p>
+
+ <h2>こういうときは、この書式</h2>
+ <table class="when">
+  <tr><th>こういうとき</th><th>書式と出し方</th></tr>
+  <tr><td>出張して調べたいとき</td><td><b>出張申請書</b>：朝の活動報告で、行き先・日付・費用の見込み・目的を話す。アプリが下書きを作り、足りない項目だけ尋ねる。「この内容で申請」を押す。運営が承認または差し戻し（理由付き）</td></tr>
+  <tr><td>調査課題の「まとめ」を出すとき</td><td><b>調査報告書</b>：下の構成でまとめ、調査課題の「この課題を提出する」で出す</td></tr>
+ </table>
+
+ <h2>出張申請書（仮の書式）</h2>
+ <table class="form">
+  <tr><th>行き先</th><td></td></tr>
+  <tr><th>日付</th><td>　　　年　　月　　日　〜　　　年　　月　　日</td></tr>
+  <tr><th>費用の内訳</th><td class="tall"><div class="cost"><span>交通費：</span><span>宿泊費：</span><span>食費：</span><span>その他：</span></div></td></tr>
+  <tr><th>費用の合計（通貨）</th><td></td></tr>
+  <tr><th>目的（誰に会うか・何を確かめるか）</th><td class="tall"></td></tr>
+  <tr><th>進む調査課題</th><td></td></tr>
+ </table>
+ <p class="note">相手の氏名・電話番号・メールアドレスは書かない。相手は「輸入業者の購買担当」のように属性で書く。出張の日に入れた記録は、承認された申請に自動で付く。</p>
+
+ <h2>調査報告書（構成）</h2>
+ <ol>
+  <li><b>表紙</b>：企業名・国・調査の期間・表示名（氏名は書かない）</li>
+  <li><b>調査の目的と確かめたい仮説</b>：仮説は「〜ではないか」の形で書く</li>
+  <li><b>調べ方</b>：机上調査・店頭調査・聞き取りの件数と、相手の属性</li>
+  <li><b>分かったこと</b>：定量・事実・意見・不明・矛盾に分け、確からしさを A・B・C で付ける</li>
+  <li><b>競合と価格</b>：店頭調査の表（商品・ブランド・価格・通貨・輸入者・売場）</li>
+  <li><b>販路と取り扱いの条件</b>：聞き取り・やり取りで分かった、量・価格・必要な書類</li>
+  <li><b>仮説の答えと、次に確かめること</b>：確かめられたこと・まだのこと・そのための問い</li>
+  <li><b>出典</b>：公式の資料・統計の名前とリンク（AIの回答は出典にしない）</li>
+ </ol>
+</div>
+</body>
+</html>

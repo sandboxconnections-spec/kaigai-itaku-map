@@ -1,9 +1,9 @@
 // 学生（CrossBorder for Student の運営）— SandBoxConnections（admin）だけが見るタブ
-// 指示書 v1.1 段階3：S-2 ログイン番号の発行・初期化／C-1 毎朝の活動報告（録音は運営だけが聞ける）／C-2 帰国日と締切・遅れ／C-3 調査課題の確認／C-6 学習キット／C-7 学生の記録（録音・写真・位置の地図）
+// 指示書 v1.1 段階3：S-2 ログイン番号の発行・初期化／C-1 毎朝の活動報告（録音は運営だけが聞ける）／C-2 帰国日と締切・遅れ／C-3 調査課題の確認／C-4 出張申請の承認・差し戻し／C-6 学習キット／C-7 学生の記録（録音・写真・位置の地図）
 import { esc } from './worldmap.js';
 
 const $ = (s, r = document) => r.querySelector(s);
-const ST = { ctx: null, loaded: false, wired: false, students: [], links: [], deadlines: [], materials: [], subs: [], projects: [], reports: [], todayRep: [], repSid: '', progress: [], template: [], planCount: {}, taskSid: '', det: null, mapDay: '' };
+const ST = { ctx: null, loaded: false, wired: false, students: [], links: [], deadlines: [], materials: [], subs: [], projects: [], reports: [], todayRep: [], repSid: '', progress: [], template: [], planCount: {}, taskSid: '', det: null, mapDay: '', trips: [], tripLinks: {} };
 const PKINDS = ['机上調査', '店頭調査', 'インタビュー'];
 const REVIEW = ['未確認', '確認済み', '差し戻し'];
 const today = () => new Date().toISOString().slice(0, 10);
@@ -40,6 +40,7 @@ const db = {
           { student_id: 'stD2', done: 0, remaining: 2, current_kind: '前提知識', current_status: '取り組み中', next_due: null, days_left: null, late: false }];
         if (ST.projects[0]) ST.planCount = { [ST.projects[0].id]: 4 };
       }
+      if (!ST.trips.length) ST.trips = [{ id: 'trD1', student_id: 'stD1', destination: 'チェンマイ', trip_date: addDays(5), trip_date_end: addDays(7), costs: [{ item: '交通費', amount: 1500 }, { item: '宿泊費', amount: 2400 }], total: 3900, currency: 'THB', purpose: '輸入業者の購買担当に会って取扱条件を確かめる', task_label: '店頭調査（サンプル醸造）', status: '申請中', review_note: '', created_at: new Date().toISOString() }];
       ST.todayRep = ST.students.filter((s) => s.active).map((s) => ({ student_id: s.id, local_date: today(), reported: ST.reports.some((r) => r.student_id === s.id && r.report_date === today()) }));
       return;
     }
@@ -64,6 +65,18 @@ const db = {
     ST.taskReady = !pg.error && !tp.error;
     ST.progress = pg.error ? [] : pg.data; ST.template = tp.error ? [] : tp.data;
     ST.planCount = {}; for (const r of pi.data || []) ST.planCount[r.project_id] = (ST.planCount[r.project_id] || 0) + 1;
+    await this.loadTrips();
+  },
+  async loadTrips() {
+    if (ST.ctx.demo) return;
+    const sb = ST.ctx.sb;
+    const [t, a, b] = await Promise.all([
+      sb.from('trip_requests').select('*').order('created_at', { ascending: false }).limit(200),
+      sb.from('research_records').select('trip_id').not('trip_id', 'is', null),
+      sb.from('field_observations').select('trip_id').not('trip_id', 'is', null),
+    ]);
+    ST.tripReady = !t.error; ST.trips = t.error ? [] : t.data;
+    ST.tripLinks = {}; for (const r of [...(a.data || []), ...(b.data || [])]) ST.tripLinks[r.trip_id] = (ST.tripLinks[r.trip_id] || 0) + 1;
   },
   // 学生1人分の課題・記録・録音・写真・位置（位置・録音・写真は admin だけが読める表から）
   async loadDetail(sid) {
@@ -173,6 +186,7 @@ function render() {
   root.innerHTML = `
   <p class="fsum">学生<b>${ST.students.filter((s) => s.active).length}人</b>・学習キット<b>${ST.materials.length}件</b>・要点の提出<b>${ST.subs.length}件</b>（確認待ち ${pending}件）</p>
   ${reportsSec()}
+  ${tripsSec()}
   ${tasksSec()}
   <section class="stsec">
    <h2>ログイン番号の発行</h2>
@@ -275,6 +289,27 @@ function detailHtml(D, who) {
      </article>`).join('') : '<p class="empty">まだ記録は無い。</p>'}
   </div>`;
 }
+// C-4 出張申請（承認・差し戻し）
+function tripsSec() {
+  if (ST.tripReady === false) return '<section class="stsec"><h2>出張申請</h2><p class="empty">データベースの更新（v15）がまだ流れていない。</p></section>';
+  const name = (sid) => { const s = stu(sid) || {}; return `${s.display_name || '（表示名なし）'}（${s.login_no || ''}）`; };
+  const money = (n, c) => `${Number(n || 0).toLocaleString('ja-JP')} ${c || ''}`;
+  const order = { 申請中: 0, 差し戻し: 1, 承認: 2 };
+  const list = [...ST.trips].sort((a, b) => order[a.status] - order[b.status] || (b.created_at || '').localeCompare(a.created_at || '')).slice(0, 60);
+  const pending = ST.trips.filter((t) => t.status === '申請中').length;
+  return `<section class="stsec" id="stTrip">
+   <h2>出張申請${pending ? ` <span class="tag warn">確認待ち ${pending}件</span>` : ''}</h2>
+   <p class="note">学生が朝の報告で話した内容から作った申請。承認すると、出張の日に学生が入れた記録がこの申請に付く。行き先・日付は学生の位置にあたるので、運営だけが見る。書式は仮（正式な書式が届いたら差し替える）。</p>
+   ${list.length ? list.map((t) => `<article class="case trip" data-tripid="${esc(t.id)}">
+     <div class="org"><span class="tag ${t.status === '承認' ? 'ok' : t.status === '差し戻し' ? 'ng' : 'money'}">${esc(t.status)}</span> ${esc(name(t.student_id))}｜申請 ${esc((t.created_at || '').slice(0, 10))}${t.status === '承認' ? `｜付いた記録 ${ST.tripLinks[t.id] || 0}件` : ''}</div>
+     <dl class="tripdl"><dt>行き先</dt><dd>${esc(t.destination)}</dd><dt>日付</dt><dd>${esc(t.trip_date)}${t.trip_date_end && t.trip_date_end !== t.trip_date ? `〜${esc(t.trip_date_end)}` : ''}</dd>
+      <dt>費用</dt><dd>${(t.costs || []).map((c) => `${esc(c.item)} ${esc(money(c.amount, t.currency))}`).join('、') || '（内訳なし）'}／合計 <b>${esc(money(t.total, t.currency))}</b></dd>
+      <dt>目的</dt><dd>${esc(t.purpose)}</dd><dt>進む課題</dt><dd>${esc(t.task_label || '—')}</dd></dl>
+     ${t.status === '差し戻し' && t.review_note ? `<p class="note">差し戻しの理由：${esc(t.review_note)}</p>` : ''}
+     ${t.status === '申請中' ? `<div class="row"><button type="button" class="btn primary sm" data-tripok>承認する</button><input class="tripNote" maxlength="1000" placeholder="差し戻しの理由（差し戻すときは必須）" aria-label="差し戻しの理由"><button type="button" class="btn sm" data-tripng>差し戻す</button></div>` : ''}
+    </article>`).join('') : '<p class="empty">まだ申請は無い。</p>'}
+  </section>`;
+}
 function templateSec() {
   if (ST.taskReady === false) return '';
   return `<section class="stsec">
@@ -347,6 +382,14 @@ async function onClick(e) {
     }
     if (t.dataset.taskstu) { ST.taskSid = t.dataset.taskstu; await db.loadDetail(ST.taskSid); render(); $('#stTask .tdetail')?.scrollIntoView({ block: 'start' }); return; }
     if (t.dataset.applyplan) { const n = await db.rpc('apply_plan_template', { p_project_id: t.dataset.applyplan }); ST.planCount[t.dataset.applyplan] = n || 1; if (!ST.ctx.demo) await db.loadTasks(); render(); msg(`標準の調査計画を${n}件入れた。`); return; }
+    const ta = t.closest('[data-tripid]');
+    if (ta && (t.hasAttribute('data-tripok') || t.hasAttribute('data-tripng'))) {
+      const ok = t.hasAttribute('data-tripok'); const note = ta.querySelector('.tripNote').value.trim();
+      if (!ok && !note) { const n = ta.querySelector('.tripNote'); n.focus(); n.placeholder = '差し戻しの理由（必須）'; return; }
+      const doc = { status: ok ? '承認' : '差し戻し', review_note: ok ? '' : note, reviewed_by: ST.ctx.email(), reviewed_at: new Date().toISOString() };
+      const row = await db.write('trip_requests', 'update', doc, { id: ta.dataset.tripid });
+      Object.assign(ST.trips.find((x) => x.id === ta.dataset.tripid), doc, ST.ctx.demo ? {} : row); render(); return;
+    }
     const li = t.closest('li[data-tkey]');
     if (li && (t.hasAttribute('data-tok') || t.hasAttribute('data-tng'))) {
       const ok = t.hasAttribute('data-tok'); const note = li.querySelector('.tNote').value.trim();
