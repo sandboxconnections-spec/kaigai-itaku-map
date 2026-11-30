@@ -389,3 +389,22 @@ table.plan tr.ok td{background:rgba(115,209,245,.18)}
 @media (max-width:720px){.scanbox{padding:8px}.pphotos{grid-template-columns:repeat(2,1fr)}}
 label.chk{display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer}
 label.chk input[type=checkbox]{width:18px;height:18px;flex:none;margin:0}
+
+/* 学生（CrossBorder for Student の運営） */
+.stsec{margin:22px 0}
+.stsec h2{font-size:19px;margin:0 0 8px}
+.tscroll{overflow-x:auto}
+.sttable{width:100%;border-collapse:collapse;font-size:14px}
+.sttable th,.sttable td{border-top:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
+.sttable input,.sttable textarea,.sttable select{width:100%;margin:2px 0}
+.sttable tr.off{opacity:.55}
+.sttable .tag{margin:2px 4px 2px 0}
+.tag .x{border:0;background:none;color:inherit;cursor:pointer;font-weight:700;padding:0 2px}
+.dladd{display:flex;gap:4px;margin-top:4px}
+.dladd input{flex:1}
+.subm .subbody{white-space:pre-wrap}
+.subm .subNote{flex:1;min-width:200px}
+dl.cred{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:10px 0}
+dl.cred dt{font-weight:700}
+dl.cred dd{margin:0}
+dl.cred .pw{font-size:22px;letter-spacing:.08em;font-family:ui-monospace,Menlo,monospace}

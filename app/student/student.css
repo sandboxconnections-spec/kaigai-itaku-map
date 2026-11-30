@@ -1,0 +1,50 @@
+/* CrossBorder for Student — スマホ前提。社内ツールと同じ色と書体 */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0f151b);--ink:light-dark(#231F20,#eef2f4);--sub:light-dark(#5b6168,#a9b3bb);
+--line:light-dark(#d7dce0,#2a3641);--panel:light-dark(#f3fafe,#16202a);--card:light-dark(#ffffff,#1a2530);
+--blue:#73D1F5;--yel:#FEF56C;--red:#d6453d;--ok:#1f8a4c;--shadow:light-dark(#231F20,#000)}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif}
+.in{max-width:640px;margin:0 auto;padding:0 16px}
+.bar{background:var(--blue);color:#231F20;border-bottom:2px solid #231F20;position:sticky;top:0;z-index:5;padding-top:env(safe-area-inset-top)}
+.bar .in{display:flex;align-items:center;gap:10px;min-height:52px}
+.name{margin:0;font-weight:900;font-size:18px;letter-spacing:.02em}
+.name span{font-weight:700;font-size:14px}
+.who{margin:0 0 0 auto;font-size:13px}
+.link{background:none;border:0;color:inherit;text-decoration:underline;font:inherit;font-size:13px;cursor:pointer;padding:8px 0}
+main.in{padding-top:16px;padding-bottom:24px}
+h1{font-size:22px;margin:8px 0 12px}
+h2{font-size:18px;margin:0 0 8px}
+.card{background:var(--card);border:2px solid var(--ink);border-radius:14px;padding:14px 16px;margin:0 0 14px;box-shadow:4px 4px 0 var(--shadow)}
+.card.alert{background:var(--yel);color:#231F20}
+.note{color:var(--sub);font-size:14px;margin:4px 0}
+.card.alert .note{color:#3a3a3a}
+.big{font-size:34px;font-weight:900;line-height:1.1}
+.big small{font-size:15px;font-weight:700;margin-left:4px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.stat{flex:1 1 140px}
+label.f{display:block;font-size:14px;font-weight:700;margin:10px 0 4px}
+input,textarea,select{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:10px 12px}
+input:focus,textarea:focus,select:focus{outline:3px solid var(--blue);outline-offset:1px;border-color:var(--ink)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 18px;border:2px solid var(--ink);border-radius:999px;background:var(--card);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+.btn.primary{background:var(--ink);color:var(--bg)}
+.btn.wide{width:100%}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.rec{border-color:var(--red);color:var(--red)}
+.btn.rec[aria-pressed=true]{background:var(--red);color:#fff}
+.msg{min-height:1.5em;font-size:14px;margin:8px 0 0}
+.msg.err{color:var(--red)}
+ul.plain{list-style:none;padding:0;margin:0}
+ul.plain li{padding:8px 0;border-top:1px solid var(--line)}
+ul.plain li:first-child{border-top:0}
+.tag{display:inline-block;font-size:12px;font-weight:700;border:1px solid var(--ink);border-radius:999px;padding:1px 8px;margin-right:4px}
+.tag.ok{border-color:var(--ok);color:var(--ok)}
+.tag.ng{border-color:var(--red);color:var(--red)}
+details.mat{border-top:1px solid var(--line);padding:8px 0}
+details.mat:first-of-type{border-top:0}
+details.mat summary{cursor:pointer;font-weight:700}
+.rules{font-size:14px;padding-left:18px;margin:6px 0}
+.loading{color:var(--sub)}
+.foot{color:var(--sub);font-size:12px;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+.login{max-width:420px;margin:24px auto}

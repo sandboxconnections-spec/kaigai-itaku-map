@@ -29,6 +29,7 @@
   <button class="tab" data-tab="fairs" hidden>海外展示会</button>
   <button class="tab" data-tab="importers" hidden>海外インポーター</button>
   <button class="tab" data-tab="companies" hidden>関連企業・商品</button>
+  <button class="tab" data-tab="students" data-internal hidden>学生</button>
   <button class="tab" data-tab="inbox" id="tabInbox" data-internal hidden>新着候補<span class="badge" id="inboxN" hidden></span></button>
   <span class="who" id="who"></span>
   <button class="btn" id="bLogin">ログイン</button>
@@ -332,6 +333,18 @@
   </details>
  </div>
 </main>
+</div>
+
+<div id="viewStudents" hidden>
+<header class="band top">
+ <div class="wrap">
+  <p class="kicker">CrossBorder for Student（調査アプリ）の運営</p>
+  <h1>学生</h1>
+  <p class="lead">ログイン番号の発行、担当企業・帰国日・締切の登録、前提知識の学習キット、要点の提出の確認をここで行う。</p>
+  <p class="meta">学生の氏名・電話番号・メールアドレスは持たない（ログイン番号と表示名だけ）。この画面は SandBoxConnections だけが見る。学生のアプリ：<a id="stAppLink" href="student/" target="_blank" rel="noopener">CrossBorder for Student</a></p>
+ </div>
+</header>
+<main class="band"><div class="wrap" id="stRoot"></div></main>
 </div>
 
 <div id="viewInbox" hidden>
