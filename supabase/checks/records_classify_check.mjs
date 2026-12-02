@@ -20,6 +20,9 @@ ChatGPT:
 約20億円と言われています（出典不明）。`;
 const cases = [
   ['写真', classify({ photoCount: 2, text: 'メモ' })],
+  ['写真（店頭調査の課題中）', classify({ photoCount: 1, taskKind: '店頭調査' })],
+  ['写真（机上調査の課題中）', classify({ photoCount: 1, taskKind: '机上調査' })],
+  ['写真＋メモ（机上調査）', classify({ photoCount: 2, text: 'ジェトロの資料', taskKind: '机上調査' })],
   ['録音', classify({ hasAudio: true })],
   ['メール', classify({ text: mail })],
   ['AI（会話の貼り付け）', classify({ text: ai })],
@@ -33,4 +36,7 @@ const cleaned = cleanMail(mail);
 console.log('---- 取り込んだメール ----\n' + cleaned);
 console.log('---- 相手の連絡先が残っているか ----', /@|\d{2,4}-\d{3,4}-\d{3,4}|\+66|山田|yamada/.test(cleaned) ? '残っている（NG）' : '残っていない');
 console.log('メモ（店頭調査の課題中）→', toResearchRecord('memo', { text: '売場の写真なし', taskKind: '店頭調査' }).kind);
+const mat = toResearchRecord('material', { text: '見本の商品。担当 x@y.jp' });
+console.log('資料・見本の写真 →', mat.kind, '/', JSON.stringify(mat.findings));
+console.log('資料・見本の写真（文字なし） →', JSON.stringify(toResearchRecord('material', {}).findings));
 console.log('AI →', toResearchRecord('ai', { text: ai }).findings.split('\n')[0]);

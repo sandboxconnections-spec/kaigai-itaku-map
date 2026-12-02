@@ -2,7 +2,7 @@
 // 指示書 v1.1 付録A：S-2 ログイン番号とパスワード（初回に自分で決める）／C-1 毎朝の活動報告／C-2 予定表／C-3 調査課題／C-4 出張の申請／C-5 書式の一覧／C-6 前提知識の学習キットと要点の提出／C-7 記録する
 // 学生の操作を増やさない。画面の言葉は業務の丁寧な言い方にする（「！」は使わない）。
 import { startCapture, canRecord, canTranscribe, MAX_SECONDS } from './recorder.js';
-import { classify, LABEL, toResearchRecord, shrinkPhoto, currentPosition, maskContacts } from './records.js';
+import { classify, LABEL, MATERIAL_MARK, toResearchRecord, shrinkPhoto, currentPosition, maskContacts } from './records.js';
 import { draftTrip, missingOf, FIELD_LABEL } from './trip.js';
 import { borderkun, borderkunSays, celebrate } from './borderkun.js';
 const CFG = window.APP_CONFIG || {};
@@ -36,8 +36,8 @@ const demo = {
   tasks: [
     { seq: 1, task_key: 'learning', project_id: null, client_name: '', kind: '前提知識', target: '', topic: '学習キットを読み、要点を話して提出する', goal: 1, record_count: 1, status: '確認済み', review_note: '', is_current: false },
     { seq: 2, task_key: 'rpD1', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: '机上調査', target: '', topic: '市場の大きさ・規制・競合を、公開の統計とジェトロの情報で確かめる', goal: 3, record_count: 1, status: '取り組み中', review_note: '', is_current: true },
-    { seq: 3, task_key: 'rpD2', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: '店頭調査', target: '小売店・バイヤー', topic: '同じ分野の日本の商品と現地の商品の、売場・価格・輸入者を記録する', goal: 5, record_count: 0, status: '未開放', review_note: '', is_current: false },
-    { seq: 4, task_key: 'rpD3', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: 'インタビュー', target: '消費者', topic: '使う場面・買う理由・払ってよい価格を聞く', goal: 5, record_count: 0, status: '未開放', review_note: '', is_current: false },
+    { seq: 3, task_key: 'rpD3', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: 'インタビュー', target: '消費者', topic: '使う場面・買う理由・払ってよい価格を聞く', goal: 5, record_count: 0, status: '未開放', review_note: '', is_current: false },
+    { seq: 4, task_key: 'rpD2', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: '店頭調査', target: '小売店・バイヤー', topic: '同じ分野の日本の商品と現地の商品の、売場・価格・輸入者を記録する', goal: 5, record_count: 0, status: '未開放', review_note: '', is_current: false },
     { seq: 5, task_key: 'summary:pjD1', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: 'まとめ', target: '', topic: '調べたことを、調査報告書の形にまとめて提出する', goal: 1, record_count: 0, status: '未開放', review_note: '', is_current: false },
   ],
   records: [{ id: 'rrD1', kind: '机上調査', findings: 'タイのみその輸入は増えている（ジェトロ・事実・A）。', quotes: '', status: '未確認', review_note: '', plan_item_id: 'rpD1', created_at: new Date(Date.now() - 3600e3).toISOString() }],
@@ -157,6 +157,22 @@ const api = {
       await this.savePrivate('field_observations', ins.data.id, { photo_paths: paths, pos });
       return { label: LABEL.photo, readErr };
     }
+    // 資料・見本の写真（机上調査）：確認の欄がある調査記録にして、写真は運営だけが見る場所に置く。読み取り（OCR）はしない
+    if (type === 'material') {
+      const rec = toResearchRecord('material', { text });
+      const row = { ...rec, project_id: proj.project_id, plan_item_id: planId, student_id: S.me.id, recorded_on: day, country: proj.country || '', city: proj.city || '' };
+      if (DEMO) { demo.records.unshift({ id: 'rrD' + Date.now(), ...row, status: '未確認', review_note: '', created_at: new Date().toISOString() }); bumpDemo(planId); return { label: LABEL.material }; }
+      const paths = [];
+      for (const f of files.slice(0, 3)) {
+        const x = await shrinkPhoto(f); const path = `${S.me.id}/photos/${rnd()}.jpg`;
+        const up = await S.sb.storage.from('student-photos').upload(path, x.blob, { contentType: 'image/jpeg', upsert: false });
+        if (up.error) throw new Error('写真を送れませんでした（' + up.error.message + '）。'); paths.push(path);
+      }
+      const ins = await S.sb.from('research_records').insert(row).select('id').single();
+      if (ins.error) throw new Error(ins.error.message);
+      await this.savePrivate('research_records', ins.data.id, { photo_paths: paths, pos });
+      return { label: LABEL.material };
+    }
     const rec = toResearchRecord(type, { text, transcript: result?.text || '', respondent: maskContacts(respondent.trim()), taskKind: cur?.kind });
     const row = { ...rec, project_id: proj.project_id, plan_item_id: planId, student_id: S.me.id, recorded_on: day, country: proj.country || '', city: proj.city || '' };
     if (DEMO) { demo.records.unshift({ id: 'rrD' + Date.now(), ...row, status: '未確認', review_note: '', created_at: new Date().toISOString() }); bumpDemo(planId); return { label: LABEL[type] }; }
@@ -274,6 +290,7 @@ function reportHtml() {
      <p class="msg err" role="status">${esc(R.msg)}</p>`;
   }
   return `<h2>本日の活動報告</h2>
+   <p class="kind-hint" data-hint="report">報告は<b>1日1回</b>。調べたこと（写真・声・メモ）は「記録する」から、気づくたびに何回でも入れます。</p>
    <p class="note">次の3つを、続けて1回で話してください。</p>${GUIDE}
    ${rec ? '<button type="button" class="btn rec wide big" data-rep="start">話して報告する</button>' : '<p class="note">この端末では録音が使えません。文字で報告してください。</p>'}
    <div class="row" style="margin-top:8px"><button type="button" class="btn sm" data-rep="text">文字で入力する</button><button type="button" class="btn sm" data-rep="off">本日は休み</button></div>
@@ -387,7 +404,7 @@ const setGeoPref = (v) => { S.geo = v; try { localStorage.setItem(GEO_KEY, v); }
 function recordHtml() {
   const R = S.rc; const cur = currentTask();
   const text = $('#rText')?.value ?? R.text ?? '';
-  const type = classify({ text, hasAudio: !!R.result?.blob?.size, photoCount: R.files.length });
+  const type = classify({ text, hasAudio: !!R.result?.blob?.size, photoCount: R.files.length, taskKind: currentTask()?.kind });
   const recOk = canRecord();
   return `<p class="note">写真・録音・メモ・メールやAIとの会話の貼り付け・リンクを、ここから入れてください。種類はアプリが判定します。${cur && !['learning'].includes(cur.task_key) ? `いまの課題（${esc(cur.kind)}）に自動で付きます。` : ''}</p>
     ${geoPref() ? '' : `<div class="consent"><p><b>位置情報について</b><br>記録した時点の位置だけを保存します。見られるのは運営だけです（企業の方には出ません）。</p>
@@ -435,7 +452,7 @@ async function onRecord(e) {
     R.result = result; R.url = URL.createObjectURL(result.blob); renderRecord(); return;
   }
   if (k === 'save') {
-    const text = R.text || ''; const type = classify({ text, hasAudio: !!R.result?.blob?.size, photoCount: R.files.length });
+    const text = R.text || ''; const type = classify({ text, hasAudio: !!R.result?.blob?.size, photoCount: R.files.length, taskKind: currentTask()?.kind });
     if (type === 'empty') { R.msg = '写真・録音・文字のどれかを入れてください。'; R.ok = false; renderRecord(); return; }
     R.busy = true; R.msg = ''; renderRecord();
     try {
@@ -449,11 +466,13 @@ async function onRecord(e) {
 }
 
 function recordsHistory() {
-  const items = [...S.records.map((r) => ({ at: r.created_at, kind: r.kind, status: r.status, note: r.review_note, text: r.findings || r.quotes })),
-    ...S.photos.map((o) => ({ at: o.created_at, kind: '現地の写真', status: '', note: '', text: [o.product_name, o.brand, o.price != null ? `${o.price} ${o.currency || ''}` : '', o.note].filter(Boolean).join('・') }))]
+  // 課題名（調査計画のどの課題に付いた記録か）
+  const taskName = (key) => { const t = S.tasks.find((x) => x.task_key === key); return t ? `${t.kind}${t.target ? `（${t.target}）` : ''}` : ''; };
+  const items = [...S.records.map((r) => ({ at: r.created_at, kind: String(r.findings || '').startsWith(MATERIAL_MARK) ? '資料・見本（机上調査）' : r.kind, task: taskName(r.plan_item_id), status: r.status, note: r.review_note, text: String(r.findings || r.quotes || '').replace(MATERIAL_MARK, '').trim() || '（写真だけ）' })),
+    ...S.photos.map((o) => ({ at: o.created_at, kind: '現地の写真', task: taskName(o.plan_item_id), status: o.review_status || '未確認', note: o.review_note || '', text: [o.product_name, o.brand, o.price != null ? `${o.price} ${o.currency || ''}` : '', o.note].filter(Boolean).join('・') }))]
     .sort((a, b) => b.at.localeCompare(a.at));
   if (!items.length) return `<section class="card">${borderkunSays('まだ記録はないみたい。写真1枚からでも始められるよ。', { size: 64, mood: 'think' })}</section>`;
-  return `<section class="card"><details class="mat"><summary>これまでの記録（${items.length}件）</summary><ul class="plain">${items.map((x) => `<li>${x.status ? `<span class="tag ${x.status === '確認済み' ? 'ok' : x.status === '差し戻し' ? 'ng' : ''}">${esc(x.status)}</span>` : ''}<b>${esc(x.kind)}</b> <span class="note">${esc(jdate(x.at.slice(0, 10)))}</span>${x.status === '差し戻し' && x.note ? `<br><span class="back">理由：${esc(x.note)}</span>` : ''}<br>${esc((x.text || '').length > 140 ? x.text.slice(0, 140) + '…' : x.text || '')}</li>`).join('')}</ul></details></section>`;
+  return `<section class="card"><details class="mat"><summary>これまでの記録（${items.length}件）</summary><ul class="plain">${items.map((x) => `<li>${x.status ? `<span class="tag ${x.status === '確認済み' ? 'ok' : x.status === '差し戻し' ? 'ng' : ''}">${esc(x.status)}</span>` : ''}<b>${esc(x.kind)}</b> <span class="note">${esc(jdate(x.at.slice(0, 10)))}${x.task ? `・課題：${esc(x.task)}` : ''}</span>${x.status === '差し戻し' && x.note ? `<br><span class="back">理由：${esc(x.note)}</span>` : ''}<br>${esc((x.text || '').length > 140 ? x.text.slice(0, 140) + '…' : x.text || '')}</li>`).join('')}</ul></details></section>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -632,6 +651,21 @@ function homeTalk() {
   return { mood: 'happy', text: `今日もおつかれさま！気づいたことは「記録する」に残しておこう。${tail}` };
 }
 
+// 「報告」と「記録」のちがい（はじめて開いたときに1回だけ出す。閉じたら出さない）
+const INTRO_KEY = 'crossborder-intro-record';
+const introSeen = () => { try { return localStorage.getItem(INTRO_KEY) === '1'; } catch { return !!S.introSeen; } };
+function introHtml() {
+  return `<section class="card intro" id="introCard" aria-label="報告と記録のちがい">
+    <h2>「報告」と「記録」のちがい</h2>
+    <div class="intro2">
+      <div><p class="ik">${icon('mic')}報告</p><p class="iv">1日1回・朝</p><p class="is">きのうの活動・きょうの予定・行きたい場所（あれば）を、1分で話して送ります。</p></div>
+      <div><p class="ik">${icon('doc')}記録</p><p class="iv">気づくたびに何回でも</p><p class="is">写真・録音・メモ・メールやAIとの会話の貼り付け。1件ずつが調査課題の材料になり、件数が課題の進み具合になります。</p></div>
+    </div>
+    <p class="note">迷ったら：その日のまとめは「報告」、見たもの・聞いたことは「記録」。</p>
+    <button type="button" class="btn primary sm" data-intro="ok">わかった</button>
+  </section>`;
+}
+
 function homeHtml() {
   const sent = !!todayReport();
   const ret = daysTo(S.me.return_date);
@@ -645,6 +679,7 @@ function homeHtml() {
   const talk = homeTalk();
   return `
   ${borderkunSays(esc(talk.text), { mood: talk.mood, size: 76 })}
+  ${introSeen() ? '' : introHtml()}
   ${alertsHtml()}
   ${sent ? '' : repCard}
   <section class="hero" aria-label="いま取り組む調査課題">
@@ -658,7 +693,7 @@ function homeHtml() {
     <div class="tile t-blue">${icon('plane', 'tic')}<p class="tv">${ret == null ? '—' : ret >= 0 ? `${ret}<small>日</small>` : '<small>帰国済み</small>'}</p><p class="tl">帰国まで</p><p class="ts">${S.me.return_date ? esc(jdate(S.me.return_date)) : '運営が登録します'}</p></div>
     <div class="tile t-amber">${icon('flag', 'tic')}<p class="tv">${next ? `${daysTo(next.due_on)}<small>日</small>` : '—'}</p><p class="tl">次の締切</p><p class="ts">${next ? esc(next.title) : '運営が登録します'}</p></div>
     <div class="tile t-rose">${icon('flame', 'tic')}<p class="tv">${st.n}<small>日</small></p><p class="tl">続けて報告</p><p class="ts">毎朝1分の報告</p></div>
-    <div class="tile t-green">${icon('doc', 'tic')}<p class="tv">${recCount}<small>件</small></p><p class="tl">入れた記録</p><p class="ts">「記録する」から</p></div>
+    <div class="tile t-green">${icon('doc')}<p class="tv">${recCount}<small>件</small></p><p class="tl">入れた記録</p><p class="ts">「記録する」から</p></div>
   </div>
   <section class="card week" aria-label="直近7日の報告">
     <h2>この7日の報告</h2>
@@ -679,6 +714,7 @@ function tasksTabHtml() {
 function recordTabHtml() {
   return `<h1 class="pt">記録する</h1>
   ${borderkunSays('種類は選ばなくて大丈夫！写真・録音・メモ・貼り付けを入れてくれたら、ボクが仕分けるよ。', { size: 70 })}
+  <p class="kind-hint" data-hint="record">記録は<b>気づくたびに何回でも</b>。1件ずつが調査課題の材料になります。その日のまとめは、ホームの「本日の活動報告」で1日1回送ります。</p>
   <section class="card" id="recCard" aria-label="記録する"></section>
   ${recordsHistory()}`;
 }
@@ -781,6 +817,7 @@ function viewHome() {
       if (f) { openTrip({}, null, false); renderTrip(); $('#tripCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
       if (r) { const t = S.trips.find((x) => x.id === r.dataset.retrip); openTrip({ ...t }, t.id, false); renderTrip(); $('#tripCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
       if (g) { S.tab = g.dataset.go; viewHome(); window.scrollTo(0, 0); }
+      if (e.target.closest('[data-intro="ok"]')) { S.introSeen = true; try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* 保存できない環境 */ } $('#introCard')?.remove(); }
     });
     document.addEventListener('click', (e) => {
       const t = e.target.closest('#tabbar [data-tab]'); if (!t) return;
@@ -792,7 +829,7 @@ function viewHome() {
   if (rc) {
     renderRecord();
     rc.addEventListener('click', onRecord);
-    rc.addEventListener('input', (e) => { if (e.target.id !== 'rText' && e.target.id !== 'rResp') return; keepRecordInputs(); const t = classify({ text: S.rc.text, hasAudio: !!S.rc.result?.blob?.size, photoCount: S.rc.files.length }); $('#rJudge').innerHTML = t === 'empty' ? '' : `判定：<b>${esc(LABEL[t])}</b>`; });
+    rc.addEventListener('input', (e) => { if (e.target.id !== 'rText' && e.target.id !== 'rResp') return; keepRecordInputs(); const t = classify({ text: S.rc.text, hasAudio: !!S.rc.result?.blob?.size, photoCount: S.rc.files.length, taskKind: currentTask()?.kind }); $('#rJudge').innerHTML = t === 'empty' ? '' : `判定：<b>${esc(LABEL[t])}</b>`; });
     rc.addEventListener('change', (e) => { if (e.target.id !== 'rPhoto') return; keepRecordInputs(); S.rc.files = [...S.rc.files, ...e.target.files].slice(0, 6); renderRecord(); });
   }
   $('#taskCard')?.addEventListener('click', async (e) => {

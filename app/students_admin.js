@@ -86,10 +86,12 @@ const db = {
         tasks: [{ seq: 1, task_key: 'learning', kind: '前提知識', target: '', client_name: '', status: '確認済み', record_count: 1, goal: 1, review_note: '', is_current: false },
           { seq: 2, task_key: 'rpD1', kind: '机上調査', target: '', client_name: ST.projects[0]?.client_name || '', status: sid === 'stD1' ? '提出済み' : '取り組み中', record_count: 3, goal: 3, review_note: '', is_current: true },
           { seq: 3, task_key: 'rpD2', kind: '店頭調査', target: '小売店・バイヤー', client_name: ST.projects[0]?.client_name || '', status: '未開放', record_count: 0, goal: 5, review_note: '', is_current: false }],
-        records: [{ id: 'rrD1', kind: 'インタビュー', respondent: '30代女性・会社員', findings: '輸入品は高いが品質を信頼している', quotes: '日本のみそは高いけど、味が安定しているから買います。', status: '未確認', review_note: '', created_at: at(10, 12), source: '調査アプリ' },
-          { id: 'rrD2', kind: 'やり取り', respondent: '輸入業者の購買担当', findings: '件名: 見積もり\n［宛名］\n最小ロットは500箱です。', quotes: '', status: '未確認', review_note: '', created_at: at(15, 40), source: '調査アプリ' }],
-        photos: [{ id: 'oD1', product_name: '米菓 しょうゆ味', brand: '見本', price: 89, currency: 'THB', importer_name: 'Sample (Thailand) Co., Ltd.', note: '', created_at: at(13, 5) }],
+        records: [{ id: 'rrD1', kind: 'インタビュー', respondent: '30代女性・会社員', findings: '輸入品は高いが品質を信頼している', quotes: '日本のみそは高いけど、味が安定しているから買います。', status: '未確認', review_note: '', created_at: at(10, 12), source: '調査アプリ', plan_item_id: 'rpD2' },
+          { id: 'rrD3', kind: '机上調査', respondent: '', findings: '【資料・見本の写真】\nジェトロの国別資料のスクリーンショット（例）', quotes: '', status: '未確認', review_note: '', created_at: at(9, 30), source: '調査アプリ', plan_item_id: 'rpD1' },
+          { id: 'rrD2', kind: 'やり取り', respondent: '輸入業者の購買担当', findings: '件名: 見積もり\n［宛名］\n最小ロットは500箱です。', quotes: '', status: '未確認', review_note: '', created_at: at(15, 40), source: '調査アプリ', plan_item_id: 'rpD1' }],
+        photos: [{ id: 'oD1', product_name: '米菓 しょうゆ味', brand: '見本', price: 89, currency: 'THB', importer_name: 'Sample (Thailand) Co., Ltd.', note: '', created_at: at(13, 5), plan_item_id: 'rpD2', review_status: '未確認', review_note: '' }],
         priv: [{ record_table: 'research_records', record_id: 'rrD1', audio_path: 'demo', photo_paths: [], lat: 13.7466, lng: 100.5393, accuracy_m: 15, local_date: today(), captured_at: at(10, 12) },
+          { record_table: 'research_records', record_id: 'rrD3', audio_path: '', photo_paths: ['demo'], lat: null, lng: null, accuracy_m: null, local_date: today(), captured_at: at(9, 30) },
           { record_table: 'field_observations', record_id: 'oD1', audio_path: '', photo_paths: ['demo'], lat: 13.7563, lng: 100.5018, accuracy_m: 30, local_date: today(), captured_at: at(13, 5) }] };
       return;
     }
@@ -102,6 +104,8 @@ const db = {
     ]);
     for (const x of [t, r, o, v]) if (x.error) throw new Error(x.error.message);
     ST.det = { sid, tasks: t.data, records: r.data, photos: o.data, priv: v.data };
+    // 写真の確認の欄（v17）がまだ無い本番では、欄を出さない
+    ST.photoReview = !(o.data.length && !('review_status' in o.data[0]));
   },
   async signed(bucket, path) {
     if (ST.ctx.demo) throw new Error('デモには元のファイルがない。');
@@ -266,6 +270,9 @@ function tasksSec() {
 function detailHtml(D, who) {
   const pv = (table, id) => D.priv.find((p) => p.record_table === table && p.record_id === id);
   const loc = (p) => (p && p.lat != null ? `<span class="note">位置 ${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}${p.accuracy_m ? `（±${Math.round(p.accuracy_m)}m）` : ''}</span>` : '');
+  // 課題名（どの課題に付いた記録か）。資料・見本の写真は findings の先頭の印で分かる
+  const taskName = (key) => { const t = D.tasks.find((x) => x.task_key === key); return t ? `${t.kind}${t.target ? `（${t.target}）` : ''}` : ''; };
+  const MARK = '【資料・見本の写真】';
   const items = [...D.records.map((r) => ({ t: 'r', at: r.created_at, r, p: pv('research_records', r.id) })), ...D.photos.map((o) => ({ t: 'o', at: o.created_at || o.captured_at, o, p: pv('field_observations', o.id) }))].sort((a, b) => (b.at || '').localeCompare(a.at || ''));
   const days = [...new Set(D.priv.filter((p) => p.lat != null).map((p) => p.local_date))].sort().reverse();
   if (!ST.mapDay || !days.includes(ST.mapDay)) ST.mapDay = days[0] || '';
@@ -278,14 +285,16 @@ function detailHtml(D, who) {
    ${days.length ? `<div class="repfil"><label class="f" for="mapDay">日付</label><select id="mapDay">${days.map((d) => `<option${d === ST.mapDay ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select><span class="note">${D.priv.filter((p) => p.local_date === ST.mapDay && p.lat != null).length}件</span></div><div id="stMap" class="stmap" role="img" aria-label="記録した位置の地図"></div>` : '<p class="empty">位置の付いた記録はまだ無い。</p>'}
    <h3>記録（${items.length}件）</h3>
    ${items.length ? items.map((x) => x.t === 'r' ? `<article class="case rec" data-recid="${esc(x.r.id)}">
-      <div class="org"><b>${esc(x.r.kind)}</b>｜${esc(fmtTime(x.at))}${x.r.respondent ? `｜相手：${esc(x.r.respondent)}` : ''} ${loc(x.p)}</div>
-      ${x.r.quotes ? `<p class="subbody"><span class="note">発言：</span>${esc(x.r.quotes)}</p>` : ''}${x.r.findings ? `<p class="subbody">${esc(x.r.findings)}</p>` : ''}
+      <div class="org"><span class="tag ${x.r.status === '確認済み' ? 'ok' : x.r.status === '差し戻し' ? 'ng' : ''}">${esc(x.r.status)}</span> <b>${esc(x.r.kind)}${String(x.r.findings || '').startsWith(MARK) ? '・資料・見本の写真' : ''}</b>｜${esc(fmtTime(x.at))}${taskName(x.r.plan_item_id) ? `｜課題：${esc(taskName(x.r.plan_item_id))}` : ''}${x.r.respondent ? `｜相手：${esc(x.r.respondent)}` : ''} ${loc(x.p)}</div>
+      ${x.r.quotes ? `<p class="subbody"><span class="note">発言：</span>${esc(x.r.quotes)}</p>` : ''}${String(x.r.findings || '').replace(MARK, '').trim() ? `<p class="subbody">${esc(String(x.r.findings).replace(MARK, '').trim())}</p>` : ''}
       ${x.p?.audio_path ? `<div class="repplay"><button type="button" class="btn sm" data-aud="${esc(x.p.audio_path)}">録音を聞く</button></div>` : ''}
+      ${x.p?.photo_paths?.length ? `<div class="photos"><button type="button" class="btn sm" data-pho="${esc(x.p.photo_paths.join('|'))}">写真を見る（${x.p.photo_paths.length}枚）</button></div>` : ''}
       <div class="row"><select class="rSt" aria-label="確認の状況">${REVIEW.map((v) => `<option${v === x.r.status ? ' selected' : ''}>${v}</option>`).join('')}</select><input class="rNote" value="${esc(x.r.review_note || '')}" maxlength="1000" placeholder="差し戻しの理由（差し戻すときは必須）" aria-label="差し戻しの理由"><button type="button" class="btn sm" data-rsave>保存</button></div>
-     </article>` : `<article class="case rec">
-      <div class="org"><b>現地の写真</b>｜${esc(fmtTime(x.at))} ${loc(x.p)}</div>
+     </article>` : `<article class="case rec" data-obsid="${esc(x.o.id)}">
+      <div class="org"><span class="tag ${(x.o.review_status || '未確認') === '確認済み' ? 'ok' : x.o.review_status === '差し戻し' ? 'ng' : ''}">${esc(x.o.review_status || '未確認')}</span> <b>現地の写真</b>｜${esc(fmtTime(x.at))}${taskName(x.o.plan_item_id) ? `｜課題：${esc(taskName(x.o.plan_item_id))}` : ''} ${loc(x.p)}</div>
       <p class="subbody">${esc([x.o.product_name, x.o.brand, x.o.price != null ? `${x.o.price} ${x.o.currency || ''}` : '', x.o.importer_name ? `輸入者：${x.o.importer_name}` : '', x.o.note].filter(Boolean).join('｜') || '（読み取りなし）')}</p>
       ${x.p?.photo_paths?.length ? `<div class="photos"><button type="button" class="btn sm" data-pho="${esc(x.p.photo_paths.join('|'))}">写真を見る（${x.p.photo_paths.length}枚）</button></div>` : ''}
+      ${ST.photoReview === false ? '' : `<div class="row"><select class="pSt" aria-label="確認の状況">${REVIEW.map((v) => `<option${v === (x.o.review_status || '未確認') ? ' selected' : ''}>${v}</option>`).join('')}</select><input class="pNote" value="${esc(x.o.review_note || '')}" maxlength="1000" placeholder="差し戻しの理由（差し戻すときは必須）" aria-label="差し戻しの理由"><button type="button" class="btn sm" data-psave>保存</button></div>`}
      </article>`).join('') : '<p class="empty">まだ記録は無い。</p>'}
   </div>`;
 }
@@ -314,7 +323,7 @@ function templateSec() {
   if (ST.taskReady === false) return '';
   return `<section class="stsec">
    <h2>標準の調査計画（設定）</h2>
-   <p class="note">担当企業の調査計画が空のとき「標準の調査計画を入れる」で写す中身。目標件数と中身はここで変えられる（写したあとの計画は、参加企業の画面で企業ごとに直す）。課題は 前提知識 → 机上調査 → 店頭調査 → 聞き取り → まとめ の順に開く。</p>
+   <p class="note">担当企業の調査計画が空のとき「標準の調査計画を入れる」で写す中身。目標件数と中身はここで変えられる（写したあとの計画は、参加企業の画面で企業ごとに直す）。課題は 前提知識 → 机上調査 → （店頭調査・聞き取りは「順」の小さい順）→ まとめ の順に開く。「順」を変えると、これから写す計画の順番が変わる（もう写した企業の計画は、参加企業の画面で直す）。</p>
    <div class="tscroll"><table class="sttable"><thead><tr><th>種類</th><th>相手</th><th>調べること</th><th>目標件数</th><th>順</th><th></th></tr></thead><tbody>
     ${[...ST.template, { id: '' }].map((t) => `<tr data-ptid="${esc(t.id)}"><td><select class="ptKind" aria-label="種類">${PKINDS.map((k) => `<option${k === (t.kind || '机上調査') ? ' selected' : ''}>${k}</option>`).join('')}</select></td>
      <td><input class="ptTarget" value="${esc(t.target || '')}" maxlength="40" aria-label="相手"></td><td><input class="ptTopic" value="${esc(t.topic || '')}" maxlength="200" aria-label="調べること"></td>
@@ -376,7 +385,7 @@ async function onClick(e) {
       const box = t.parentElement;
       try {
         if (t.dataset.aud) { const url = await db.signed('student-audio', t.dataset.aud); box.innerHTML = `<audio controls autoplay src="${esc(url)}"></audio>`; }
-        else { const urls = []; for (const p of t.dataset.pho.split('|')) urls.push(await db.signed('student-photos', p)); box.innerHTML = urls.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="現地の写真" loading="lazy"></a>`).join(''); }
+        else { const urls = []; for (const p of t.dataset.pho.split('|')) urls.push(await db.signed('student-photos', p)); box.innerHTML = urls.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="記録の写真" loading="lazy"></a>`).join(''); }
       } catch (err) { box.insertAdjacentHTML('beforeend', `<span class="note">開けなかった：${esc(err.message)}</span>`); }
       return;
     }
@@ -406,6 +415,16 @@ async function onClick(e) {
       const doc = { status, review_note: note, reviewed_by: ST.ctx.email(), reviewed_at: new Date().toISOString() };
       await db.write('research_records', 'update', doc, { id: ra.dataset.recid });
       Object.assign(ST.det.records.find((r) => r.id === ra.dataset.recid), doc); render(); return;
+    }
+    // 現地の写真の確認（v17）
+    const pa = t.closest('[data-obsid]');
+    if (pa && t.hasAttribute('data-psave')) {
+      const review_status = pa.querySelector('.pSt').value, review_note = pa.querySelector('.pNote').value.trim();
+      if (review_status === '差し戻し' && !review_note) { pa.querySelector('.pNote').focus(); pa.querySelector('.pNote').placeholder = '差し戻しの理由（必須）'; return; }
+      const doc = { review_status, review_note, reviewed_by: ST.ctx.email(), reviewed_at: new Date().toISOString() };
+      try { await db.write('field_observations', 'update', doc, { id: pa.dataset.obsid }); }
+      catch (err) { msg(/review_status/.test(err.message) ? '写真の確認の欄がまだ無い。管理者が supabase/v17_record_review.sql を流すと使える。' : '保存できなかった：' + err.message); return; }
+      Object.assign(ST.det.photos.find((o) => o.id === pa.dataset.obsid), doc); render(); return;
     }
     const pt = t.closest('tr[data-ptid]');
     if (pt && (t.hasAttribute('data-ptsave') || t.hasAttribute('data-ptdel'))) {
