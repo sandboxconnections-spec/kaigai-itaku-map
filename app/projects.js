@@ -417,7 +417,7 @@ function openDetail(pid) {
   const prog = (p.program || '').replace(/^\d{4}年度\s*/, '');
   d.innerHTML = `<div class="dhead"><h2>${esc(p.client_name)}</h2><button class="btn" data-dclose aria-label="閉じる">×</button></div>
     <p class="dmeta">${[p.fiscal_year ? p.fiscal_year + '年度' : '', prog, p.industry, p.product_name].filter(Boolean).map(esc).join('｜')}</p>
-    <div class="row dact"><button class="btn primary" data-dedit="${esc(pid)}">編集する</button>${RUN.includes(p.stage) || g.items ? `<button class="btn" data-drec="${esc(pid)}">調査の記録（${g.done}/${g.goal}件）</button>` : ''}${/^https?:\/\//.test(p.report_url || '') ? `<a class="btn" href="${esc(p.report_url)}" target="_blank" rel="noopener">報告書・資料を開く</a>` : ''}${RUN.includes(p.stage) || p.stage === '納品完了' ? `<button class="btn" data-ddeck="${esc(pid)}">営業資料（日・英）</button>` : ''}</div>
+    <div class="row dact"><button class="btn primary" data-dedit="${esc(pid)}">編集する</button>${RUN.includes(p.stage) || g.items ? `<button class="btn" data-drec="${esc(pid)}">調査の記録（${g.done}/${g.goal}件）</button>` : ''}${/^https?:\/\//.test(p.report_url || '') ? `<a class="btn" href="${esc(p.report_url)}" target="_blank" rel="noopener">報告書・資料を開く</a>` : ''}${RUN.includes(p.stage) || p.stage === '納品完了' ? `<button class="btn" data-ddeck="${esc(pid)}">営業資料（日・英）</button>` : ''}<button class="btn" data-dbrief="${esc(pid)}">概況ブリーフ（AI）</button></div>
     <div class="dgrid">
       <section class="dmap" aria-label="調査した国"><svg id="dtWorld" class="wmap" preserveAspectRatio="xMidYMid slice" role="img" aria-label="調査した国：${esc(ctys.join('、') || '未記入')}"></svg>
         <p class="legend">調査した国：<b>${esc(ctys.join('、') || '未記入')}</b>${p.city ? `（${esc(p.city)}）` : ''}</p></section>
@@ -447,6 +447,7 @@ function openDetail(pid) {
       const ed = e.target.closest('[data-dedit]'); if (ed) { d.close(); openEditor(ed.dataset.dedit); return; }
       const rc = e.target.closest('[data-drec]'); if (rc) { d.close(); P.view = 'rec'; P.recPid = rc.dataset.drec; render(); document.querySelector('.pviews')?.scrollIntoView({ block: 'start' }); return; }
       const og = e.target.closest('[data-ovgo]'); if (og) { d.close(); goOv(og.dataset.ovgo); }
+      const bf = e.target.closest('[data-dbrief]'); if (bf) { const pj = proj(bf.dataset.dbrief); d.close(); import('./brief.js').then((m) => m.openBriefs(P.ctx, pj, countriesOf(pj))).catch((err) => alertNote('概況ブリーフを開けなかった：' + err.message)); }
       const dk = e.target.closest('[data-ddeck]'); if (dk) { const pj = proj(dk.dataset.ddeck); d.close(); import('./deck.js').then((m) => m.openDeck(P.ctx, pj, recsOf(pj.id), countriesOf(pj))).catch((err) => alertNote('営業資料を開けなかった：' + err.message)); }
     });
   }

@@ -449,3 +449,20 @@ dialog.deckdlg{max-width:1180px;width:96vw}
 .drb{font-size:14px;margin:4px 0}
 .dkform .jaleft{outline:3px solid #FEF56C;outline-offset:1px;background:#FFFDE6}
 .dsel input[type=checkbox]{width:22px;height:22px;min-height:0;margin:0}
+/* 概況ブリーフ（v18） */
+.tag.ok{background:#DDF3E4;color:#1B6B3A;font-weight:700}.tag.ng{background:#FBE1DF;color:#B3261E;font-weight:700}
+.bfform{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px;margin:12px 0;padding:12px;border:2px solid var(--ink);border-radius:12px}
+.bfform .wide{grid-column:1/-1}.bfform input,.bfform select,.bfform textarea{width:100%}
+.bfgrid{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:16px;align-items:start}
+.bfgrid h3{font-size:16px;margin:8px 0}
+.bflist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.bfitem{width:100%;text-align:left;border:1px solid var(--c0);border-radius:10px;background:var(--card);padding:8px 10px;cursor:pointer;line-height:1.5;color:inherit;font:inherit;font-size:14px}
+.bfitem.cur{border:2px solid var(--ink)}
+.bfview{border:2px solid var(--ink);border-radius:12px;padding:14px 16px}
+.bfwarn{background:var(--yel);color:#231F20;border-radius:8px;padding:6px 10px;font-size:14px;font-weight:700}
+.bfbody h3{font-size:17px;margin:14px 0 6px;border-left:5px solid var(--ink);padding-left:8px}
+.bfbody ul{margin:0 0 6px;padding-left:20px}.bfbody li,.bfbody p{line-height:1.7;margin:2px 0}
+.bfref a{font-size:11px;text-decoration:none;margin-left:1px}
+.bfsrc{padding-left:0;list-style:none;font-size:14px;display:grid;gap:6px}.bfsrc li{border-radius:6px;padding:2px 4px}.bfsrc li.hit{background:var(--yel)}
+.bfquote{color:var(--sub);font-size:13px}
+@media(max-width:760px){.bfform{grid-template-columns:1fr}.bfgrid{grid-template-columns:1fr}}

@@ -14,13 +14,18 @@
 //   3) 営業資料の英語の下訳（段階4。メンバーだけ。学生は使えない）
 //      { mode: "translate", texts: { "<欄の場所>": "日本語の文", … } }
 //      返す：{ texts: { "<欄の場所>": "English", … } }。文の中の [#記録ID] はそのまま残す
+//   4) 概況ブリーフ（AIの下調べ。メンバーだけ。学生は使えない。v18 が要る）
+//      { mode: "brief", project_id, topic_kind: "国の概況"|"業界・商品"|"企業", country, subject, focus, max_searches }
+//      Claude のWeb検索で調べ、出典つきでまとめ、research_briefs に「未確認」で1行入れて、その行を返す
+//      返す：{ id, …, body: { blocks: [{ text, cites: [番号] }], sources: [{ n, url, title, cited_text }] }, queries, searches }
+//      月の上限（Secrets の BRIEF_MONTHLY_LIMIT。無ければ 60 件）を超えると断る
 //
 //  見えない決まり（PASSAGE と同じにする）
 //   - 画像は送る前に長辺1600px・品質70に縮める（画面側）。ここでは base64 で 7,000,000字を超えたら断る
 //   - Anthropic が混んでいるとき（429・5xx）は最大3回やり直す
 //   - モデルは PASSAGE と同じ claude-haiku-4-5
 //
-//  要る秘密（Edge Functions の Secrets。値はチャットに貼らない）：ANTHROPIC_API_KEY
+//  要る秘密（Edge Functions の Secrets。値はチャットに貼らない）：ANTHROPIC_API_KEY（任意：BRIEF_MONTHLY_LIMIT）
 //  自動で入るもの：SUPABASE_URL・SUPABASE_ANON_KEY
 // ============================================================================
 
@@ -120,13 +125,13 @@ export async function requireMember(req: Request, env: Env, f: Fetch) {
 }
 
 // 営業資料の下訳はメンバー（admin・partner）だけ。本体の is_member() で確かめる
-export async function requireStaff(token: string, env: Env, f: Fetch) {
+export async function requireStaff(token: string, env: Env, f: Fetch, what = "営業資料の下訳") {
   const r = await f(`${env.get("SUPABASE_URL")}/rest/v1/rpc/is_member`, {
     method: "POST",
     headers: { apikey: env.get("SUPABASE_ANON_KEY")!, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: "{}",
   });
-  if (!r.ok || (await r.json()) !== true) throw new HttpError(403, "営業資料の下訳は、メンバーだけが使えます。");
+  if (!r.ok || (await r.json()) !== true) throw new HttpError(403, `${what}は、メンバーだけが使えます。`);
 }
 
 // ---- 営業資料の下訳（段階4）--------------------------------------------------------
@@ -162,6 +167,118 @@ export function normalizeTranslation(entries: [string, string][], e: Record<stri
     out[k] = en;
   }
   return { texts: out };
+}
+
+// ---- 概況ブリーフ（AIの下調べ）------------------------------------------------------
+export const BRIEF_KINDS = ["国の概況", "業界・商品", "企業"] as const;
+export const BRIEF_DEFAULT_SEARCHES = 8, BRIEF_MAX_SEARCHES = 12, BRIEF_DEFAULT_MONTHLY = 60;
+const BRIEF_MAX_ROUNDS = 4;   // pause_turn のつづきを頼む回数の上限
+const BRIEF_SYSTEM = [
+  "あなたは、日本の中小企業の海外進出（主にタイ・インド・ベトナム）を支援する会社のリサーチャーです。",
+  "Web検索で調べ、営業担当が最初に読む「概況ブリーフ」を日本語でまとめます。読み手は社内の運営メンバーで、内容はあとで人が確かめます。",
+  "決まり：",
+  "- 書くことは、検索で見つけた情報にもとづけ、出典を付ける。検索結果に無いことは書かない。自分の考えを書くときは文末に「（推測）」と付ける。",
+  "- 数字には年と出どころを添える。3年より古い情報は、古いと書く。",
+  "- 政府・公的機関（JETRO・各国の省庁・統計局）、業界団体、主要な報道を優先する。個人のブログやまとめサイトは使わない。",
+  "- 公人を除く人の名前、電話番号、メールアドレスは書かない。",
+  "- 前置き（「調べます」など）や、あいさつは書かない。",
+  "形（見出しは「## 」で始める。各節は箇条書き「- 」で3〜6行。全体で1,500字くらいまで）：",
+  "## 要点（3行）", "## 市場と需要", "## 規制・手続き（輸入・表示・認証・関税）", "## 競合と流通", "## 最近の動き（日付つき・新しい順）", "## まだ確かめること（担当者が現地や当局に確認すべき点）",
+].join("\n");
+const BRIEF_KIND_NOTE: Record<string, string> = {
+  "国の概況": "国全体の経済・消費・日本製品の受け止め方・輸入の制度を中心に。",
+  "業界・商品": "その業界・商品の市場規模、売れ筋、価格帯、主な輸入者と小売、規制（表示・認証・成分）を中心に。",
+  "企業": "企業の公開情報（事業内容・規模・取扱商品・取引先・最近のニュース）だけを調べる。個人に関することは書かない。",
+};
+const clip = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
+export function checkBrief(body: Record<string, unknown>) {
+  const project_id = clip(body.project_id, 40);
+  if (!/^[A-Za-z0-9_-]{3,40}$/.test(project_id)) throw new HttpError(400, "参加企業（project_id）を送ってください。");
+  const topic_kind = String(body.topic_kind ?? "");
+  if (!(BRIEF_KINDS as readonly string[]).includes(topic_kind)) throw new HttpError(400, `調べる種類は ${BRIEF_KINDS.map((k) => `「${k}」`).join("")} のどれかです。`);
+  const country = clip(body.country, 40), subject = clip(body.subject, 100), focus = clip(body.focus, 300);
+  if (!country && !subject) throw new HttpError(400, "国か、調べる対象を入れてください。");
+  if (topic_kind !== "国の概況" && !subject) throw new HttpError(400, "調べる対象（業界・商品名・企業名）を入れてください。");
+  const n = Number(body.max_searches);
+  const max_searches = Number.isFinite(n) ? Math.max(1, Math.min(BRIEF_MAX_SEARCHES, Math.round(n))) : BRIEF_DEFAULT_SEARCHES;
+  return { project_id, topic_kind, country, subject, focus, max_searches };
+}
+export function briefRequest(b: ReturnType<typeof checkBrief>, model = MODEL) {
+  const ask = [`調べる種類：${b.topic_kind}（${BRIEF_KIND_NOTE[b.topic_kind]}）`, `国：${b.country || "（指定なし）"}`, `対象：${b.subject || "（国全体）"}`];
+  if (b.focus) ask.push(`特に知りたいこと：${b.focus}`);
+  ask.push(`今日の日付：${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)}。上の形で、出典つきでまとめてください。`);
+  return {
+    model, max_tokens: 4000, system: BRIEF_SYSTEM,
+    tools: [{ type: "web_search_20250305", name: "web_search", max_uses: b.max_searches }],
+    messages: [{ role: "user", content: ask.join("\n") }],
+  };
+}
+// 連絡先の形（メール・「TEL：」などの後の番号）は消す。統計の数字は消さない
+const CONTACT = /(?:TEL|Tel|tel|Phone|phone|電話|ＴＥＬ|FAX|Fax|fax|ＦＡＸ)\s*[:：.]?\s*\+?[\d\s().-]{8,}\d/g;
+export const scrubContact = (t: string) => t.replace(MAIL, "").replace(CONTACT, "");
+type Block = { type: string; text?: string; input?: { query?: string }; content?: unknown; citations?: { type?: string; url?: string; title?: string; cited_text?: string }[] };
+// 返ってきた中身から、最後の検索より後の文（＝まとめ）と、出典の一覧を作る。出典の番号は、出てきた順
+export function assembleBrief(content: Block[]) {
+  const queries: string[] = [], errors: string[] = [];
+  let last = -1;
+  content.forEach((b, i) => {
+    if (b.type === "server_tool_use") { last = i; if (b.input?.query) queries.push(String(b.input.query).slice(0, 200)); }
+    if (b.type === "web_search_tool_result") {
+      last = i;
+      const c = b.content as { type?: string; error_code?: string } | unknown[];
+      if (c && !Array.isArray(c) && c.type === "web_search_tool_result_error") errors.push(String(c.error_code ?? "unknown"));
+    }
+  });
+  const nums = new Map<string, number>(); const sources: { n: number; url: string; title: string; cited_text: string }[] = [];
+  const blocks: { text: string; cites: number[] }[] = [];
+  for (const b of content.slice(last + 1)) {
+    if (b.type !== "text" || !b.text) continue;
+    const cites: number[] = [];
+    for (const c of b.citations ?? []) {
+      if (c.type && c.type !== "web_search_result_location") continue;
+      const url = String(c.url ?? ""); if (!/^https?:\/\//.test(url)) continue;
+      if (!nums.has(url)) { nums.set(url, nums.size + 1); sources.push({ n: nums.size, url, title: String(c.title ?? "").slice(0, 200), cited_text: scrubContact(String(c.cited_text ?? "")).slice(0, 300) }); }
+      const n = nums.get(url)!; if (!cites.includes(n)) cites.push(n);
+    }
+    blocks.push({ text: scrubContact(b.text), cites });
+  }
+  return { blocks, sources, queries, errors };
+}
+const rest = (env: Env, token: string, extra: Record<string, string> = {}) => ({ apikey: env.get("SUPABASE_ANON_KEY")!, Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...extra });
+async function briefsThisMonth(token: string, env: Env, f: Fetch) {
+  const r = await f(`${env.get("SUPABASE_URL")}/rest/v1/rpc/research_briefs_this_month`, { method: "POST", headers: rest(env, token), body: "{}" });
+  if (r.status === 404) throw new HttpError(503, "概況ブリーフの表がまだありません。管理者が supabase/v18_research_briefs.sql を流すと使えます。");
+  if (!r.ok) throw new HttpError(502, `今月の件数を確かめられませんでした（${r.status}）。`);
+  const n = await r.json();
+  if (typeof n !== "number") throw new HttpError(403, "概況ブリーフは、メンバーだけが使えます。");
+  return n;
+}
+export async function runBrief(body: Record<string, unknown>, token: string, apiKey: string, env: Env, f: Fetch) {
+  await requireStaff(token, env, f, "概況ブリーフ");
+  const b = checkBrief(body);
+  const limit = Math.max(1, Number(env.get("BRIEF_MONTHLY_LIMIT")) || BRIEF_DEFAULT_MONTHLY);
+  const used = await briefsThisMonth(token, env, f);
+  if (used >= limit) throw new HttpError(429, `今月の概況ブリーフは上限（${limit}件）に達しました。来月まで待つか、管理者に上限の変更を頼んでください。`);
+  const req = briefRequest(b) as Record<string, unknown> & { messages: { role: string; content: unknown }[] };
+  const content: Block[] = []; const usage = { input_tokens: 0, output_tokens: 0, searches: 0 };
+  for (let round = 0; round < BRIEF_MAX_ROUNDS; round++) {
+    const data = await callAnthropic(apiKey, JSON.stringify(req), f) as { stop_reason?: string; content?: Block[]; usage?: { input_tokens?: number; output_tokens?: number; server_tool_use?: { web_search_requests?: number } } };
+    if (data.stop_reason === "refusal") throw new HttpError(422, "この題は安全上の理由で調べられませんでした。題を変えてお試しください。");
+    content.push(...(data.content ?? []));
+    usage.input_tokens += data.usage?.input_tokens ?? 0; usage.output_tokens += data.usage?.output_tokens ?? 0; usage.searches += data.usage?.server_tool_use?.web_search_requests ?? 0;
+    if (data.stop_reason !== "pause_turn") break;
+    req.messages = [...req.messages, { role: "assistant", content: data.content ?? [] }];   // 止まったところから続けてもらう（中身は変えずに返す）
+  }
+  const a = assembleBrief(content);
+  if (!a.blocks.some((x) => x.text.trim())) throw new HttpError(502, `まとめを受け取れませんでした${a.errors.length ? `（検索のエラー：${a.errors.join("・")}）` : ""}。もう一度お試しください。`);
+  if (!a.sources.length) throw new HttpError(502, "出典の付いたまとめを受け取れませんでした。題を具体的にして、もう一度お試しください。");
+  const row = { project_id: b.project_id, country: b.country, topic_kind: b.topic_kind, subject: b.subject, focus: b.focus,
+    body: { blocks: a.blocks, sources: a.sources, search_errors: a.errors }, queries: a.queries, searches: usage.searches,
+    input_tokens: usage.input_tokens, output_tokens: usage.output_tokens, model: String(req.model) };
+  const r = await f(`${env.get("SUPABASE_URL")}/rest/v1/research_briefs`, { method: "POST", headers: rest(env, token, { Prefer: "return=representation" }), body: JSON.stringify(row) });
+  if (!r.ok) throw new HttpError(502, `まとめはできましたが、保存できませんでした（${r.status} ${(await r.text()).slice(0, 200)}）。`);
+  const saved = await r.json();
+  return Array.isArray(saved) ? saved[0] : saved;
 }
 
 function checkImage(b64: unknown, media: unknown) {
@@ -253,6 +370,8 @@ export async function handle(req: Request, env: Env = Deno.env, f: Fetch = fetch
       }), f);
       return json(normalizeTranslation(entries, parseModel(data)));
     }
+
+    if (body.mode === "brief") return json(await runBrief(body, token, apiKey, env, f));
 
     if (body.mode === "field_survey") {
       const imgs = Array.isArray(body.images) ? body.images as Record<string, unknown>[] : [];

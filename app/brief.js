@@ -1,0 +1,181 @@
+// 概況ブリーフ（AIの下調べ・出典つき）：参加企業ごとに、国・業界・企業の概況を AI がWeb・ニュースを調べてまとめる
+// 作るのは Edge Function ocr-extract の mode "brief"（保存もそこで行う。v18 の表 research_briefs）
+// 決まり：
+//   - AIの下書き。人が出典を開いて確かめ、「確認済み」にしてから資料に使う
+//   - 見られるのはメンバーだけ。学生には見えない（学生の机上調査の代わりにはしない）
+//   - 送るのは、この画面の欄に入れた文だけ。学生の情報は送らない
+import { esc } from './worldmap.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const KINDS = ['国の概況', '業界・商品', '企業'];
+const REVIEW = ['未確認', '確認済み', '差し戻し'];
+// 費用の目安（要確認）：Web検索は1,000回で10ドル。文章は claude-haiku-4-5 の料金（入力 100万トークンで1ドル・出力 5ドル）。1ドル150円で計算
+const YEN = 150, PER_SEARCH = 0.01, PER_IN = 1 / 1e6, PER_OUT = 5 / 1e6;
+export const costYen = (b) => Math.round(((b.searches || 0) * PER_SEARCH + (b.input_tokens || 0) * PER_IN + (b.output_tokens || 0) * PER_OUT) * YEN);
+const B = { ctx: null, project: null, list: [], cur: null, busy: false };
+
+// ---- まとめを画面の形にする（見出し「## 」・箇条書き「- 」・出典の番号）----
+const MARK = /⟦([\d,]+)⟧/g;
+export function joinBlocks(blocks = []) { return blocks.map((b) => (b.text || '') + (b.cites?.length ? `⟦${b.cites.join(',')}⟧` : '')).join(''); }
+export function renderBody(body, { idPrefix = 'bf' } = {}) {
+  const sup = (s) => s.replace(MARK, (_, ns) => ns.split(',').map((n) => `<sup class="bfref"><a href="#${idPrefix}-src-${n}">[${n}]</a></sup>`).join(''));
+  const out = []; let ul = false;
+  for (const raw of joinBlocks(body?.blocks).split('\n')) {
+    const line = raw.trim();
+    const li = /^[-・*]\s+/.test(line);
+    if (ul && !li) { out.push('</ul>'); ul = false; }
+    if (!line) continue;
+    if (/^#{1,4}\s+/.test(line)) out.push(`<h3>${sup(esc(line.replace(/^#{1,4}\s+/, '')))}</h3>`);
+    else if (li) { if (!ul) { out.push('<ul>'); ul = true; } out.push(`<li>${sup(esc(line.replace(/^[-・*]\s+/, '')))}</li>`); }
+    else out.push(`<p>${sup(esc(line))}</p>`);
+  }
+  if (ul) out.push('</ul>');
+  return out.join('');
+}
+// 貼り付け用の文（前提知識の学習キットや営業資料の下書きに）。出典は [番号] と、最後の一覧
+export function plainText(b) {
+  const head = `【概況ブリーフ・${b.status || '未確認'}】${b.topic_kind}｜${b.country || '国の指定なし'}${b.subject ? `｜${b.subject}` : ''}（${(b.created_at || '').slice(0, 10)}・AIの下書き）`;
+  const text = joinBlocks(b.body?.blocks).replace(MARK, (_, ns) => ns.split(',').map((n) => `[${n}]`).join(''));
+  const src = (b.body?.sources || []).map((s) => `[${s.n}] ${s.title || ''} ${s.url}`).join('\n');
+  return `${head}\n\n${text.trim()}\n\n出典\n${src}`;
+}
+
+// ---- デモ（架空の見本。本番に通信しない）----
+const demoBrief = (p, f) => ({
+  id: 'rbDEMO' + Math.random().toString(36).slice(2, 6), project_id: p.id, country: f.country, topic_kind: f.topic_kind, subject: f.subject, focus: f.focus,
+  status: '未確認', review_note: '', reviewed_by: '', created_by: 'demo', created_at: new Date().toISOString(), model: 'claude-haiku-4-5（デモ）', searches: 6, input_tokens: 42000, output_tokens: 1900,
+  queries: [`${f.country} ${f.subject || ''} 市場`.trim(), `${f.country} 食品 輸入 登録`, `${f.country} ${f.subject || ''} news`.trim()],
+  body: {
+    blocks: [
+      { text: '## 要点（3行）\n- これはデモ用の架空のまとめです。本番では、AIがWebとニュースを調べ、文ごとに出典を付けます', cites: [1] },
+      { text: '\n- 出典の番号を押すと、下の「出典」に移ります。必ず元のページを開いて確かめてください', cites: [2] },
+      { text: '\n- 確かめたら「確認済み」にします。誤りがあれば「差し戻し」と理由を残します', cites: [] },
+      { text: '\n## 市場と需要\n- （デモ）日本の調味料は都市部の中間層で伸びている、という形で数字と年が入ります', cites: [1] },
+      { text: '\n## 規制・手続き（輸入・表示・認証・関税）\n- （デモ）食品の輸入には、輸入者の登録と現地語の表示が要る、という形で入ります', cites: [2] },
+      { text: '\n## 競合と流通\n- （デモ）日系スーパーと現地の大手スーパーの2つの流れがある、という形で入ります', cites: [3] },
+      { text: '\n## 最近の動き（日付つき・新しい順）\n- （デモ）2026年◯月：…という報道（日付つき）', cites: [3] },
+      { text: '\n## まだ確かめること（担当者が現地や当局に確認すべき点）\n- 表示の決まりの最新版（当局の告示）\n- 主な輸入者の取扱の条件（推測）', cites: [] },
+    ],
+    sources: [
+      { n: 1, url: 'https://example.org/market', title: '（デモ）市場の統計の見本ページ', cited_text: '見本の引用：市場は伸びている…' },
+      { n: 2, url: 'https://example.org/regulation', title: '（デモ）輸入の手続きの見本ページ', cited_text: '見本の引用：輸入者の登録が必要…' },
+      { n: 3, url: 'https://example.org/news', title: '（デモ）ニュースの見本ページ', cited_text: '見本の引用：大手スーパーが…' },
+    ],
+  },
+});
+
+// ---- 読み書き ----
+const store = {
+  async load(pid) {
+    if (B.ctx.demo) return B.list.filter((x) => x.project_id === pid);
+    const { data, error } = await B.ctx.sb.from('research_briefs').select('*').eq('project_id', pid).order('created_at', { ascending: false });
+    if (error) throw error; return data || [];
+  },
+  async run(form) {
+    if (B.ctx.demo) { await new Promise((r) => setTimeout(r, 600)); const b = demoBrief(B.project, form); B.list.unshift(b); return b; }
+    const { data, error } = await B.ctx.sb.functions.invoke('ocr-extract', { body: { mode: 'brief', project_id: B.project.id, ...form } });
+    if (error) {
+      let m = error.message || '';
+      try { const j = await error.context?.json?.(); if (j?.error) m = j.error; } catch { /* 本文が読めないときは上の文のまま */ }
+      throw new Error(m);
+    }
+    if (data?.error) throw new Error(data.error);
+    return data;
+  },
+  async review(id, status, note) {
+    if (B.ctx.demo) { const b = B.list.find((x) => x.id === id); Object.assign(b, { status, review_note: note, reviewed_by: 'demo', reviewed_at: new Date().toISOString() }); return b; }
+    const { data, error } = await B.ctx.sb.from('research_briefs').update({ status, review_note: note }).eq('id', id).select().single();
+    if (error) throw error; return data;
+  },
+};
+
+// ---- 画面 ----
+const tagOf = (s) => `<span class="tag ${s === '確認済み' ? 'ok' : s === '差し戻し' ? 'ng' : ''}">${esc(s || '未確認')}</span>`;
+function listHtml() {
+  if (!B.list.length) return '<p class="note">まだ無い。上で題を決めて「調べてまとめる」を押す。</p>';
+  return `<ul class="bflist">${B.list.map((b) => `<li><button type="button" class="bfitem${B.cur?.id === b.id ? ' cur' : ''}" data-bfopen="${esc(b.id)}">${tagOf(b.status)} <b>${esc(b.topic_kind)}</b>｜${esc(b.country || '国なし')}${b.subject ? `｜${esc(b.subject)}` : ''}<span class="note">　${esc((b.created_at || '').slice(0, 10))}・出典${(b.body?.sources || []).length}件</span></button></li>`).join('')}</ul>`;
+}
+function viewHtml(b) {
+  if (!b) return '';
+  const src = (b.body?.sources || []).map((s) => {
+    let host = ''; try { host = new URL(s.url).hostname; } catch { /* 形のちがうURLは出さない */ }
+    return `<li id="bf-src-${s.n}"><b>[${s.n}]</b> <a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title || s.url)}</a> <span class="note">${esc(host)}</span>${s.cited_text ? `<br><span class="bfquote">「${esc(s.cited_text)}」</span>` : ''}</li>`;
+  }).join('');
+  const errs = b.body?.search_errors?.length ? `｜検索のエラー：${esc(b.body.search_errors.join('・'))}` : '';
+  return `<article class="bfview" aria-label="概況ブリーフの中身">
+    <div class="org">${tagOf(b.status)} <b>${esc(b.topic_kind)}</b>｜${esc(b.country || '国なし')}${b.subject ? `｜${esc(b.subject)}` : ''}｜${esc((b.created_at || '').slice(0, 16).replace('T', ' '))}・${esc(b.created_by || '')}</div>
+    ${b.focus ? `<p class="note">知りたいこと：${esc(b.focus)}</p>` : ''}
+    <p class="bfwarn">AIの下書き。数字・制度・日付は、必ず出典を開いて確かめてから使う。${b.status === '差し戻し' && b.review_note ? `<br>差し戻しの理由：${esc(b.review_note)}` : ''}</p>
+    <div class="bfbody">${renderBody(b.body)}</div>
+    <h3>出典</h3><ol class="bfsrc">${src}</ol>
+    <details><summary>調べた言葉・費用の目安</summary><p class="note">検索 ${b.searches || 0}回｜文章 入力${(b.input_tokens || 0).toLocaleString()}・出力${(b.output_tokens || 0).toLocaleString()}トークン｜約${costYen(b)}円（目安・要確認）｜${esc(b.model || '')}${errs}</p><ul>${(b.queries || []).map((q) => `<li>${esc(q)}</li>`).join('')}</ul></details>
+    <div class="row dact">
+      <select id="bfSt" aria-label="確認の状況">${REVIEW.map((v) => `<option${v === (b.status || '未確認') ? ' selected' : ''}>${v}</option>`).join('')}</select>
+      <input id="bfNote" value="${esc(b.review_note || '')}" maxlength="300" placeholder="差し戻しの理由（差し戻すときは必須）" aria-label="差し戻しの理由">
+      <button type="button" class="btn" id="bfSave">確認の状況を保存</button>
+      <button type="button" class="btn" id="bfCopy">文をコピー（出典つき）</button>
+    </div>
+  </article>`;
+}
+function paint() {
+  const d = $('#dBrief'); if (!d) return;
+  $('#bfList').innerHTML = listHtml();
+  $('#bfView').innerHTML = viewHtml(B.cur);
+}
+function readForm() {
+  return { topic_kind: $('#bfKind').value, country: $('#bfCty').value.trim(), subject: $('#bfSubj').value.trim(), focus: $('#bfFocus').value.trim(), max_searches: Number($('#bfMax').value) };
+}
+
+export async function openBriefs(ctx, project, countries) {
+  Object.assign(B, { ctx, project, cur: null });
+  let d = $('#dBrief');
+  if (!d) { d = document.createElement('dialog'); d.id = 'dBrief'; d.className = 'wide'; d.setAttribute('aria-label', '概況ブリーフ'); document.body.appendChild(d); }
+  d.innerHTML = '<p class="note">読み込んでいます…</p>'; d.showModal();
+  try { B.list = await store.load(project.id); } catch (e) {
+    d.innerHTML = `<p class="note">概況ブリーフを読み込めなかった：${esc(e.message)}。管理者が <code>supabase/v18_research_briefs.sql</code> を流すと使える。</p><button class="btn" data-bfclose>閉じる</button>`;
+    d.querySelector('[data-bfclose]').onclick = () => d.close(); return;
+  }
+  B.cur = B.list[0] || null;
+  const cs = countries.length ? countries : [project.country || ''];
+  d.innerHTML = `<div class="dhead"><h2>概況ブリーフ（AIの下調べ）</h2><button class="btn" data-bfclose aria-label="閉じる">×</button></div>
+    <p class="dmeta">${esc(project.client_name)}｜AIがWeb・ニュースを調べ、出典つきでまとめる。メンバーだけが見られる（学生には見えない）。</p>
+    <form id="bfForm" class="bfform">
+      <div><label class="f" for="bfKind">調べる種類</label><select id="bfKind">${KINDS.map((k) => `<option>${k}</option>`).join('')}</select></div>
+      <div><label class="f" for="bfCty">国</label><input id="bfCty" list="bfCtyList" value="${esc(cs[0] || '')}" maxlength="40"><datalist id="bfCtyList">${cs.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></div>
+      <div><label class="f" for="bfSubj">対象（業界・商品名・企業名）</label><input id="bfSubj" maxlength="100" placeholder="例：日本茶（緑茶）／現地の輸入業者の名前" value="${esc(project.product_name || '')}"></div>
+      <div class="wide"><label class="f" for="bfFocus">特に知りたいこと（任意）</label><textarea id="bfFocus" maxlength="300" rows="2" placeholder="例：輸入の登録と表示の決まり、価格帯、主な輸入者"></textarea></div>
+      <div><label class="f" for="bfMax">検索の回数（上限）</label><select id="bfMax"><option value="4">4回（速い・浅い）</option><option value="8" selected>8回（ふつう）</option><option value="12">12回（深い）</option></select></div>
+      <div class="wide"><p class="note">送られるのは上の欄の文だけ（学生の情報は送らない）。<b>参加企業の社名や未公開の商品を入れてよいかは、企業との取り決め（秘密保持）を確かめてから</b>。1件あたり数十円程度（目安）。1〜2分かかる。</p>
+      <button type="submit" class="btn primary" id="bfRun">調べてまとめる</button> <span class="note" id="bfMsg" role="status"></span></div>
+    </form>
+    <div class="bfgrid"><aside><h3>これまでのブリーフ</h3><div id="bfList"></div></aside><div id="bfView"></div></div>`;
+  paint();
+  if (d.dataset.wired) return; d.dataset.wired = '1';
+  d.addEventListener('submit', async (e) => {
+    if (e.target.id !== 'bfForm') return; e.preventDefault();
+    if (B.busy) return;
+    const msg = $('#bfMsg'); const f = readForm();
+    if (f.topic_kind !== '国の概況' && !f.subject) { msg.textContent = '対象（業界・商品名・企業名）を入れてほしい。'; $('#bfSubj').focus(); return; }
+    if (!f.country && !f.subject) { msg.textContent = '国か対象を入れてほしい。'; return; }
+    B.busy = true; $('#bfRun').disabled = true; msg.textContent = 'AIが調べています（1〜2分）…';
+    try {
+      const b = await store.run(f); if (!B.ctx.demo) B.list.unshift(b); B.cur = b; paint();
+      msg.textContent = `まとめた（出典${(b.body?.sources || []).length}件・検索${b.searches || 0}回）。出典を開いて確かめてほしい。`;
+    } catch (err) { msg.textContent = 'まとめられなかった：' + err.message; } finally { B.busy = false; $('#bfRun').disabled = false; }
+  });
+  d.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-bfclose]')) { d.close(); return; }
+    const o = e.target.closest('[data-bfopen]'); if (o) { B.cur = B.list.find((x) => x.id === o.dataset.bfopen) || null; paint(); return; }
+    const a = e.target.closest('.bfref a'); if (a) { e.preventDefault(); const t = d.querySelector(a.getAttribute('href')); t?.scrollIntoView({ block: 'center' }); t?.classList.add('hit'); setTimeout(() => t?.classList.remove('hit'), 1200); return; }
+    if (e.target.id === 'bfSave' && B.cur) {
+      const st = $('#bfSt').value, note = $('#bfNote').value.trim();
+      if (st === '差し戻し' && !note) { $('#bfNote').focus(); $('#bfNote').placeholder = '差し戻すときは理由を書いてほしい'; return; }
+      try { const b = await store.review(B.cur.id, st, note); Object.assign(B.cur, b); paint(); } catch (err) { $('#bfMsg').textContent = '保存できなかった：' + err.message; }
+      return;
+    }
+    if (e.target.id === 'bfCopy' && B.cur) {
+      try { await navigator.clipboard.writeText(plainText(B.cur)); e.target.textContent = 'コピーした'; } catch { e.target.textContent = 'コピーできなかった（ブラウザの許可を確かめてほしい）'; }
+      setTimeout(() => { if (e.target.isConnected) e.target.textContent = '文をコピー（出典つき）'; }, 1500);
+    }
+  });
+}
