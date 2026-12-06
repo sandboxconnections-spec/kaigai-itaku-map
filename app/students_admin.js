@@ -1,6 +1,7 @@
 // 学生（CrossBorder for Student の運営）— SandBoxConnections（admin）だけが見るタブ
 // 指示書 v1.1 段階3：S-2 ログイン番号の発行・初期化／C-1 毎朝の活動報告（録音は運営だけが聞ける）／C-2 帰国日と締切・遅れ／C-3 調査課題の確認／C-4 出張申請の承認・差し戻し／C-6 学習キット／C-7 学生の記録（録音・写真・位置の地図）
 import { esc } from './worldmap.js';
+import { mountNotices } from './notices_admin.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const ST = { ctx: null, loaded: false, wired: false, students: [], links: [], deadlines: [], materials: [], subs: [], projects: [], reports: [], todayRep: [], repSid: '', progress: [], template: [], planCount: {}, taskSid: '', det: null, mapDay: '', trips: [], tripLinks: {} };
@@ -230,6 +231,7 @@ function render() {
    </tbody></table></div>
   </section>
   ${templateSec()}
+  <section class="stsec" id="ntSec"></section>
   <section class="stsec">
    <h2>要点の提出（確認）</h2>
    ${ST.subs.length ? ST.subs.map((x) => { const s = stu(x.student_id) || {}; return `<article class="case subm" data-subid="${esc(x.id)}">
@@ -240,6 +242,7 @@ function render() {
       <button type="button" class="btn sm" data-subsave>保存</button></div></article>`; }).join('') : '<p class="empty">まだ提出は無い。</p>'}
   </section>`;
   if (ST.det && ST.det.sid === ST.taskSid) drawMap(); // 描き直すと地図の箱も作り直されるため
+  mountNotices(ST.ctx, ST.projects);   // 企業からのお知らせ（v26）
 }
 
 // C-1 毎朝の活動報告：本日の報告済み・未報告と、学生ごとの一覧（録音を聞ける）

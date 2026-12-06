@@ -310,3 +310,10 @@ dialog.svtake{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin
 .mlog{border-top:1px solid #E3E7EF;padding:6px 0}.mlog:first-of-type{border-top:0}.mlog-d{font-weight:800;margin:0}.mlog ul{margin:2px 0 0;padding-left:1.2em;line-height:1.7}
 .mexp{display:grid;grid-template-columns:1fr;gap:8px}
 .mtable .tag{white-space:nowrap}
+/* 設定・文字の大きさ・企業からのお知らせ（v25・v26） */
+html[data-fontsize="l"] body{zoom:1.12}html[data-fontsize="xl"] body{zoom:1.25}
+.seg{display:inline-flex;border:2px solid #1F2433;border-radius:999px;overflow:hidden;margin:4px 0 8px}
+.seg button{border:0;background:#fff;padding:6px 14px;font:inherit;font-weight:700;color:#1F2433}.seg button.on{background:#1F2433;color:#fff}
+.card.set input,.card.set select{width:100%}
+.card.notices h2{display:flex;align-items:center;gap:8px}.nt-row{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 8px;scroll-snap-type:x mandatory}
+.nt-row .nt-card{flex:0 0 82%;scroll-snap-align:start}@media (min-width:700px){.nt-row .nt-card{flex-basis:46%}}

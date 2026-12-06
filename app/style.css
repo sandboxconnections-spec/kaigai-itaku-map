@@ -518,3 +518,11 @@ dialog.deckdlg{max-width:1180px;width:96vw}
 .shnew label{display:flex;flex-direction:column;gap:2px;font-size:13px;font-weight:700}.shnew .chk{grid-column:1/-1;flex-direction:row;gap:6px;font-weight:400}
 .shnew .chk input{width:18px;height:18px;flex:none}.shnew .btn{grid-column:1/-1;justify-self:start}
 #dShares tr.off{opacity:.55}
+/* 企業からのお知らせ（v26） */
+#ntSec h3{display:flex;align-items:center;gap:10px;font-size:16px;margin:14px 0 6px}
+.ntc input,.ntc select{width:100%}
+#dNotice{max-width:960px}.ntform{display:grid;grid-template-columns:1.2fr 1fr;gap:16px}
+.ntform label{display:flex;flex-direction:column;gap:2px;font-size:13px;font-weight:700;margin:6px 0}.ntform input,.ntform select,.ntform textarea{font-weight:400;width:100%}
+.ntpayer{border:1px solid var(--c0);border-radius:10px;padding:6px 10px;margin:6px 0}.ntpayer label{flex-direction:row;align-items:center;gap:6px;font-weight:400}
+.ntpayer input{width:18px !important;height:18px}.ntform .row{display:flex;gap:8px}.ntform .row label{flex:1}
+@media (max-width:760px){.ntform{grid-template-columns:1fr}}

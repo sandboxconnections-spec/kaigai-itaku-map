@@ -8,6 +8,7 @@ import { borderkun, borderkunSays, celebrate } from './borderkun.js';
 import { openSetupGuide } from './setup_guide.js';
 import { surveyListHtml, openSurveyTake } from './survey_take.js';
 import { activityHtml, esText, aiMarkdown, openPortfolio, demoLog, REFL } from './my_activity.js';
+import { noticeCard, NOTICE_CSS } from '../notice_card.js';
 const CFG = window.APP_CONFIG || {};
 // ?demo を付けると、本番の設定があっても見本のデータだけで動く（本番のデータには触れない）
 const DEMO = !(CFG.supabaseUrl && CFG.supabaseAnonKey) || new URLSearchParams(location.search).has('demo');
@@ -17,7 +18,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const daysTo = (d) => (d ? Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000) : null);
 const jdate = (d) => (d ? `${Number(d.slice(5, 7))}月${Number(d.slice(8, 10))}日` : '');
-const S = { sb: null, user: null, me: null, projects: [], deadlines: [], materials: [], subs: [], reports: [], tasks: [], records: [], photos: [], trips: [], assigns: [], surveys: [], act: null, alog: null, refl: null, forceTask: '', push: 'unknown', seenSent: false, trip: null, showReport: false, rc: { cap: null, result: null, files: [], msg: '', busy: false, sec: 0 }, rep: { mode: 'idle', cap: null, result: null, text: '', sec: 0, msg: '' } };
+const S = { sb: null, user: null, me: null, projects: [], deadlines: [], materials: [], subs: [], reports: [], tasks: [], records: [], photos: [], trips: [], assigns: [], surveys: [], notices: [], act: null, alog: null, refl: null, forceTask: '', push: 'unknown', seenSent: false, trip: null, showReport: false, rc: { cap: null, result: null, files: [], msg: '', busy: false, sec: 0 }, rep: { mode: 'idle', cap: null, result: null, text: '', sec: 0, msg: '' } };
 // 学生の現地の日付（日付は現地時間で区切る。データベースも同じ区切りで日付を付ける）
 const localToday = () => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: S.me?.timezone || 'Asia/Bangkok' }).format(new Date()); } catch { return today(); } };
 const hm = (iso) => { try { return new Intl.DateTimeFormat('ja-JP', { timeZone: S.me?.timezone || 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch { return ''; } };
@@ -49,6 +50,8 @@ const demo = {
   activity: { display_name: '学生A', countries: ['タイ'], cities: ['バンコク'], industries: ['食品（調味料）', '飲料'], companies: 2, first_day: addDays(-12), last_day: addDays(0),
     active_days: 13, reports: 11, records: { インタビュー: { all: 9, ok: 8 }, 店頭調査: { all: 5, ok: 5 }, 机上調査: { all: 4, ok: 3 } }, photos: { all: 23, ok: 19 }, stores: 6, survey_answers: 34, assignments: { all: 3, done: 2, on_time: 2 } },
   reflection: { situation: '', task: '', action: '', result: '' },
+  notices: [{ id: 'ntD1', payer: '参加企業', kind: '採用・インターン', company: 'サンプル食品株式会社（架空）', title: '春の海外営業インターン（5日間）', body: '輸出の現場を体験できます。調査に参加した学生は書類選考なし（デモ）。', url: 'https://example.com/intern', link_label: '募集を見る', ends_on: addDays(25) },
+    { id: 'ntD2', payer: '年間契約', kind: 'イベント・説明会', company: 'サンプル物流株式会社（架空）', title: 'オンライン会社説明会：海外物流の仕事', body: '1時間・顔出しなしで参加できます（デモ）。', url: 'https://example.com/event', link_label: '申し込む', ends_on: addDays(14) }],
   surveys: [{ id: 'svD1', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', title: '米麹みその試食（デモ）', lang: 'th', my_count: 0,
     intro_local: 'คำถามสั้นๆ เกี่ยวกับมิโซะจากญี่ปุ่น (1 นาที) เราไม่ถามชื่อของคุณ', thanks_local: 'ขอบคุณมากค่ะ',
     questions: [{ id: 'q1', type: 'scale5', ja: '味はどうですか？', local: 'รสชาติเป็นอย่างไร' }, { id: 'q2', type: 'yesno', ja: '買ってみたいですか？', local: 'อยากลองซื้อไหม' },
@@ -74,10 +77,11 @@ const api = {
   },
   async signOut() { if (DEMO) { demo.user = null; return; } await S.sb.auth.signOut(); },
   async load() {
-    if (DEMO) { Object.assign(S, { me: demo.me, projects: demo.projects, deadlines: demo.deadlines, materials: demo.materials, subs: demo.subs, reports: demo.reports, tasks: demo.tasks, records: demo.records, photos: demo.photos, trips: demo.trips, assigns: demo.assigns, surveys: demo.surveys }); return; }
+    if (DEMO) { Object.assign(S, { me: demo.me, projects: demo.projects, deadlines: demo.deadlines, materials: demo.materials, subs: demo.subs, reports: demo.reports, tasks: demo.tasks, records: demo.records, photos: demo.photos, trips: demo.trips, assigns: demo.assigns, surveys: demo.surveys, notices: demo.notices }); return; }
     const sb = S.sb;
-    const [me, p, d, m, s, r, t, rr, ph, tq, ta, sv] = await Promise.all([
-      sb.from('students').select('id,login_no,display_name,return_date,timezone').maybeSingle(),
+    const [me, p, d, m, s, r, t, rr, ph, tq, ta, sv, nt] = await Promise.all([
+      // 呼ばれ方（nickname）は v25 から。まだ無ければ、無いまま読む（運営のメモなどほかの列は読まない）
+      sb.from('students').select('id,login_no,display_name,nickname,return_date,timezone').maybeSingle().then((x) => (x.error && /nickname/.test(x.error.message) ? sb.from('students').select('id,login_no,display_name,return_date,timezone').maybeSingle() : x)),
       sb.rpc('student_projects'),
       sb.from('student_deadlines').select('id,title,due_on').order('due_on'),
       sb.from('learning_materials').select('id,country,title,source,url,summary,sort').order('sort'),
@@ -89,12 +93,13 @@ const api = {
       sb.from('trip_requests').select('*').order('created_at', { ascending: false }).limit(20),
       sb.rpc('my_assignments'),   // v21：運営から出た課題（無ければ出さない）
       sb.rpc('my_surveys'),       // v22：担当企業の聞き取り票（無ければ出さない）
+      sb.rpc('public_notices', { p_app: 'survey' }),   // v26：企業からのお知らせ（無ければ出さない）
     ]);
     if (me.error || !me.data) throw new Error('このアカウントは学生用ではないか、利用が止まっています。運営にご連絡ください。');
     for (const x of [p, d, m, s, r]) if (x.error) throw new Error(x.error.message);
     // v14 がまだ流れていなくても、ほかの画面は使えるようにする
     Object.assign(S, { me: me.data, projects: p.data, deadlines: d.data, materials: m.data, subs: s.data, reports: r.data,
-      tasks: t.error ? [] : t.data, records: rr.error ? [] : rr.data, photos: ph.error ? [] : ph.data, trips: tq.error ? [] : tq.data, assigns: ta.error ? [] : ta.data, surveys: sv.error ? [] : sv.data });
+      tasks: t.error ? [] : t.data, records: rr.error ? [] : rr.data, photos: ph.error ? [] : ph.data, trips: tq.error ? [] : tq.data, assigns: ta.error ? [] : ta.data, surveys: sv.error ? [] : sv.data, notices: nt.error ? [] : nt.data });
   },
   async submitSurvey(svId, answers, respondent, place) {
     if (DEMO) { const sv = demo.surveys.find((x) => x.id === svId); if (sv) sv.my_count += 1; return; }
@@ -112,6 +117,20 @@ const api = {
     const { error } = await S.sb.rpc('save_my_reflection', { p_situation: v.situation, p_task: v.task, p_action: v.action, p_result: v.result });
     if (error) throw new Error(error.message);
   },
+  async saveSettings(nickname, timezone) {
+    if (DEMO) { Object.assign(demo.me, { nickname, timezone }); return { nickname, timezone }; }
+    const { data, error } = await S.sb.rpc('update_my_settings', { p_nickname: nickname, p_timezone: timezone });
+    if (error) throw new Error(error.message); return data;
+  },
+  // いまのパスワードで確かめてから変える
+  async changePassword(cur, pw) {
+    if (DEMO) return;
+    const { error: e1 } = await S.sb.auth.signInWithPassword({ email: `${S.me.login_no.toLowerCase()}@${DOMAIN}`, password: cur });
+    if (e1) throw new Error('いまのパスワードが違います。');
+    const { error } = await S.sb.auth.updateUser({ password: pw });
+    if (error) throw new Error(/same/i.test(error.message) ? 'いまと同じパスワードは使えません。' : error.message);
+  },
+  clickNotice(id) { if (DEMO || !id) return; S.sb.rpc('notice_click', { p_id: id }).then(() => {}, () => {}); },
   async markSeen() { if (DEMO) { demo.assigns.forEach((a) => { a.seen_at ||= new Date().toISOString(); }); return; } await S.sb.rpc('mark_assignments_seen'); },
   async registerPush(sub) { if (DEMO) return; const j = sub.toJSON(); const { error } = await S.sb.rpc('register_web_push', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth }); if (error) throw new Error(error.message); },
   async unregisterPush(endpoint) { if (DEMO) return; await S.sb.rpc('unregister_web_push', { p_endpoint: endpoint }); },
@@ -236,7 +255,7 @@ const api = {
 function setHeader() {
   const signed = !!S.me;
   $('#who').hidden = !signed; $('#logout').hidden = !signed; $('#acct').hidden = !signed;
-  if (signed) $('#who').textContent = S.me.display_name || S.me.login_no;
+  if (signed) $('#who').textContent = S.me.nickname || S.me.display_name || S.me.login_no;
 }
 
 function viewLogin(message = '') {
@@ -811,7 +830,8 @@ function homeHtml() {
     <h2>この7日の報告</h2>
     <ol class="days">${st.week.map((w) => `<li class="${w.done ? 'on' : ''}${w.today ? ' now' : ''}"><span class="dot">${w.done ? '✓' : ''}</span><span class="wd">${w.today ? '今日' : w.wd}</span></li>`).join('')}</ol>
   </section>
-  ${sent ? repCard : ''}`;
+  ${sent ? repCard : ''}
+  ${noticesHtml()}`;
 }
 
 function tasksTabHtml() {
@@ -857,6 +877,17 @@ function planTabHtml() {
   ${pastReports()}`;
 }
 
+// 文字の大きさ（端末ごと）
+const FS_KEY = 'crossborder-font';
+const fontSize = () => { try { return localStorage.getItem(FS_KEY) || ''; } catch { return ''; } };
+const applyFont = () => { document.documentElement.dataset.fontsize = fontSize(); };
+applyFont();
+// 企業からのお知らせ（v26）：ホームのいちばん下。すべて「PR」と出す
+function noticesHtml() {
+  if (!S.notices.length) return '';
+  return `<section class="card notices" aria-label="企業からのお知らせ"><h2>企業からのお知らせ <span class="note">PR</span></h2><style>${NOTICE_CSS}</style>
+    <div class="nt-row">${S.notices.map((n) => noticeCard(n)).join('')}</div></section>`;
+}
 const PII_RE = /[\w.+-]+@[\w-]+\.[\w.]+|(?:\+?\d[\d\s().-]{8,}\d)/;
 // 振り返り：画面に打ちかけの文があればそれを使う（保存前でも書き出せる）
 const readRefl = () => Object.fromEntries(REFL.map(([k]) => [k, ($('#rf_' + k)?.value ?? S.refl?.[k] ?? '').trim()]));
@@ -866,10 +897,23 @@ document.addEventListener('input', (e) => { const k = e.target.dataset?.rf; if (
 function meTabHtml() {
   if (!S.act && !S.actLoading) { S.actLoading = true; api.activity().then(([a, l, r]) => { S.act = a || {}; S.alog = l; S.refl = r; }).catch((err) => { S.act = {}; toast('活動のまとめを読み込めませんでした：' + err.message); }).finally(() => { S.actLoading = false; if (S.tab === 'me') viewHome(); }); }
   const pushLbl = { on: 'オン（この端末）', off: 'オフ', denied: '「許可しない」になっています', unsupported: 'このブラウザでは使えません', unknown: '確かめています' }[S.push] || 'オフ';
+  const TZ = [['Asia/Bangkok', 'タイ（バンコク）'], ['Asia/Ho_Chi_Minh', 'ベトナム'], ['Asia/Kolkata', 'インド'], ['Asia/Tokyo', '日本']];
   return `<h1 class="pt">アカウント</h1>
   <section class="card"><h2>${esc(S.me.display_name || '')}</h2><p class="note">ログイン番号 ${esc(S.me.login_no || '')}</p>
     <p class="note">通知：${esc(pushLbl)}　<button type="button" class="link" data-sguide>はじめの設定を見る</button></p>
     <p><button type="button" class="btn sm" data-mylogout>ログアウト</button></p></section>
+  <section class="card set" aria-label="設定"><h2>設定</h2>
+    <label class="f" for="stNick">アプリでの呼ばれ方（ニックネーム・20文字まで）</label><input id="stNick" maxlength="20" value="${esc(S.me.nickname || '')}" placeholder="${esc(S.me.display_name || '')}（空なら名前のまま）">
+    <label class="f" for="stTz">いる国の時間帯（毎日の報告の「今日」に使います）</label><select id="stTz">${TZ.map(([v, l]) => `<option value="${v}"${(S.me.timezone || 'Asia/Bangkok') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
+    <div class="row"><button type="button" class="btn primary sm" data-setsave>保存する</button><span class="msg" id="setMsg" role="status"></span></div>
+    <p class="f">文字の大きさ（この端末だけ）</p><div class="seg" role="radiogroup" aria-label="文字の大きさ">${[['', '標準'], ['l', '大きい'], ['xl', 'とても大きい']].map(([v, l]) => `<button type="button" role="radio" aria-checked="${fontSize() === v}" class="${fontSize() === v ? 'on' : ''}" data-fs="${v}">${l}</button>`).join('')}</div>
+    <p class="note">画面の言葉（英語）は準備中です。</p></section>
+  <section class="card set" aria-label="パスワードを変える"><h2>パスワードを変える</h2>
+    <label class="f" for="pwCur">いまのパスワード</label><input id="pwCur" type="password" autocomplete="current-password">
+    <label class="f" for="pwNew">新しいパスワード（8文字以上）</label><input id="pwNew" type="password" minlength="8" autocomplete="new-password">
+    <label class="f" for="pwNew2">新しいパスワード（もう一度）</label><input id="pwNew2" type="password" minlength="8" autocomplete="new-password">
+    <div class="row"><button type="button" class="btn sm" data-pwsave>パスワードを変える</button><span class="msg" id="pwMsg" role="status"></span></div>
+    <p class="note">忘れたときは、運営に初期化を頼んでください。</p></section>
   ${activityHtml(S.act, S.alog, S.refl)}`;
 }
 
@@ -928,7 +972,7 @@ function navHtml() {
 function viewHome() {
   setHeader();
   if (!S.tab) S.tab = 'home';
-  const name = S.me.display_name || S.me.login_no;
+  const name = S.me.nickname || S.me.display_name || S.me.login_no;
   const tripCard = '<section class="card trip" id="tripCard" aria-label="出張申請書" hidden></section>';
   const body = { home: homeHtml, tasks: tasksTabHtml, record: recordTabHtml, plan: planTabHtml, learn: learnTabHtml, me: meTabHtml }[S.tab] || homeHtml;
   $('#main').innerHTML = `
@@ -954,6 +998,26 @@ function viewHome() {
       if (e.target.closest('[data-asstop]')) { S.forceTask = ''; viewHome(); return; }
       if (e.target.closest('[data-sguide]')) { openSetupGuide(); return; }
       if (e.target.closest('[data-mylogout]')) { $('#logout').click(); return; }
+      const nc = e.target.closest('[data-ntclick]'); if (nc) { api.clickNotice(nc.dataset.ntclick); return; }
+      const fs = e.target.closest("button[data-fs]");
+      if (fs) { try { localStorage.setItem(FS_KEY, fs.dataset.fs); } catch { /* そのまま */ } applyFont(); viewHome(); return; }
+      if (e.target.closest('[data-setsave]')) {
+        const nick = $('#stNick').value.trim(), tz = $('#stTz').value;
+        if (PII_RE.test(nick)) { $('#setMsg').textContent = 'メールアドレスや電話番号は入れないでください。'; return; }
+        try { const r = await api.saveSettings(nick, tz); Object.assign(S.me, { nickname: r.nickname ?? nick, timezone: r.timezone ?? tz }); setHeader(); $('#setMsg').textContent = '保存しました。'; } catch (err) { $('#setMsg').textContent = '保存できませんでした：' + err.message; }
+        return;
+      }
+      const pws = e.target.closest('[data-pwsave]');
+      if (pws) {
+        const cur = $('#pwCur').value, a = $('#pwNew').value, b = $('#pwNew2').value; const msg = $('#pwMsg');
+        if (!cur) { msg.textContent = 'いまのパスワードを入れてください。'; return; }
+        if (a.length < 8) { msg.textContent = '新しいパスワードは8文字以上にしてください。'; return; }
+        if (a !== b) { msg.textContent = '新しいパスワードが2回で違います。'; return; }
+        if (a === cur) { msg.textContent = 'いまと同じパスワードは使えません。'; return; }
+        pws.disabled = true;
+        try { await api.changePassword(cur, a); ['#pwCur', '#pwNew', '#pwNew2'].forEach((x) => { $(x).value = ''; }); msg.textContent = DEMO ? 'デモなので変えていません（本番では変わります）。' : 'パスワードを変えました。'; } catch (err) { msg.textContent = err.message; }
+        pws.disabled = false; return;
+      }
       const rfs = e.target.closest('[data-rfsave]');
       if (rfs) {
         const v = Object.fromEntries(REFL.map(([k]) => [k, ($('#rf_' + k)?.value || '').trim()]));
