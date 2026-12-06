@@ -20,7 +20,7 @@ const db = {
     if (c.demo) {
       ST.pushReady = { stD1: 1 };   // デモ：学生Aだけ通知がオン（架空）
       const p = await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({ projects: [] }));
-      ST.projects = (p.projects || []).map((x) => ({ id: x.id, client_name: x.client_name, country: x.country || '', stage: x.stage || '' }));
+      ST.projects = (p.projects || []).map((x) => ({ id: x.id, client_name: x.client_name, country: x.country || '', stage: x.stage || '', fiscal_year: x.fiscal_year ?? 2026 }));   // デモ：参加年度は2026年度（架空）
       if (!ST.students.length) {
         ST.students = [{ id: 'stD1', login_no: '2400001', display_name: '学生A', active: true, return_date: addDays(40), timezone: 'Asia/Bangkok' }];
         if (ST.projects[0]) ST.links = [{ project_id: ST.projects[0].id, student_id: 'stD1' }];
@@ -61,7 +61,7 @@ const db = {
       sb.from('student_deadlines').select('*').order('due_on'),
       sb.from('learning_materials').select('*').order('country').order('sort'),
       sb.from('learning_submissions').select('*').order('created_at', { ascending: false }),
-      sb.from('projects').select('id,client_name,country,stage').order('client_name'),
+      sb.from('projects').select('id,client_name,country,stage,fiscal_year').order('client_name'),
     ]);
     for (const r of [s, l, d, m, b, p]) if (r.error) throw new Error(r.error.message.includes('does not exist') ? 'データベースの更新（v12）がまだ流れていない。' : r.error.message);
     ST.students = s.data; ST.links = l.data; ST.deadlines = d.data; ST.materials = m.data; ST.subs = b.data; ST.projects = p.data;

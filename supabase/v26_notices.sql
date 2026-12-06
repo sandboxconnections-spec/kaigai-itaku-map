@@ -1,7 +1,9 @@
 -- v26：企業からのお知らせ（採用・インターンの案内／イベント・説明会の告知／企業・商品の紹介）
 -- 載せられる企業（2つだけ）
 --   参加企業（特典）：丸ごと海外事業部に参加している企業。無料。参加企業（projects）に結びつける
---   年間契約：それ以外の企業。1年30万円の契約（notice_contracts）を結び、契約の期間の中だけ出せる
+--     出せるのは「参加している年度」の中だけ（projects.fiscal_year の4月1日〜翌年3月31日）。年度が未設定なら出せない
+--   年間契約：それ以外の企業。1年間の掲載で30万円（税別）。同じ時期に結べるのは10社まで
+--     契約書は法務が作り、締結してから公開する（「準備中」→ 締結日を入れて「契約中」）。契約の期間の中だけ出せる
 -- 登録するのは運営だけ（社内ツール「学生」→「企業からのお知らせ」）。見せるのは学生：調査アプリ（survey）と留学アプリ（study）
 -- 決まり
 --   企業の案内なので、画面に必ず「PR」と出す（参加企業／協賛企業も出す。広告であることを分かるようにする）
@@ -14,16 +16,21 @@
 create table if not exists public.notice_contracts (
   id          text primary key default ('nc' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 10)),
   company     text not null check (char_length(company) between 1 and 60),
-  amount_yen  int  not null default 300000 check (amount_yen between 0 and 10000000),   -- 1年30万円（税の扱いは要確認）
+  amount_yen  int  not null default 300000 check (amount_yen between 0 and 10000000),   -- 1年30万円（税別）
   starts_on   date not null default current_date,
-  ends_on     date not null default (current_date + interval '1 year' - interval '1 day')::date,
-  status      text not null default '契約中' check (status in ('契約中', '終了', '取り消し')),
-  note        text not null default '' check (char_length(note) <= 200),   -- 請求・入金のメモ（請求書は別に作る）
+  ends_on     date not null default (current_date + interval '1 year' - interval '1 day')::date,   -- 掲載は1年間（開始日から1年）
+  status      text not null default '準備中' check (status in ('準備中', '契約中', '終了', '取り消し')),
+  signed_on   date,                                                         -- 契約書を締結した日（法務が作った契約書）
+  note        text not null default '' check (char_length(note) <= 200),   -- 契約書・請求・入金のメモ（請求書は別に作る）
   created_by  text not null default '',
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now(),
   check (ends_on >= starts_on and ends_on <= starts_on + 400)
 );
+alter table public.notice_contracts add column if not exists signed_on date;
+alter table public.notice_contracts drop constraint if exists notice_contracts_status_check;
+alter table public.notice_contracts add constraint notice_contracts_status_check check (status in ('準備中', '契約中', '終了', '取り消し'));
+alter table public.notice_contracts alter column status set default '準備中';
 grant select, insert, update, delete on public.notice_contracts to authenticated;
 alter table public.notice_contracts enable row level security;
 drop policy if exists notice_contracts_staff on public.notice_contracts;
@@ -57,11 +64,39 @@ alter table public.notices enable row level security;
 drop policy if exists notices_staff on public.notices;
 create policy notices_staff on public.notices for all to authenticated using (public.is_internal()) with check (public.is_internal());
 
--- 年間契約のお知らせは、契約の期間の中に収める
+-- 年間契約の決まり：掲載は1年間（終了日は自動）・「契約中」は締結日が要る・同じ時期に結べるのは10社まで（準備中も1枠に数える）
+create or replace function public.notice_contracts_check() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  new.ends_on := (new.starts_on + interval '1 year' - interval '1 day')::date;   -- 掲載は1年間（終了日は開始日から決まる）
+  if new.status = '契約中' and new.signed_on is null then raise exception '契約書を締結した日を入れてから「契約中」にしてください'; end if;
+  if new.status in ('準備中', '契約中') then
+    select count(*) into n from public.notice_contracts c
+    where c.id <> new.id and c.status in ('準備中', '契約中') and c.starts_on <= new.ends_on and c.ends_on >= new.starts_on;
+    if n >= 10 then raise exception '同じ時期の年間契約は10社までです（いま % 社）', n; end if;
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists notice_contracts_check on public.notice_contracts;
+create trigger notice_contracts_check before insert or update on public.notice_contracts for each row execute function public.notice_contracts_check();
+
+-- 参加企業の年度（4月1日〜翌年3月31日）
+create or replace function public.fy_range(fy int, out f date, out t date)
+language sql immutable as $$ select make_date(fy, 4, 1), make_date(fy + 1, 3, 31) $$;
+
+-- お知らせの期間：参加企業は参加している年度の中、年間契約は契約の期間の中
 create or replace function public.notices_check() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare c public.notice_contracts;
+declare c public.notice_contracts; fy int; r record;
 begin
+  if new.payer = '参加企業' then
+    select fiscal_year into fy from public.projects where id = new.project_id;
+    if fy is null then raise exception '参加企業の年度が未設定です（参加企業の画面で年度を入れてください）'; end if;
+    r := public.fy_range(fy);
+    if new.starts_on < r.f or new.ends_on > r.t then raise exception '参加企業の特典は参加している年度（% 〜 %）の中だけです', r.f, r.t; end if;
+  end if;
   if new.payer = '年間契約' then
     select * into c from public.notice_contracts where id = new.contract_id;
     if c.id is null then raise exception '年間契約が見つかりません'; end if;
@@ -81,7 +116,9 @@ language sql stable security definer set search_path = public as $$
   select n.id, n.payer, n.kind, n.company, n.title, n.body, n.url, n.link_label, n.ends_on from public.notices n
   left join public.notice_contracts c on c.id = n.contract_id
   where n.status = '公開' and p_app = any(n.apps) and (now() at time zone 'Asia/Tokyo')::date between n.starts_on and n.ends_on
-    and (n.payer = '参加企業' or (c.status = '契約中' and (now() at time zone 'Asia/Tokyo')::date between c.starts_on and c.ends_on))
+    and ((n.payer = '参加企業' and exists (select 1 from public.projects p where p.id = n.project_id and p.fiscal_year is not null
+            and (now() at time zone 'Asia/Tokyo')::date between make_date(p.fiscal_year, 4, 1) and make_date(p.fiscal_year + 1, 3, 31)))
+      or (c.status = '契約中' and c.signed_on is not null and (now() at time zone 'Asia/Tokyo')::date between c.starts_on and c.ends_on))
   order by n.sort desc, n.starts_on desc limit 20;
 $$;
 revoke execute on function public.public_notices(text) from public;
