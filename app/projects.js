@@ -1,6 +1,7 @@
 // 参加企業：見込み客 → 契約 → STEP1〜5 → 納品完了 を、SandBoxConnections と日本エージェンシーで一緒に見る
 import { esc, loadWorld, drawWorld, wirePins } from './worldmap.js';
 import { surveyBoxHtml, openSurveyEditor, downloadCsv } from './surveys.js';
+import { assemble, openReport } from './report.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const LEAD = ['問い合わせ', '個別相談', '提案・見積', '契約'];
@@ -430,7 +431,7 @@ function recView() {
   const meterBox = p && P.riReady ? (() => {
     const m = meterOf(pid); const full = m.filter((x) => x.state === 'full').length;
     const lbl = { full: '足りる', part: '足りない', empty: '空' };
-    return `<section class="rmeter" aria-label="報告書の埋まり具合"><h3>報告書の埋まり具合<span>${full}/${m.length}項目</span>${P.ctx.internal() ? '<button class="chip" data-riedit>項目を直す</button>' : ''}</h3>
+    return `<section class="rmeter" aria-label="報告書の埋まり具合"><h3>報告書の埋まり具合<span>${full}/${m.length}項目</span><button class="chip" data-rpdraft="${esc(pid)}">報告書の下書きを開く</button>${P.ctx.internal() ? '<button class="chip" data-riedit>項目を直す</button>' : ''}</h3>
       <p class="note">確認済みの記録の件数で数える（かっこ内は確認待ち）。空・足りない項目は「課題にする」で学生の課題に出せる。項目は仮のもの（岡本さんの確認で直す）。</p>
       <div class="rmgrid">${m.map((x) => `<div class="rmi rm-${x.state}" title="${esc(x.it.hint)}"><b>${esc(x.it.name)}</b><span class="rmn">${x.ok}/${x.it.goal}${x.wait ? `<small>（確認待ち${x.wait}）</small>` : ''}</span><span class="tag ${x.state === 'full' ? 'ok' : x.state === 'empty' ? 'ng' : ''}">${lbl[x.state]}</span>${asLines(pid, x.it.id)}${x.state !== 'full' ? (P.ctx.internal() && P.asReady ? `<button class="chip" data-rtask="${esc(x.it.id)}">${assignsOfItem(pid, x.it.id).length ? 'ほかの学生にも出す' : '学生に課題を出す'}</button>` : x.task ? '<span class="note">課題にした</span>' : `<button class="chip" data-rtask="${esc(x.it.id)}">課題にする</button>`) : ''}</div>`).join('')}</div></section>`;
   })() : '';
@@ -1091,6 +1092,15 @@ export async function show(ctx) {
         openSurveyEditor({ ctx: P.ctx, project: pj, survey: sv, ritems: P.ritems,
           save: async (doc) => { const r = await db.row('surveys', 'surveys', doc, 'sv'); render(); return r; },
           remove: async (id) => { await db.delRow('surveys', 'surveys', id); P.sresp = P.sresp.filter((x) => x.survey_id !== id); db.keep(); render(); } });
+        return;
+      }
+      const rpd = e.target.closest('[data-rpdraft]');
+      if (rpd) {
+        const pj = proj(rpd.dataset.rpdraft); if (!pj) return;
+        let briefs = [];
+        if (!P.ctx.demo) { const r = await P.ctx.sb.from('research_briefs').select('id,project_id,topic_kind,country,subject,body,status,created_at').eq('project_id', pj.id).eq('status', '確認済み'); briefs = r.error ? [] : r.data; }
+        const A = assemble({ project: pj, items: activeItems(), records: P.records, obs: P.obs, surveys: P.surveys, sresp: P.sresp, briefs, itemOf, obsItemOf });
+        if (!openReport(A)) alertNote('新しいタブを開けなかった。ブラウザのポップアップの設定を確かめてほしい。');
         return;
       }
       const svc = e.target.closest('[data-svcsv]');
