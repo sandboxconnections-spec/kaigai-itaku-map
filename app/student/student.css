@@ -302,3 +302,11 @@ dialog.svtake{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin
 /* 見出しの右：スマホでは「アカウント」だけ（名前とログアウトはアカウントの画面に） */
 #acct{white-space:nowrap;font-weight:700}
 @media (max-width:600px){header.bar #who,header.bar #logout{display:none !important}}
+.myact .msum{line-height:1.8;background:#F5F7FB;border-radius:12px;padding:10px 12px}
+.myact .mh{font-size:15px;margin:16px 0 6px}.myact .chart{width:100%;height:auto;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;margin:4px 0 0;color:#374151}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}.legend i.dot{border-radius:50%;background:#1F2433;width:7px;height:7px}
+.mtable{width:100%;border-collapse:collapse;font-size:13px;margin:4px 0}.mtable th,.mtable td{border-bottom:1px solid #E3E7EF;padding:6px;text-align:left;vertical-align:top}
+.mtable thead th{text-align:center;background:#F5F7FB}.mtable td.num{text-align:right}.mtable tbody th{width:44%;font-weight:700}
+.mlog{border-top:1px solid #E3E7EF;padding:6px 0}.mlog:first-of-type{border-top:0}.mlog-d{font-weight:800;margin:0}.mlog ul{margin:2px 0 0;padding-left:1.2em;line-height:1.7}
+.mexp{display:grid;grid-template-columns:1fr;gap:8px}
+.mtable .tag{white-space:nowrap}

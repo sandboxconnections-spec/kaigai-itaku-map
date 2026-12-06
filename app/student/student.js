@@ -7,7 +7,7 @@ import { draftTrip, missingOf, FIELD_LABEL } from './trip.js';
 import { borderkun, borderkunSays, celebrate } from './borderkun.js';
 import { openSetupGuide } from './setup_guide.js';
 import { surveyListHtml, openSurveyTake } from './survey_take.js';
-import { activityHtml, esText, openPortfolio, REFL } from './my_activity.js';
+import { activityHtml, esText, aiMarkdown, openPortfolio, demoLog, REFL } from './my_activity.js';
 const CFG = window.APP_CONFIG || {};
 // ?demo を付けると、本番の設定があっても見本のデータだけで動く（本番のデータには触れない）
 const DEMO = !(CFG.supabaseUrl && CFG.supabaseAnonKey) || new URLSearchParams(location.search).has('demo');
@@ -17,7 +17,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const daysTo = (d) => (d ? Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000) : null);
 const jdate = (d) => (d ? `${Number(d.slice(5, 7))}月${Number(d.slice(8, 10))}日` : '');
-const S = { sb: null, user: null, me: null, projects: [], deadlines: [], materials: [], subs: [], reports: [], tasks: [], records: [], photos: [], trips: [], assigns: [], surveys: [], act: null, refl: null, forceTask: '', push: 'unknown', seenSent: false, trip: null, showReport: false, rc: { cap: null, result: null, files: [], msg: '', busy: false, sec: 0 }, rep: { mode: 'idle', cap: null, result: null, text: '', sec: 0, msg: '' } };
+const S = { sb: null, user: null, me: null, projects: [], deadlines: [], materials: [], subs: [], reports: [], tasks: [], records: [], photos: [], trips: [], assigns: [], surveys: [], act: null, alog: null, refl: null, forceTask: '', push: 'unknown', seenSent: false, trip: null, showReport: false, rc: { cap: null, result: null, files: [], msg: '', busy: false, sec: 0 }, rep: { mode: 'idle', cap: null, result: null, text: '', sec: 0, msg: '' } };
 // 学生の現地の日付（日付は現地時間で区切る。データベースも同じ区切りで日付を付ける）
 const localToday = () => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: S.me?.timezone || 'Asia/Bangkok' }).format(new Date()); } catch { return today(); } };
 const hm = (iso) => { try { return new Intl.DateTimeFormat('ja-JP', { timeZone: S.me?.timezone || 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch { return ''; } };
@@ -47,7 +47,7 @@ const demo = {
   photos: [],
   trips: [],
   activity: { display_name: '学生A', countries: ['タイ'], cities: ['バンコク'], industries: ['食品（調味料）', '飲料'], companies: 2, first_day: addDays(-12), last_day: addDays(0),
-    active_days: 11, reports: 10, records: { インタビュー: { all: 9, ok: 7 }, 店頭調査: { all: 5, ok: 5 }, 机上調査: { all: 4, ok: 3 } }, photos: { all: 23, ok: 19 }, stores: 6, survey_answers: 34, assignments: { all: 3, done: 2, on_time: 2 } },
+    active_days: 13, reports: 11, records: { インタビュー: { all: 9, ok: 8 }, 店頭調査: { all: 5, ok: 5 }, 机上調査: { all: 4, ok: 3 } }, photos: { all: 23, ok: 19 }, stores: 6, survey_answers: 34, assignments: { all: 3, done: 2, on_time: 2 } },
   reflection: { situation: '', task: '', action: '', result: '' },
   surveys: [{ id: 'svD1', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', title: '米麹みその試食（デモ）', lang: 'th', my_count: 0,
     intro_local: 'คำถามสั้นๆ เกี่ยวกับมิโซะจากญี่ปุ่น (1 นาที) เราไม่ถามชื่อของคุณ', thanks_local: 'ขอบคุณมากค่ะ',
@@ -102,10 +102,10 @@ const api = {
     if (error) throw new Error(error.message);
   },
   async activity() {
-    if (DEMO) return [structuredClone(demo.activity), { ...demo.reflection }];
-    const [a, r] = await Promise.all([S.sb.rpc('my_activity'), S.sb.rpc('my_reflection')]);
+    if (DEMO) return [structuredClone(demo.activity), demoLog(addDays(0)), { ...demo.reflection }];
+    const [a, l, r] = await Promise.all([S.sb.rpc('my_activity'), S.sb.rpc('my_activity_log'), S.sb.rpc('my_reflection')]);
     if (a.error) throw new Error(a.error.message);
-    return [a.data, r.error ? null : r.data];
+    return [a.data, l.error ? null : l.data, r.error ? null : r.data];
   },
   async saveReflection(v) {
     if (DEMO) { Object.assign(demo.reflection, v); return; }
@@ -864,13 +864,13 @@ document.addEventListener('input', (e) => { const k = e.target.dataset?.rf; if (
 
 // アカウント：わたしの活動・振り返り・書き出し・通知の状態・ログアウト
 function meTabHtml() {
-  if (!S.act && !S.actLoading) { S.actLoading = true; api.activity().then(([a, r]) => { S.act = a || {}; S.refl = r; }).catch((err) => { S.act = {}; toast('活動のまとめを読み込めませんでした：' + err.message); }).finally(() => { S.actLoading = false; if (S.tab === 'me') viewHome(); }); }
+  if (!S.act && !S.actLoading) { S.actLoading = true; api.activity().then(([a, l, r]) => { S.act = a || {}; S.alog = l; S.refl = r; }).catch((err) => { S.act = {}; toast('活動のまとめを読み込めませんでした：' + err.message); }).finally(() => { S.actLoading = false; if (S.tab === 'me') viewHome(); }); }
   const pushLbl = { on: 'オン（この端末）', off: 'オフ', denied: '「許可しない」になっています', unsupported: 'このブラウザでは使えません', unknown: '確かめています' }[S.push] || 'オフ';
   return `<h1 class="pt">アカウント</h1>
   <section class="card"><h2>${esc(S.me.display_name || '')}</h2><p class="note">ログイン番号 ${esc(S.me.login_no || '')}</p>
     <p class="note">通知：${esc(pushLbl)}　<button type="button" class="link" data-sguide>はじめの設定を見る</button></p>
     <p><button type="button" class="btn sm" data-mylogout>ログアウト</button></p></section>
-  ${activityHtml(S.act, S.refl)}`;
+  ${activityHtml(S.act, S.alog, S.refl)}`;
 }
 
 function learnTabHtml() {
@@ -962,7 +962,12 @@ function viewHome() {
         try { await api.saveReflection(v); S.refl = { ...(S.refl || {}), ...v }; $('#rfMsg').textContent = '保存しました。'; } catch (err) { $('#rfMsg').textContent = '保存できませんでした：' + err.message; }
         rfs.disabled = false; return;
       }
-      if (e.target.closest('[data-myprint]')) { if (!openPortfolio(S.act || {}, readRefl(), S.me.display_name || '')) toast('新しいタブを開けませんでした。ポップアップの設定を確かめてください。'); return; }
+      if (e.target.closest('[data-myai]')) { try { await navigator.clipboard.writeText(aiMarkdown(S.act || {}, S.alog, readRefl(), S.me.display_name || '')); toast('AIに渡す文をコピーしました。使っている AI に貼り付けてください。'); } catch { toast('コピーできませんでした。「ファイルで保存」を使ってください。'); } return; }
+      if (e.target.closest('[data-mymd]')) {
+        const blob = new Blob([aiMarkdown(S.act || {}, S.alog, readRefl(), S.me.display_name || '')], { type: 'text/markdown' });
+        const a2 = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `活動記録_${addDays(0)}.md` }); a2.click(); setTimeout(() => URL.revokeObjectURL(a2.href), 2000); return;
+      }
+      if (e.target.closest('[data-myprint]')) { if (!openPortfolio(S.act || {}, S.alog, readRefl(), S.me.display_name || '')) toast('新しいタブを開けませんでした。ポップアップの設定を確かめてください。'); return; }
       if (e.target.closest('[data-mycopy]')) { const t = esText(S.act || {}, readRefl()); try { await navigator.clipboard.writeText(t); toast('エントリーシートに貼る文をコピーしました。'); } catch { toast('コピーできませんでした。'); } return; }
       const svt = e.target.closest('[data-svtake]');
       if (svt) {

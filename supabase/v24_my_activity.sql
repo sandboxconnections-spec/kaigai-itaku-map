@@ -72,3 +72,42 @@ language sql stable security definer set search_path = public as $$
   ) end;
 $$;
 grant execute on function public.my_activity() to authenticated;
+
+-- 活動の記録（本人だけ）：日ごとに「何を・どこで・誰に・何件」したか。文の箇条書きと図に使う
+--   調べたテーマは、報告書の項目の名前（無ければ調査計画の「調べること」。企業名と商品名は「担当企業」「担当商品」に置きかえる）
+--   載せない：企業名・商品名・分かったこと・価格・店名・位置・録音・写真
+--   ※ public.record_item() は v23 で作る（v23 のあとに流す）
+create or replace function public.my_activity_log() returns jsonb
+language sql stable security definer set search_path = public as $$
+  with me as (select s.* from public.students s where s.id = public.my_student_id()),
+  tz as (select coalesce((select timezone from me), 'Asia/Tokyo') z),
+  hide as (select p.id, p.client_name, coalesce(p.product_name, '') product_name, coalesce(nullif(p.industry, ''), '') industry from public.projects p
+           join public.project_students ps on ps.project_id = p.id join me on me.id = ps.student_id),
+  theme as (select pi.id, coalesce(ri.name,
+              btrim(replace(replace(regexp_replace(pi.topic, '^【[^】]*】', ''), h.client_name, '担当企業'), case when h.product_name = '' then '\x01' else h.product_name end, '担当商品'))) t
+            from public.research_plan_items pi join hide h on h.id = pi.project_id left join public.report_items ri on ri.id = pi.report_item_id),
+  recs as (select coalesce(r.recorded_on, (r.created_at at time zone (select z from tz))::date) d, r.kind, coalesce(r.target, '') target, coalesce(r.city, '') city,
+                  left(coalesce(r.respondent, ''), 40) respondent, r.status = '確認済み' ok,
+                  coalesce((select ri.name from public.report_items ri where ri.id = public.record_item(r)), (select t from theme where theme.id = r.plan_item_id), '') theme,
+                  (select industry from hide where hide.id = r.project_id) industry
+           from public.research_records r join me on me.id = r.student_id where r.status <> '差し戻し'),
+  ph as (select (o.created_at at time zone (select z from tz))::date d, coalesce(o.city, '') city, count(*) n, count(distinct nullif(btrim(o.store), '')) stores,
+                count(*) filter (where o.review_status = '確認済み') ok
+         from public.field_observations o join me on me.id = o.student_id where coalesce(o.review_status, '未確認') <> '差し戻し' group by 1, 2),
+  sv as (select (x.created_at at time zone (select z from tz))::date d, s.lang, (select city from public.projects where id = x.project_id) city, count(*) n
+         from public.survey_responses x join public.surveys s on s.id = x.survey_id join me on me.id = x.student_id group by 1, 2, 3),
+  ta as (select replace(a.title, (select client_name from public.projects where id = a.project_id), '担当企業') title, a.due_on, a.created_at, (select min(t) from (select min(r.created_at) t from public.research_records r where r.student_id = a.student_id and r.plan_item_id = a.plan_item_id and r.created_at >= a.created_at
+                 union all select min(o.created_at) from public.field_observations o where o.student_id = a.student_id and o.plan_item_id = a.plan_item_id and o.created_at >= a.created_at) z) first_at
+         from public.task_assignments a join me on me.id = a.student_id where a.status <> '取り下げ'),
+  dr as (select d.report_date d from public.daily_reports d join me on me.id = d.student_id where not d.is_off)
+  select case when not exists (select 1 from me) then null else jsonb_build_object(
+    'records', coalesce((select jsonb_agg(jsonb_build_object('d', d, 'kind', kind, 'target', target, 'city', city, 'respondent', respondent, 'theme', theme, 'industry', industry, 'ok', ok) order by d) from recs), '[]'::jsonb),
+    'photos', coalesce((select jsonb_agg(jsonb_build_object('d', d, 'city', city, 'n', n, 'stores', stores, 'ok', ok) order by d) from ph), '[]'::jsonb),
+    'surveys', coalesce((select jsonb_agg(jsonb_build_object('d', d, 'lang', lang, 'city', coalesce(city, ''), 'n', n) order by d) from sv), '[]'::jsonb),
+    'assignments', coalesce((select jsonb_agg(jsonb_build_object('title', left(regexp_replace(title, '^【[^】]*】', ''), 120),
+                      'given', (created_at at time zone (select z from tz))::date, 'due', due_on,
+                      'done', (first_at at time zone (select z from tz))::date, 'on_time', first_at is not null and (first_at at time zone (select z from tz))::date <= due_on) order by created_at) from ta), '[]'::jsonb),
+    'report_days', coalesce((select jsonb_agg(d order by d) from dr), '[]'::jsonb)
+  ) end;
+$$;
+grant execute on function public.my_activity_log() to authenticated;
