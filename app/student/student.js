@@ -7,6 +7,7 @@ import { draftTrip, missingOf, FIELD_LABEL } from './trip.js';
 import { borderkun, borderkunSays, celebrate } from './borderkun.js';
 import { openSetupGuide } from './setup_guide.js';
 import { surveyListHtml, openSurveyTake } from './survey_take.js';
+import { activityHtml, esText, openPortfolio, REFL } from './my_activity.js';
 const CFG = window.APP_CONFIG || {};
 // ?demo を付けると、本番の設定があっても見本のデータだけで動く（本番のデータには触れない）
 const DEMO = !(CFG.supabaseUrl && CFG.supabaseAnonKey) || new URLSearchParams(location.search).has('demo');
@@ -16,7 +17,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const daysTo = (d) => (d ? Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000) : null);
 const jdate = (d) => (d ? `${Number(d.slice(5, 7))}月${Number(d.slice(8, 10))}日` : '');
-const S = { sb: null, user: null, me: null, projects: [], deadlines: [], materials: [], subs: [], reports: [], tasks: [], records: [], photos: [], trips: [], assigns: [], surveys: [], forceTask: '', push: 'unknown', seenSent: false, trip: null, showReport: false, rc: { cap: null, result: null, files: [], msg: '', busy: false, sec: 0 }, rep: { mode: 'idle', cap: null, result: null, text: '', sec: 0, msg: '' } };
+const S = { sb: null, user: null, me: null, projects: [], deadlines: [], materials: [], subs: [], reports: [], tasks: [], records: [], photos: [], trips: [], assigns: [], surveys: [], act: null, refl: null, forceTask: '', push: 'unknown', seenSent: false, trip: null, showReport: false, rc: { cap: null, result: null, files: [], msg: '', busy: false, sec: 0 }, rep: { mode: 'idle', cap: null, result: null, text: '', sec: 0, msg: '' } };
 // 学生の現地の日付（日付は現地時間で区切る。データベースも同じ区切りで日付を付ける）
 const localToday = () => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: S.me?.timezone || 'Asia/Bangkok' }).format(new Date()); } catch { return today(); } };
 const hm = (iso) => { try { return new Intl.DateTimeFormat('ja-JP', { timeZone: S.me?.timezone || 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch { return ''; } };
@@ -45,6 +46,9 @@ const demo = {
   records: [{ id: 'rrD1', kind: '机上調査', findings: 'タイのみその輸入は増えている（ジェトロ・事実・A）。', quotes: '', status: '未確認', review_note: '', plan_item_id: 'rpD1', created_at: new Date(Date.now() - 3600e3).toISOString() }],
   photos: [],
   trips: [],
+  activity: { display_name: '学生A', countries: ['タイ'], cities: ['バンコク'], industries: ['食品（調味料）', '飲料'], companies: 2, first_day: addDays(-12), last_day: addDays(0),
+    active_days: 11, reports: 10, records: { インタビュー: { all: 9, ok: 7 }, 店頭調査: { all: 5, ok: 5 }, 机上調査: { all: 4, ok: 3 } }, photos: { all: 23, ok: 19 }, stores: 6, survey_answers: 34, assignments: { all: 3, done: 2, on_time: 2 } },
+  reflection: { situation: '', task: '', action: '', result: '' },
   surveys: [{ id: 'svD1', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', title: '米麹みその試食（デモ）', lang: 'th', my_count: 0,
     intro_local: 'คำถามสั้นๆ เกี่ยวกับมิโซะจากญี่ปุ่น (1 นาที) เราไม่ถามชื่อของคุณ', thanks_local: 'ขอบคุณมากค่ะ',
     questions: [{ id: 'q1', type: 'scale5', ja: '味はどうですか？', local: 'รสชาติเป็นอย่างไร' }, { id: 'q2', type: 'yesno', ja: '買ってみたいですか？', local: 'อยากลองซื้อไหม' },
@@ -95,6 +99,17 @@ const api = {
   async submitSurvey(svId, answers, respondent, place) {
     if (DEMO) { const sv = demo.surveys.find((x) => x.id === svId); if (sv) sv.my_count += 1; return; }
     const { error } = await S.sb.rpc('submit_survey_response', { p_survey_id: svId, p_answers: answers, p_respondent: respondent, p_place: place });
+    if (error) throw new Error(error.message);
+  },
+  async activity() {
+    if (DEMO) return [structuredClone(demo.activity), { ...demo.reflection }];
+    const [a, r] = await Promise.all([S.sb.rpc('my_activity'), S.sb.rpc('my_reflection')]);
+    if (a.error) throw new Error(a.error.message);
+    return [a.data, r.error ? null : r.data];
+  },
+  async saveReflection(v) {
+    if (DEMO) { Object.assign(demo.reflection, v); return; }
+    const { error } = await S.sb.rpc('save_my_reflection', { p_situation: v.situation, p_task: v.task, p_action: v.action, p_result: v.result });
     if (error) throw new Error(error.message);
   },
   async markSeen() { if (DEMO) { demo.assigns.forEach((a) => { a.seen_at ||= new Date().toISOString(); }); return; } await S.sb.rpc('mark_assignments_seen'); },
@@ -220,7 +235,7 @@ const api = {
 // 画面
 function setHeader() {
   const signed = !!S.me;
-  $('#who').hidden = !signed; $('#logout').hidden = !signed;
+  $('#who').hidden = !signed; $('#logout').hidden = !signed; $('#acct').hidden = !signed;
   if (signed) $('#who').textContent = S.me.display_name || S.me.login_no;
 }
 
@@ -842,6 +857,22 @@ function planTabHtml() {
   ${pastReports()}`;
 }
 
+const PII_RE = /[\w.+-]+@[\w-]+\.[\w.]+|(?:\+?\d[\d\s().-]{8,}\d)/;
+// 振り返り：画面に打ちかけの文があればそれを使う（保存前でも書き出せる）
+const readRefl = () => Object.fromEntries(REFL.map(([k]) => [k, ($('#rf_' + k)?.value ?? S.refl?.[k] ?? '').trim()]));
+document.addEventListener('input', (e) => { const k = e.target.dataset?.rf; if (!k) return; const c = $(`[data-cnt="${k}"]`); if (c) c.textContent = `${e.target.value.length}/${e.target.maxLength}`; });
+
+// アカウント：わたしの活動・振り返り・書き出し・通知の状態・ログアウト
+function meTabHtml() {
+  if (!S.act && !S.actLoading) { S.actLoading = true; api.activity().then(([a, r]) => { S.act = a || {}; S.refl = r; }).catch((err) => { S.act = {}; toast('活動のまとめを読み込めませんでした：' + err.message); }).finally(() => { S.actLoading = false; if (S.tab === 'me') viewHome(); }); }
+  const pushLbl = { on: 'オン（この端末）', off: 'オフ', denied: '「許可しない」になっています', unsupported: 'このブラウザでは使えません', unknown: '確かめています' }[S.push] || 'オフ';
+  return `<h1 class="pt">アカウント</h1>
+  <section class="card"><h2>${esc(S.me.display_name || '')}</h2><p class="note">ログイン番号 ${esc(S.me.login_no || '')}</p>
+    <p class="note">通知：${esc(pushLbl)}　<button type="button" class="link" data-sguide>はじめの設定を見る</button></p>
+    <p><button type="button" class="btn sm" data-mylogout>ログアウト</button></p></section>
+  ${activityHtml(S.act, S.refl)}`;
+}
+
 function learnTabHtml() {
   const cs = countries();
   const mats = S.materials.filter((m) => !m.country || cs.includes(m.country) || !cs.length);
@@ -899,7 +930,7 @@ function viewHome() {
   if (!S.tab) S.tab = 'home';
   const name = S.me.display_name || S.me.login_no;
   const tripCard = '<section class="card trip" id="tripCard" aria-label="出張申請書" hidden></section>';
-  const body = { home: homeHtml, tasks: tasksTabHtml, record: recordTabHtml, plan: planTabHtml, learn: learnTabHtml }[S.tab] || homeHtml;
+  const body = { home: homeHtml, tasks: tasksTabHtml, record: recordTabHtml, plan: planTabHtml, learn: learnTabHtml, me: meTabHtml }[S.tab] || homeHtml;
   $('#main').innerHTML = `
   ${S.tab === 'home' ? `<header class="hello"><div><p class="hi">${esc(greet())}、${esc(name)}さん</p><p class="date">${esc(new Intl.DateTimeFormat('ja-JP', { timeZone: S.me.timezone || 'Asia/Bangkok', month: 'long', day: 'numeric', weekday: 'short' }).format(new Date()))}</p></div><span class="avatar" aria-hidden="true">${esc(name.slice(-1))}</span></header>` : ''}
   ${tripCard}
@@ -913,7 +944,7 @@ function viewHome() {
   if ($('#repCard')) { renderReport(); $('#repCard').addEventListener('click', onRep); }
   if (!S.mainWired) {
     S.mainWired = true;
-    $('#main').addEventListener('click', (e) => {
+    $('#main').addEventListener('click', async (e) => {
       const f = e.target.closest('[data-form="trip"]'); const r = e.target.closest('[data-retrip]'); const g = e.target.closest('[data-go]');
       if (f) { openTrip({}, null, false); renderTrip(); $('#tripCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
       if (r) { const t = S.trips.find((x) => x.id === r.dataset.retrip); openTrip({ ...t }, t.id, false); renderTrip(); $('#tripCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
@@ -922,6 +953,17 @@ function viewHome() {
       if (ag) { S.forceTask = ag.dataset.asgo; S.tab = 'record'; viewHome(); window.scrollTo(0, 0); return; }
       if (e.target.closest('[data-asstop]')) { S.forceTask = ''; viewHome(); return; }
       if (e.target.closest('[data-sguide]')) { openSetupGuide(); return; }
+      if (e.target.closest('[data-mylogout]')) { $('#logout').click(); return; }
+      const rfs = e.target.closest('[data-rfsave]');
+      if (rfs) {
+        const v = Object.fromEntries(REFL.map(([k]) => [k, ($('#rf_' + k)?.value || '').trim()]));
+        if (Object.values(v).some((x) => PII_RE.test(x))) { $('#rfMsg').textContent = 'メールアドレスか電話番号のようなものが入っています。外してください。'; return; }
+        rfs.disabled = true;
+        try { await api.saveReflection(v); S.refl = { ...(S.refl || {}), ...v }; $('#rfMsg').textContent = '保存しました。'; } catch (err) { $('#rfMsg').textContent = '保存できませんでした：' + err.message; }
+        rfs.disabled = false; return;
+      }
+      if (e.target.closest('[data-myprint]')) { if (!openPortfolio(S.act || {}, readRefl(), S.me.display_name || '')) toast('新しいタブを開けませんでした。ポップアップの設定を確かめてください。'); return; }
+      if (e.target.closest('[data-mycopy]')) { const t = esText(S.act || {}, readRefl()); try { await navigator.clipboard.writeText(t); toast('エントリーシートに貼る文をコピーしました。'); } catch { toast('コピーできませんでした。'); } return; }
       const svt = e.target.closest('[data-svtake]');
       if (svt) {
         const sv = S.surveys.find((x) => x.id === svt.dataset.svtake); if (!sv) return;
@@ -982,7 +1024,8 @@ async function route() {
 }
 
 if (DEMO) { const b = document.createElement('p'); b.className = 'demobar'; b.textContent = 'デモ版：見本のデータだけで動きます。本番のデータには触れません（ログイン番号 2400001・パスワードは何でも可）。'; document.querySelector('.bar').after(b); }
-$('#logout').addEventListener('click', async () => { S.rep.cap?.cancel(); S.rc.cap?.cancel(); resetRep(); resetRecord(); await pushOffOnLogout(); await api.signOut(); S.user = null; viewLogin(); });
+$('#acct').addEventListener('click', () => { if (!S.me) return; S.tab = 'me'; S.act = null; viewHome(); window.scrollTo(0, 0); });
+$('#logout').addEventListener('click', async () => { S.act = null; S.refl = null; S.rep.cap?.cancel(); S.rc.cap?.cancel(); resetRep(); resetRecord(); await pushOffOnLogout(); await api.signOut(); S.user = null; viewLogin(); });
 
 (async () => {
   if (!DEMO) {
