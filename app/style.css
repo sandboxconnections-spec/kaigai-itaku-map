@@ -470,3 +470,13 @@ dialog.deckdlg{max-width:1180px;width:96vw}
 /* 報告が途絶えた学生（v19） */
 .repgap{border:2px solid #B3261E;background:#FBE1DF;border-radius:12px;padding:10px 14px;margin:8px 0 12px}
 .repgap p{margin:0 0 6px;line-height:1.6}
+/* 報告書の埋まり具合（v20） */
+.rmeter{border:2px solid var(--ink);border-radius:12px;padding:12px 14px;margin:12px 0}
+.rmeter h3{display:flex;align-items:center;gap:10px;margin:0 0 4px;font-size:16px}.rmeter h3 span{color:var(--sub);font-size:14px}
+.rmgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-top:8px}
+@media (max-width:600px){.rmgrid{grid-template-columns:1fr 1fr;gap:6px}.rmi{padding:6px 8px;font-size:13px}.rmi .rmn{font-size:16px}.rmeter{padding:10px}}
+.rmi{display:flex;flex-direction:column;gap:4px;border:1px solid var(--c0);border-radius:10px;padding:8px 10px;background:var(--card);font-size:14px}
+.rmi.rm-empty{border:2px solid #B3261E;background:#FDF0EF}.rmi.rm-part{border:2px solid #D97A00}.rmi.rm-full{border:2px solid #1E9E5A}
+.rmi .tag.ng{background:#B3261E;color:#fff}
+.rmi .rmn{font-weight:800;font-size:18px}.rmi .rmn small{font-weight:400;font-size:12px;color:var(--sub)}
+.rmi .tag{align-self:flex-start}.rmlbl{color:var(--sub)}
