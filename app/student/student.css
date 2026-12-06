@@ -260,3 +260,19 @@ ol.rform li{margin:6px 0}
 .card.setup .steps>li.done{color:#1E7A45}.card.setup .steps>li.done::marker{content:'✓ '}
 .card.setup .steps ol{margin:4px 0;padding-left:1.3em;font-size:.95em}
 .card.setup .btn{margin-top:6px}
+/* はじめの設定ガイド（絵とステップ） */
+dialog.sguide{width:min(440px,100vw);max-width:100vw;max-height:100dvh;margin:auto;border:0;border-radius:20px;padding:14px 18px 18px;background:#fff;color:#1F2433}
+dialog.sguide::backdrop{background:rgba(31,36,51,.5)}
+@media (max-width:480px){dialog.sguide{border-radius:0;height:100dvh;width:100vw}}
+.sg-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sg-os{display:inline-flex;border:2px solid #1F2433;border-radius:999px;overflow:hidden}
+.sg-os button{border:0;background:#fff;padding:6px 14px;font:inherit;font-weight:700;color:#1F2433}.sg-os button.on{background:#1F2433;color:#fff}
+.sg-x{border:2px solid #1F2433;background:#fff;border-radius:50%;width:36px;height:36px;font-size:18px;font-weight:700}
+.sg-scene{display:flex;align-items:flex-end;justify-content:center;gap:4px;margin:10px 0 4px;min-height:200px}
+.sg-kun{margin-bottom:6px}.sg-phone{width:150px;height:auto}
+.sg-ring{animation:sgpulse 1.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes sgpulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.sg-ring{animation:none}}
+.sg-t{font-size:20px;margin:8px 0 4px}.sg-b{margin:0;padding-left:1.2em;line-height:1.7}.sg-b li{margin:2px 0}
+.sg-dots{display:flex;justify-content:center;gap:6px;margin:12px 0}.sg-dots i{width:8px;height:8px;border-radius:50%;background:#D5DAE3}.sg-dots i.on{background:#2F6FED;width:20px;border-radius:4px}
+.sg-nav{display:flex;justify-content:space-between;gap:10px}.sg-nav .btn{flex:1}

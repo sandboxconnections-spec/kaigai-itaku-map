@@ -5,6 +5,7 @@ import { startCapture, canRecord, canTranscribe, MAX_SECONDS } from './recorder.
 import { classify, LABEL, MATERIAL_MARK, toResearchRecord, shrinkPhoto, currentPosition, maskContacts } from './records.js';
 import { draftTrip, missingOf, FIELD_LABEL } from './trip.js';
 import { borderkun, borderkunSays, celebrate } from './borderkun.js';
+import { openSetupGuide } from './setup_guide.js';
 const CFG = window.APP_CONFIG || {};
 // ?demo を付けると、本番の設定があっても見本のデータだけで動く（本番のデータには触れない）
 const DEMO = !(CFG.supabaseUrl && CFG.supabaseAnonKey) || new URLSearchParams(location.search).has('demo');
@@ -744,7 +745,8 @@ function setupHtml() {
     : S.push === 'unsupported' ? '<li><b>通知</b>：このブラウザは通知に対応していません。Chrome（Android）か、ホーム画面に追加した CB Student（iPhone）で開いてください。</li>'
     : '<li><b>通知を許可</b>：下のボタンを押し、出てきた確認で <b>「許可」</b> を押してください<br><button type="button" class="btn primary sm" data-push="enable">通知を許可する</button></li>';
   return `<section class="card setup" id="setupCard" aria-label="はじめの設定"><h2>はじめの設定（必ず）</h2>
-    <p class="note">運営から課題が届いたときに、スマホに知らせが出るようにします。2つとも終わると、このカードは消えます。<a href="starter-a4.html" target="_blank" rel="noopener">紙1枚の説明</a></p>
+    <p class="note">運営から課題が届いたときに、スマホに知らせが出るようにします。2つとも終わると、このカードは消えます。</p>
+    <p class="row"><button type="button" class="btn sm" data-sguide>絵で見る（1分）</button><a class="note" href="starter-a4.html" target="_blank" rel="noopener">紙1枚の説明</a></p>
     <ol class="steps">${step1}${step2}</ol></section>`;
 }
 
@@ -834,6 +836,8 @@ function learnTabHtml() {
   const countryOpts = (cs.length ? cs : ['']).map((c) => `<option value="${esc(c)}">${esc(c || '（国の指定なし）')}</option>`).join('');
   const speech = window.SpeechRecognition || window.webkitSpeechRecognition;
   return `<h1 class="pt">学ぶ</h1>
+  <section class="card sgcard"><h2>はじめの設定（ホーム画面に追加・通知）</h2><p class="note">渡航前に必ず。運営からの課題の知らせを受け取るための設定です。</p>
+    <button type="button" class="btn sm" data-sguide>絵で見る</button> <a class="note" href="starter-a4.html" target="_blank" rel="noopener">紙1枚の説明</a></section>
   <section class="card">
    <h2>前提知識の学習キット</h2>
    <p class="note">渡航の前に読んでください。読んだら、下の「要点を提出する」から、分かったことを話すか書いて提出します。これが最初の調査課題です。</p>
@@ -905,6 +909,7 @@ function viewHome() {
       const ag = e.target.closest('[data-asgo]');
       if (ag) { S.forceTask = ag.dataset.asgo; S.tab = 'record'; viewHome(); window.scrollTo(0, 0); return; }
       if (e.target.closest('[data-asstop]')) { S.forceTask = ''; viewHome(); return; }
+      if (e.target.closest('[data-sguide]')) { openSetupGuide(); return; }
       const ps = e.target.closest('[data-push]');
       if (ps) { onPush(ps.dataset.push, ps); return; }
       if (e.target.closest('[data-intro="ok"]')) { S.introSeen = true; try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* 保存できない環境 */ } $('#introCard')?.remove(); }
