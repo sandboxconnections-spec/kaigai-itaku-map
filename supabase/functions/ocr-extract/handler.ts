@@ -34,7 +34,14 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-const MODEL = "claude-haiku-4-5";
+// 使うモデル。Secrets の ANTHROPIC_MODEL で替えられる（例：うまくいかないときに claude-haiku-4-5 へ戻す）
+// claude-haiku-5-5：100万トークンあたり 入力0.10ドル・出力0.50ドル（1回の入力が10万トークンまで）。4.5（1ドル・5ドル）の約10分の1で、4.5 は引退の予定日を過ぎている
+export const DEFAULT_MODEL = "claude-haiku-5-5";
+const MODEL = DEFAULT_MODEL;
+export const modelOf = (env: Env) => {
+  const m = env.get("ANTHROPIC_MODEL")?.trim();
+  return m && /^claude-[a-z0-9.-]{3,60}$/.test(m) ? m : DEFAULT_MODEL;
+};
 export const MAX_IMAGE_B64 = 7_000_000;
 const MAX_SURVEY_IMAGES = 3;
 const MEDIA = ["image/jpeg", "image/png", "image/webp", "image/gif"];
@@ -171,8 +178,10 @@ export function normalizeTranslation(entries: [string, string][], e: Record<stri
 
 // ---- 概況ブリーフ（AIの下調べ）------------------------------------------------------
 export const BRIEF_KINDS = ["国の概況", "業界・商品", "企業"] as const;
-export const BRIEF_DEFAULT_SEARCHES = 8, BRIEF_MAX_SEARCHES = 12, BRIEF_DEFAULT_MONTHLY = 60;
-const BRIEF_MAX_ROUNDS = 4;   // pause_turn のつづきを頼む回数の上限
+export const BRIEF_DEFAULT_SEARCHES = 6, BRIEF_MAX_SEARCHES = 10, BRIEF_DEFAULT_MONTHLY = 60;
+// Edge Function は150秒で返さないと切られる（無料・有料とも）。AIへの問い合わせは合わせて120秒までにし、残りで保存して返す
+export const BRIEF_BUDGET_MS = 120_000;
+const BRIEF_MAX_ROUNDS = 3;   // pause_turn のつづきを頼む回数の上限
 const BRIEF_SYSTEM = [
   "あなたは、日本の中小企業の海外進出（主にタイ・インド・ベトナム）を支援する会社のリサーチャーです。",
   "Web検索で調べ、営業担当が最初に読む「概況ブリーフ」を日本語でまとめます。読み手は社内の運営メンバーで、内容はあとで人が確かめます。",
@@ -208,7 +217,7 @@ export function briefRequest(b: ReturnType<typeof checkBrief>, model = MODEL) {
   if (b.focus) ask.push(`特に知りたいこと：${b.focus}`);
   ask.push(`今日の日付：${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)}。上の形で、出典つきでまとめてください。`);
   return {
-    model, max_tokens: 4000, system: BRIEF_SYSTEM,
+    model, max_tokens: 6000, system: BRIEF_SYSTEM,
     tools: [{ type: "web_search_20250305", name: "web_search", max_uses: b.max_searches }],
     messages: [{ role: "user", content: ask.join("\n") }],
   };
@@ -226,13 +235,22 @@ export function assembleBrief(content: Block[]) {
     if (b.type === "web_search_tool_result") {
       last = i;
       const c = b.content as { type?: string; error_code?: string } | unknown[];
-      if (c && !Array.isArray(c) && c.type === "web_search_tool_result_error") errors.push(String(c.error_code ?? "unknown"));
+      // 上限まで検索した（max_uses_exceeded）のは、ふつうの終わり方なのでエラーに数えない
+      if (c && !Array.isArray(c) && c.type === "web_search_tool_result_error" && c.error_code !== "max_uses_exceeded") errors.push(String(c.error_code ?? "unknown"));
     }
   });
   const nums = new Map<string, number>(); const sources: { n: number; url: string; title: string; cited_text: string }[] = [];
   const blocks: { text: string; cites: number[] }[] = [];
+  let started = !content.slice(last + 1).some((b) => b.type === "text" && /(^|\n)##\s/.test(b.text ?? ""));
   for (const b of content.slice(last + 1)) {
     if (b.type !== "text" || !b.text) continue;
+    // 見出しより前の前置き（「調べた結果をまとめます」など）は捨てる
+    if (!started) {
+      const at = b.text.search(/(^|\n)##\s/);
+      if (at < 0) continue;
+      started = true;
+      b.text = b.text.slice(at).replace(/^\n/, "");
+    }
     const cites: number[] = [];
     for (const c of b.citations ?? []) {
       if (c.type && c.type !== "web_search_result_location") continue;
@@ -259,13 +277,17 @@ export async function runBrief(body: Record<string, unknown>, token: string, api
   const limit = Math.max(1, Number(env.get("BRIEF_MONTHLY_LIMIT")) || BRIEF_DEFAULT_MONTHLY);
   const used = await briefsThisMonth(token, env, f);
   if (used >= limit) throw new HttpError(429, `今月の概況ブリーフは上限（${limit}件）に達しました。来月まで待つか、管理者に上限の変更を頼んでください。`);
-  const req = briefRequest(b) as Record<string, unknown> & { messages: { role: string; content: unknown }[] };
+  const req = briefRequest(b, modelOf(env)) as Record<string, unknown> & { messages: { role: string; content: unknown }[] };
   const content: Block[] = []; const usage = { input_tokens: 0, output_tokens: 0, searches: 0 };
+  const t0 = Date.now(); let truncated = false;
   for (let round = 0; round < BRIEF_MAX_ROUNDS; round++) {
-    const data = await callAnthropic(apiKey, JSON.stringify(req), f) as { stop_reason?: string; content?: Block[]; usage?: { input_tokens?: number; output_tokens?: number; server_tool_use?: { web_search_requests?: number } } };
+    const left = BRIEF_BUDGET_MS - (Date.now() - t0);
+    if (left < 15_000) throw new HttpError(504, "時間がかかりすぎたので止めました。検索の回数を減らすか、題をしぼって、もう一度お試しください。");
+    const data = await callAnthropic(apiKey, JSON.stringify(req), f, 2, 600, { timeoutMs: left, label: "AIへの問い合わせ" }) as { stop_reason?: string; content?: Block[]; usage?: { input_tokens?: number; output_tokens?: number; server_tool_use?: { web_search_requests?: number } } };
     if (data.stop_reason === "refusal") throw new HttpError(422, "この題は安全上の理由で調べられませんでした。題を変えてお試しください。");
     content.push(...(data.content ?? []));
     usage.input_tokens += data.usage?.input_tokens ?? 0; usage.output_tokens += data.usage?.output_tokens ?? 0; usage.searches += data.usage?.server_tool_use?.web_search_requests ?? 0;
+    if (data.stop_reason === "max_tokens") truncated = true;
     if (data.stop_reason !== "pause_turn") break;
     req.messages = [...req.messages, { role: "assistant", content: data.content ?? [] }];   // 止まったところから続けてもらう（中身は変えずに返す）
   }
@@ -273,7 +295,7 @@ export async function runBrief(body: Record<string, unknown>, token: string, api
   if (!a.blocks.some((x) => x.text.trim())) throw new HttpError(502, `まとめを受け取れませんでした${a.errors.length ? `（検索のエラー：${a.errors.join("・")}）` : ""}。もう一度お試しください。`);
   if (!a.sources.length) throw new HttpError(502, "出典の付いたまとめを受け取れませんでした。題を具体的にして、もう一度お試しください。");
   const row = { project_id: b.project_id, country: b.country, topic_kind: b.topic_kind, subject: b.subject, focus: b.focus,
-    body: { blocks: a.blocks, sources: a.sources, search_errors: a.errors }, queries: a.queries, searches: usage.searches,
+    body: { blocks: a.blocks, sources: a.sources, search_errors: a.errors, truncated }, queries: a.queries, searches: usage.searches,
     input_tokens: usage.input_tokens, output_tokens: usage.output_tokens, model: String(req.model) };
   const r = await f(`${env.get("SUPABASE_URL")}/rest/v1/research_briefs`, { method: "POST", headers: rest(env, token, { Prefer: "return=representation" }), body: JSON.stringify(row) });
   if (!r.ok) throw new HttpError(502, `まとめはできましたが、保存できませんでした（${r.status} ${(await r.text()).slice(0, 200)}）。`);
@@ -289,20 +311,26 @@ function checkImage(b64: unknown, media: unknown) {
 }
 
 // Anthropic 呼び出し。429/5xx は短い待機で最大3回やり直す
-export async function callAnthropic(apiKey: string, body: string, f: Fetch, attempts = 3, wait = 600) {
+export async function callAnthropic(apiKey: string, body: string, f: Fetch, attempts = 3, wait = 600, opt: { timeoutMs?: number; label?: string } = {}) {
   let last = "";
   for (let i = 0; i < attempts; i++) {
-    const res = await f("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body,
-    });
+    let res: Response;
+    try {
+      res = await f("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+        body, signal: opt.timeoutMs ? AbortSignal.timeout(opt.timeoutMs) : undefined,
+      });
+    } catch (e) {
+      if (e instanceof DOMException && (e.name === "TimeoutError" || e.name === "AbortError")) throw new HttpError(504, "時間がかかりすぎたので止めました。検索の回数を減らすか、題をしぼって、もう一度お試しください。");
+      throw e;
+    }
     if (res.ok) return await res.json();
     last = `(${res.status}) ${(await res.text()).slice(0, 300)}`;
     if (res.status !== 429 && res.status < 500) break;
     await new Promise((r) => setTimeout(r, wait * (i + 1)));
   }
-  throw new HttpError(502, `読み取りに失敗しました ${last}`);
+  throw new HttpError(502, `${opt.label ?? "読み取り"}に失敗しました ${last}`);
 }
 
 function parseModel(data: { stop_reason?: string; content?: { type: string; text?: string }[] }) {
@@ -364,7 +392,7 @@ export async function handle(req: Request, env: Env = Deno.env, f: Fetch = fetch
       await requireStaff(token, env, f);
       const entries = checkTexts(body.texts);
       const data = await callAnthropic(apiKey, JSON.stringify({
-        model: MODEL, max_tokens: 8000, system: TR_SYSTEM,
+        model: modelOf(env), max_tokens: 8000, system: TR_SYSTEM,
         output_config: { format: { type: "json_schema", schema: TR_SCHEMA } },
         messages: [{ role: "user", content: [{ type: "text", text: JSON.stringify(entries.map(([key, ja]) => ({ key, ja }))) }] }],
       }), f);
@@ -380,7 +408,7 @@ export async function handle(req: Request, env: Env = Deno.env, f: Fetch = fetch
       const content = imgs.map((i) => checkImage(i.image_base64, i.media_type));
       const hint = typeof body.country_hint === "string" ? body.country_hint.slice(0, 40) : "";
       const data = await callAnthropic(apiKey, JSON.stringify({
-        model: MODEL, max_tokens: 1500, system: SURVEY_SYSTEM,
+        model: modelOf(env), max_tokens: 1500, system: SURVEY_SYSTEM,
         output_config: { format: { type: "json_schema", schema: SURVEY_SCHEMA } },
         messages: [{ role: "user", content: [...content, { type: "text", text: `撮影した国：${hint || "不明"}。この商品の写真から項目を読み取ってください。` }] }],
       }), f);
@@ -398,7 +426,7 @@ export async function handle(req: Request, env: Env = Deno.env, f: Fetch = fetch
       media = body.storage_path.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
     }
     const data = await callAnthropic(apiKey, JSON.stringify({
-      model: MODEL, max_tokens: 2000, system: LABEL_SYSTEM,
+      model: modelOf(env), max_tokens: 2000, system: LABEL_SYSTEM,
       output_config: { format: { type: "json_schema", schema: LABEL_SCHEMA } },
       messages: [{ role: "user", content: [checkImage(image, media), { type: "text", text: "このラベル画像から通関情報を抽出し、HSコード候補を提示してください。" }] }],
     }), f);

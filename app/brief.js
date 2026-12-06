@@ -9,9 +9,14 @@ import { esc } from './worldmap.js';
 const $ = (s, r = document) => r.querySelector(s);
 const KINDS = ['国の概況', '業界・商品', '企業'];
 const REVIEW = ['未確認', '確認済み', '差し戻し'];
-// 費用の目安（要確認）：Web検索は1,000回で10ドル。文章は claude-haiku-4-5 の料金（入力 100万トークンで1ドル・出力 5ドル）。1ドル150円で計算
-const YEN = 150, PER_SEARCH = 0.01, PER_IN = 1 / 1e6, PER_OUT = 5 / 1e6;
-export const costYen = (b) => Math.round(((b.searches || 0) * PER_SEARCH + (b.input_tokens || 0) * PER_IN + (b.output_tokens || 0) * PER_OUT) * YEN);
+// 費用の目安（要確認・1ドル150円）：Web検索は1,000回で10ドル。文章はモデルの料金（100万トークンあたり 入力・出力のドル）
+//   claude-haiku-5-5：0.10・0.50（1回の入力が10万トークンまで。超えると 0.50・2.50）／claude-haiku-4-5：1・5
+const YEN = 150, PER_SEARCH = 0.01;
+const PRICE = { 'claude-haiku-5-5': [0.10, 0.50], 'claude-haiku-4-5': [1, 5] };
+export const costYen = (b) => {
+  const [pin, pout] = PRICE[String(b.model || '').replace(/-\d{8}$/, '')] || PRICE['claude-haiku-4-5'];   // 知らないモデルは高いほうで見積もる
+  return Math.round(((b.searches || 0) * PER_SEARCH + (b.input_tokens || 0) * pin / 1e6 + (b.output_tokens || 0) * pout / 1e6) * YEN);
+};
 const B = { ctx: null, project: null, list: [], cur: null, busy: false };
 
 // ---- まとめを画面の形にする（見出し「## 」・箇条書き「- 」・出典の番号）----
@@ -43,7 +48,7 @@ export function plainText(b) {
 // ---- デモ（架空の見本。本番に通信しない）----
 const demoBrief = (p, f) => ({
   id: 'rbDEMO' + Math.random().toString(36).slice(2, 6), project_id: p.id, country: f.country, topic_kind: f.topic_kind, subject: f.subject, focus: f.focus,
-  status: '未確認', review_note: '', reviewed_by: '', created_by: 'demo', created_at: new Date().toISOString(), model: 'claude-haiku-4-5（デモ）', searches: 6, input_tokens: 42000, output_tokens: 1900,
+  status: '未確認', review_note: '', reviewed_by: '', created_by: 'demo', created_at: new Date().toISOString(), model: 'claude-haiku-5-5', searches: 6, input_tokens: 42000, output_tokens: 1900,
   queries: [`${f.country} ${f.subject || ''} 市場`.trim(), `${f.country} 食品 輸入 登録`, `${f.country} ${f.subject || ''} news`.trim()],
   body: {
     blocks: [
@@ -105,6 +110,7 @@ function viewHtml(b) {
   return `<article class="bfview" aria-label="概況ブリーフの中身">
     <div class="org">${tagOf(b.status)} <b>${esc(b.topic_kind)}</b>｜${esc(b.country || '国なし')}${b.subject ? `｜${esc(b.subject)}` : ''}｜${esc((b.created_at || '').slice(0, 16).replace('T', ' '))}・${esc(b.created_by || '')}</div>
     ${b.focus ? `<p class="note">知りたいこと：${esc(b.focus)}</p>` : ''}
+    ${b.body?.truncated ? '<p class="bfwarn">文の長さの上限で、まとめが途中で切れている。必要なら題をしぼって作り直す。</p>' : ''}
     <p class="bfwarn">AIの下書き。数字・制度・日付は、必ず出典を開いて確かめてから使う。${b.status === '差し戻し' && b.review_note ? `<br>差し戻しの理由：${esc(b.review_note)}` : ''}</p>
     <div class="bfbody">${renderBody(b.body)}</div>
     <h3>出典</h3><ol class="bfsrc">${src}</ol>
@@ -142,10 +148,10 @@ export async function openBriefs(ctx, project, countries) {
     <form id="bfForm" class="bfform">
       <div><label class="f" for="bfKind">調べる種類</label><select id="bfKind">${KINDS.map((k) => `<option>${k}</option>`).join('')}</select></div>
       <div><label class="f" for="bfCty">国</label><input id="bfCty" list="bfCtyList" value="${esc(cs[0] || '')}" maxlength="40"><datalist id="bfCtyList">${cs.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></div>
-      <div><label class="f" for="bfSubj">対象（業界・商品名・企業名）</label><input id="bfSubj" maxlength="100" placeholder="例：日本茶（緑茶）／現地の輸入業者の名前" value="${esc(project.product_name || '')}"></div>
+      <div><label class="f" for="bfSubj">対象（業界・商品名・企業名）</label><input id="bfSubj" maxlength="100" placeholder="例：日本茶（緑茶）・調味料（醤油）／現地の輸入業者の名前"></div>
       <div class="wide"><label class="f" for="bfFocus">特に知りたいこと（任意）</label><textarea id="bfFocus" maxlength="300" rows="2" placeholder="例：輸入の登録と表示の決まり、価格帯、主な輸入者"></textarea></div>
-      <div><label class="f" for="bfMax">検索の回数（上限）</label><select id="bfMax"><option value="4">4回（速い・浅い）</option><option value="8" selected>8回（ふつう）</option><option value="12">12回（深い）</option></select></div>
-      <div class="wide"><p class="note">送られるのは上の欄の文だけ（学生の情報は送らない）。<b>参加企業の社名や未公開の商品を入れてよいかは、企業との取り決め（秘密保持）を確かめてから</b>。1件あたり数十円程度（目安）。1〜2分かかる。</p>
+      <div><label class="f" for="bfMax">検索の回数（上限）</label><select id="bfMax"><option value="3">3回（速い・浅い）</option><option value="6" selected>6回（ふつう）</option><option value="10">10回（深い・時間切れになりやすい）</option></select></div>
+      <div class="wide"><p class="note">送られるのは上の欄の文だけ（学生の情報は送らない）。<b>参加企業の社名や未公開の商品を入れてよいかは、企業との取り決め（秘密保持）を確かめてから</b>。商品は「調味料（醤油）」のように一般の名前で入れるのが安全。1件あたり十円前後（目安）。1〜2分かかる（2分で止まる）。</p>
       <button type="submit" class="btn primary" id="bfRun">調べてまとめる</button> <span class="note" id="bfMsg" role="status"></span></div>
     </form>
     <div class="bfgrid"><aside><h3>これまでのブリーフ</h3><div id="bfList"></div></aside><div id="bfView"></div></div>`;
@@ -157,11 +163,13 @@ export async function openBriefs(ctx, project, countries) {
     const msg = $('#bfMsg'); const f = readForm();
     if (f.topic_kind !== '国の概況' && !f.subject) { msg.textContent = '対象（業界・商品名・企業名）を入れてほしい。'; $('#bfSubj').focus(); return; }
     if (!f.country && !f.subject) { msg.textContent = '国か対象を入れてほしい。'; return; }
-    B.busy = true; $('#bfRun').disabled = true; msg.textContent = 'AIが調べています（1〜2分）…';
+    B.busy = true; $('#bfRun').disabled = true;
+    const t0 = Date.now(); const tick = () => { msg.textContent = `AIが調べています…（${Math.round((Date.now() - t0) / 1000)}秒・2分で止まる）`; };
+    tick(); const timer = setInterval(tick, 1000);
     try {
       const b = await store.run(f); if (!B.ctx.demo) B.list.unshift(b); B.cur = b; paint();
-      msg.textContent = `まとめた（出典${(b.body?.sources || []).length}件・検索${b.searches || 0}回）。出典を開いて確かめてほしい。`;
-    } catch (err) { msg.textContent = 'まとめられなかった：' + err.message; } finally { B.busy = false; $('#bfRun').disabled = false; }
+      msg.textContent = `まとめた（出典${(b.body?.sources || []).length}件・検索${b.searches || 0}回・${Math.round((Date.now() - t0) / 1000)}秒・約${costYen(b)}円）。出典を開いて確かめてほしい。`;
+    } catch (err) { msg.textContent = 'まとめられなかった：' + err.message; } finally { clearInterval(timer); B.busy = false; $('#bfRun').disabled = false; }
   });
   d.addEventListener('click', async (e) => {
     if (e.target.closest('[data-bfclose]')) { d.close(); return; }
