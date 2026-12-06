@@ -1,4 +1,5 @@
 // 参加企業：見込み客 → 契約 → STEP1〜5 → 納品完了 を、SandBoxConnections と日本エージェンシーで一緒に見る
+import { PLAN_NAMES, planPriceMan, planLabel, loadMenu } from './menu_store.js';
 import { esc, loadWorld, drawWorld, wirePins } from './worldmap.js';
 import { surveyBoxHtml, openSurveyEditor, downloadCsv } from './surveys.js';
 import { assemble, openReport } from './report.js';
@@ -10,7 +11,6 @@ const RUN = ['STEP1', 'STEP2', 'STEP3', 'STEP4', 'STEP5'];
 const END = ['納品完了', '保留', '失注'];
 const STEP_NAME = ['国内での事前調査', '仮説の決定・調査計画', '現地調査（toC）', '小売店ヒアリング（toB）', '営業資料の作成'];
 const STD_DAYS = [20, 11, 45, 31, 30]; // 報告書サンプルの日程（8/1〜12/15）と同じ長さ
-const PLANS = { 海外調査: 100, 展示会パッケージ: null, ビーガン商品づくり: 500, アリババ掲載のみ: null, その他: null };
 const ALIBABA = ['なし', '検討中', '月払い', '年払い'];
 const ORGS = ['SandBoxConnections', '日本エージェンシー'];
 const SIDES = ['企業様', '調査担当', 'SandBoxConnections', '日本エージェンシー'];
@@ -62,7 +62,7 @@ const NEXTS = ['', 'なし', '展示会パッケージ', 'アリババ掲載', '
 const NEXT_OK = ['展示会パッケージ', 'アリババ掲載', '商談中', '取引開始'];
 const man = (yen) => `${(Math.round(yen / 1000) / 10).toLocaleString()}万円`;
 
-const P = { ctx: null, projects: [], steps: [], tasks: [], overviews: [], plan: [], records: [], obs: [], surveys: [], sresp: [], ritems: [], riReady: false, obsOk: false, pstu: [], studs: [], assigns: [], asReady: false, pushReady: {}, costs: [], cready: true, costYr: 'すべて', rready: true, recPid: '', recKind: 'すべて', recSt: 'すべて', yr: '進行中', mapSel: '', ovInd: 'すべて', ovLevel: 'すべて', ovYr: 'すべて', ovMode: 'card', wloaded: false, view: 'steps', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
+const P = { ctx: null, menu: [], projects: [], steps: [], tasks: [], overviews: [], plan: [], records: [], obs: [], surveys: [], sresp: [], ritems: [], riReady: false, obsOk: false, pstu: [], studs: [], assigns: [], asReady: false, pushReady: {}, costs: [], cready: true, costYr: 'すべて', rready: true, recPid: '', recKind: 'すべて', recSt: 'すべて', yr: '進行中', mapSel: '', ovInd: 'すべて', ovLevel: 'すべて', ovYr: 'すべて', ovMode: 'card', wloaded: false, view: 'steps', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const md = (iso) => (iso ? `${+iso.slice(5, 7)}/${+iso.slice(8, 10)}` : '');
@@ -138,6 +138,7 @@ const opts = (arr, cur) => arr.map((v) => `<option${v === cur ? ' selected' : ''
 const LSK = 'itaku:projects';
 const db = {
   async load() {
+    P.menu = await loadMenu(P.ctx).catch(() => []);   // メニュー表（v27）。無ければ予備の値段
     if (P.ctx.demo) {
       let d = null; try { d = JSON.parse(localStorage.getItem(LSK)); } catch { /* なし */ }
       if (!d) d = await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({ projects: [], steps: [], tasks: [] }));
@@ -686,7 +687,7 @@ function personField(id, label, cur) {
   return `<div><label class="f" for="${id}">${label}</label>${o ? `<select id="${id}">${o}</select>` : `<input id="${id}" maxlength="40" value="${esc(cur || '')}">`}</div>`;
 }
 function openEditor(id) {
-  const p = id ? proj(id) : { industry: '', client_name: '', stage: '問い合わせ', plan: '海外調査', amount_man: 100, alibaba: 'なし', sales_org: 'SandBoxConnections', country: 'タイ' };
+  const p = id ? proj(id) : { industry: '', client_name: '', stage: '問い合わせ', plan: '海外調査', amount_man: planPriceMan(P.menu, '海外調査'), alibaba: 'なし', sales_org: 'SandBoxConnections', country: 'タイ' };
   if (!p) return;
   P.editing = p.id || null;
   const st = p.id ? stepsOf(p.id) : [];
@@ -699,8 +700,8 @@ function openEditor(id) {
     <div><label class="f" for="pjCountry">国</label><select id="pjCountry"><option value="">（未定）</option>${opts(COUNTRIES, p.country)}${p.country && !COUNTRIES.includes(p.country) ? `<option selected>${esc(p.country)}</option>` : ''}</select></div>
     <div><label class="f" for="pjCity">都市</label><input id="pjCity" maxlength="40" value="${esc(p.city || '')}" placeholder="例：バンコク"></div>
     <div><label class="f" for="pjStage">段階</label><select id="pjStage">${opts([...LEAD, ...RUN, ...END], p.stage)}</select></div>
-    <div><label class="f" for="pjPlan">プラン</label><select id="pjPlan">${opts(Object.keys(PLANS), p.plan)}</select></div>
-    <div><label class="f" for="pjAmount">金額（万円・税別）</label><input id="pjAmount" type="number" min="0" step="1" value="${p.amount_man ?? ''}"></div>
+    <div><label class="f" for="pjPlan">プラン</label><select id="pjPlan">${PLAN_NAMES.map((k) => `<option value="${esc(k)}"${k === p.plan ? ' selected' : ''}>${esc(planLabel(P.menu, k))}</option>`).join('')}</select></div>
+    <div><label class="f" for="pjAmount">金額（万円・税別）</label><input id="pjAmount" type="number" min="0" step="1" value="${p.amount_man ?? ''}"><small class="note" id="pjAmtHint"></small></div>
     <div><label class="f" for="pjAli">アリババ掲載</label><select id="pjAli">${opts(ALIBABA, p.alibaba)}</select></div>
     <div><label class="f" for="pjOrg">営業の窓口</label><select id="pjOrg">${opts(ORGS, p.sales_org)}</select></div>
     ${personField('pjSales', '営業担当', p.sales_owner)}
@@ -757,7 +758,16 @@ function openEditor(id) {
    <div class="row dfoot"><button class="btn primary" value="save" id="pjSave">保存する</button>${p.id ? '<button type="button" class="btn ghost" id="pjDel">この参加企業を削除</button>' : ''}</div>
   </form>`;
   if (p.id) { paintTasks(p.id); paintPlan(p.id); if (P.ctx.internal()) paintCosts(p.id); }
+  wirePlanPrice();
   d.showModal();
+}
+// プランを変えたら、メニュー表の値段を金額に入れる（金額が空か、前のプランの値段のままのときだけ。値引きなどで直した金額は変えない）
+function wirePlanPrice() {
+  const sel = $('#pjPlan'), amt = $('#pjAmount'), hint = $('#pjAmtHint'); if (!sel || !amt) return;
+  let prev = sel.value;
+  const show = () => { const v = planPriceMan(P.menu, sel.value); hint.textContent = v == null ? 'メニュー表：見積もり' : `メニュー表：${v}万円（税別）${amt.value !== '' && Number(amt.value) !== v ? '・この企業は別の金額' : ''}`; };
+  sel.onchange = () => { const before = planPriceMan(P.menu, prev); const v = planPriceMan(P.menu, sel.value); if (amt.value === '' || Number(amt.value) === before) amt.value = v ?? ''; prev = sel.value; show(); };
+  amt.oninput = show; show();
 }
 function paintPlan(pid) {
   const box = $('#pjRPlan'); if (!box) return;

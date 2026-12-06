@@ -7,6 +7,7 @@
 // 計算は intel_rules.js だけで行う
 import { esc } from './worldmap.js';
 import * as R from './intel_rules.js';
+import { DEMO_MENU, setMenuCache } from './menu_store.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const STATUSES = ['準備中', '契約中', '終了', '取り消し'];
@@ -17,23 +18,13 @@ const W = () => !!I.ctx?.internal();   // 直せるのは admin だけ
 const T = R.today;
 
 /* ---------- デモ（架空の見本。本番に通信しない） ---------- */
-const MENU_DEMO = [
-  { id: 'survey', family: '海外調査', name: '海外調査（2×2インターン）', price_yen: 1000000, unit: '一式', min_months: null, summary: '国を1つ決め、STEP1〜5で仮説を現地で確かめる。学生が調査し、報告書と企業向けの進捗ページで納品する', items: [], crisis_hours: null, status: '販売中', sort: 10, note: '' },
-  { id: 'fair', family: '展示会', name: '展示会パッケージ', price_yen: null, unit: '一式', min_months: null, summary: '海外の展示会・商談会への出展を、準備から商談のあとまで支える', items: [], crisis_hours: null, status: '準備中', sort: 20, note: '値段は見積もり（要確認）' },
-  { id: 'vegan', family: '商品づくり', name: 'ビーガン商品づくり', price_yen: 5000000, unit: '一式', min_months: null, summary: 'ビーガン・健康食品向けの商品を作り、越境ECで売るところまで', items: [], crisis_hours: null, status: '販売中', sort: 30, note: '' },
-  { id: 'alibaba', family: 'その他', name: 'アリババ掲載のみ', price_yen: null, unit: '一式', min_months: null, summary: 'アリババへの掲載だけを支える', items: [], crisis_hours: null, status: '販売中', sort: 40, note: '値段は見積もり' },
-  { id: 'intel10', family: 'インテリジェンス', name: 'インテリジェンス 月10万円', price_yen: 100000, unit: '月額', min_months: 12, summary: '海外情勢とサプライチェーンのリスクを見張る（年間120万円）。2×2海外調査に参加した企業の上位メニュー', items: [{ kind: 'アドバイス', label: '松嶋先生のアドバイス', per_year: 1 }, { kind: '報告', label: '概況報告＋個別レポート（2ページ）', per_year: 2 }, { kind: 'ヒアリング', label: 'ヒアリング', every_months: 3 }], crisis_hours: 0, status: '準備中', sort: 50, note: '対象国の数は要確認' },
-  { id: 'intel30', family: 'インテリジェンス', name: 'インテリジェンス 月30万円', price_yen: 300000, unit: '月額', min_months: 12, summary: '月10万円の中身に、専門家の社内講演会と有事対応（月100時間まで）を足す（年間360万円）', items: [{ kind: 'アドバイス', label: '松嶋先生のアドバイス', per_year: 1 }, { kind: '講演会', label: '連携パートナー（専門家）の社内講演会', per_year: 1, cost_yen: 250000 }, { kind: '報告', label: '概況報告＋個別レポート（5ページ）', per_year: 2 }, { kind: 'ヒアリング', label: 'ヒアリング', every_months: 3 }], crisis_hours: 100, status: '準備中', sort: 51, note: '講演会の原価は20〜30万円。有事対応＝仕入先の視察・当該国と周辺国の調査渡航・大使館などへの連絡・代わりの手立ての提案。時間の上限と原価・対象国の数は要確認' },
-  { id: 'intel50', family: 'インテリジェンス', name: 'インテリジェンス 月50万円', price_yen: 500000, unit: '月額', min_months: 12, summary: '松嶋先生のアドバイスを年3回、ヒアリングを2か月ごと、企業の視察ミッションの企画と海外視察のアテンド、有事対応（月300時間まで）（年間600万円）', items: [{ kind: 'アドバイス', label: '松嶋先生のアドバイス', per_year: 3 }, { kind: '講演会', label: '連携パートナー（専門家）の社内講演会', per_year: 1, cost_yen: 250000 }, { kind: '報告', label: '概況報告＋個別レポート（5ページ）', per_year: 2 }, { kind: 'ヒアリング', label: 'ヒアリング', every_months: 2 }, { kind: '視察ミッション', label: '企業の視察ミッションの企画＋海外視察のアテンド', per_year: 1 }], crisis_hours: 300, status: '準備中', sort: 52, note: '講演会の原価は20〜30万円。渡航費などの実費は別に請求。時間の上限と原価・対象国の数は要確認' },
-  { id: 'notice', family: 'お知らせ', name: '企業からのお知らせ（年間契約）', price_yen: 300000, unit: '年額', min_months: null, summary: '学生アプリに採用・イベント・企業の紹介を載せる。参加企業以外が対象で、1年間・同じ時期に10社まで（参加企業は参加している年度だけ無料）', items: [], crisis_hours: null, status: '販売中', sort: 60, note: '契約書は法務が作って締結してから公開' },
-];
 const rid = (p) => p + Math.random().toString(36).slice(2, 10);
 function demoData(sample) {
   const t = T(); const s1 = R.addDays(t, -120);
   const c1 = { id: 'icD1', project_id: 'pjs1', menu_id: 'intel30', monthly_yen: 300000, starts_on: s1, ends_on: R.oneYear(s1), status: '契約中', signed_on: R.addDays(s1, -6), countries: ['タイ', 'ベトナム'], watch_items: 'ゆず果汁（国内）・ガラス瓶（中国から輸入）・タイの輸入者と物流（架空）', crisis_cap_hours: 100, crisis_cap_mode: '月ごと', note: '契約書は締結済み（デモ）' };
   const s2 = R.addDays(t, 14);
   const c2 = { id: 'icD2', project_id: 'pjs2', menu_id: 'intel10', monthly_yen: 100000, starts_on: s2, ends_on: R.oneYear(s2), status: '準備中', signed_on: null, countries: ['ベトナム'], watch_items: '酒米・瓶・ベトナムの酒類の輸入規制（架空）', crisis_cap_hours: 0, crisis_cap_mode: '月ごと', note: '法務で契約書を作成中（デモ）' };
-  const m = Object.fromEntries(MENU_DEMO.map((x) => [x.id, x]));
+  const m = Object.fromEntries(DEMO_MENU.map((x) => [x.id, x]));
   const notes = { ヒアリング: '仕入先の瓶の値上げ（1割）の話。代わりの仕入先を探したい（デモ）', アドバイス: '中国の輸出管理の動きは、瓶では当面影響が小さい見立て（デモ）' };
   const dels = [c1, c2].flatMap((c) => R.schedule(c, m[c.menu_id]).map((d) => ({ ...d, id: rid('id'), contract_id: c.id, done_on: c.id === 'icD1' && d.due_on < t ? R.addDays(d.due_on, -5) : null, note: c.id === 'icD1' && d.due_on < t ? (notes[d.kind] || '') : '' })));
   const logs = [
@@ -42,7 +33,7 @@ function demoData(sample) {
     { id: 'clD3', contract_id: 'icD1', worked_on: R.addDays(t, -33), hours: 16, what: 'タイの輸入者の倉庫を視察し、在庫の持ち方を提案（デモ）', expense_yen: 185000, expense_note: '航空券・宿（実費）', billed_on: null },
     { id: 'clD4', contract_id: 'icD1', worked_on: R.addDays(t, -70), hours: 3, what: '在タイ日本大使館の窓口に、食品の輸入手続きの変更を問い合わせ（デモ）', expense_yen: 0, expense_note: '', billed_on: null },
   ];
-  return { menu: MENU_DEMO.map((x) => ({ ...x, items: x.items.map((i) => ({ ...i })) })), contracts: [c1, c2], dels, logs, reports: [], projects: sample.projects || [], records: sample.records || [], overviews: sample.overviews || [], obs: sample.obs || [] };
+  return { menu: DEMO_MENU, contracts: [c1, c2], dels, logs, reports: [], projects: sample.projects || [], records: sample.records || [], overviews: sample.overviews || [], obs: sample.obs || [] };
 }
 
 /* ---------- 読み書き ---------- */
@@ -55,7 +46,7 @@ async function load() {
   const [m, c, d, l, r, p] = await Promise.all([sb.from('service_menu').select('*').order('sort'), sb.from('intel_contracts').select('*').order('starts_on', { ascending: false }), sb.from('intel_deliverables').select('*').order('due_on'), sb.from('intel_crisis_logs').select('*').order('worked_on', { ascending: false }), sb.from('intel_reports').select('*').order('updated_at', { ascending: false }), sb.from('projects').select('id,client_name,product_name,country,city,stage,plan').order('client_name')]);
   I.ready = !m.error && !c.error;
   Object.assign(I, { menu: m.data || [], contracts: c.data || [], dels: d.data || [], logs: l.data || [], reports: r.data || [], projects: p.data || [] });
-  I.loaded = true;
+  setMenuCache(I.menu); I.loaded = true;
 }
 async function save(table, list, doc) {
   if (I.ctx.demo) {
@@ -294,7 +285,7 @@ function openMenu(id) {
     const items = [...d.querySelectorAll('#mItems tr')].map((tr) => { const n = Number($('.miN', tr).value) || 1; const it = { kind: $('.miKind', tr).value, label: $('.miLabel', tr).value.trim() }; if ($('.miHow', tr).value === 'every') it.every_months = n; else it.per_year = n; const cst = num($('.miCost', tr).value); if (cst != null) it.cost_yen = cst; return it; }).filter((it) => it.label);
     const doc = { id: id || $('#mId', d).value.trim(), family: $('#mFam', d).value, name: $('#mName', d).value.trim(), price_yen: num($('#mPrice', d).value), unit: $('#mUnit', d).value, min_months: num($('#mMin', d).value), crisis_hours: num($('#mCrisis', d).value), status: $('#mSt', d).value, sort: Number($('#mSort', d).value) || 0, summary: $('#mSum', d).value.trim(), items, note: $('#mNote', d).value.trim(), updated_by: I.ctx.email(), updated_at: new Date().toISOString() };
     if (!id && I.menu.some((x) => x.id === doc.id)) { $('#mMsg', d).textContent = 'その記号はもう使われている'; return; }
-    try { await save('service_menu', 'menu', doc); d.close(); flash(`メニュー「${doc.name}」を保存した`); render(); } catch (err) { $('#mMsg', d).textContent = '保存できなかった：' + err.message; }
+    try { await save('service_menu', 'menu', doc); if (!I.ctx.demo) setMenuCache(I.menu); d.close(); flash(`メニュー「${doc.name}」を保存した`); render(); } catch (err) { $('#mMsg', d).textContent = '保存できなかった：' + err.message; }
   };
 }
 function openContract(id) {
