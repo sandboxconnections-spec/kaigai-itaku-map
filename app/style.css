@@ -480,3 +480,10 @@ dialog.deckdlg{max-width:1180px;width:96vw}
 .rmi .tag.ng{background:#B3261E;color:#fff}
 .rmi .rmn{font-weight:800;font-size:18px}.rmi .rmn small{font-weight:400;font-size:12px;color:var(--sub)}
 .rmi .tag{align-self:flex-start}.rmlbl{color:var(--sub)}
+/* 店頭の価格表（提案4） */
+.pricebox{border:1px solid var(--c0);border-radius:12px;padding:12px 14px;margin:12px 0}
+.pricebox h3{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 4px;font-size:16px}.pricebox h3 span{color:var(--sub);font-size:14px}
+.pricebox .chk{font-size:14px;font-weight:400;display:flex;align-items:center;gap:4px}
+.pricebox th{text-align:center}.pricebox td{text-align:left}.pricebox td.num{text-align:right;font-variant-numeric:tabular-nums}
+.pstat{width:auto;margin:6px 0}
+.pricebox .tscroll{overflow-x:auto}.ptable{min-width:760px}.ptable td{white-space:normal}

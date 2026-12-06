@@ -127,7 +127,7 @@ const api = {
     if (error) throw new Error(error.message);
   },
   // C-7：1つの入口から入れる。種類は classify() が決める
-  async saveRecord({ type, text, respondent, result, files, pos }) {
+  async saveRecord({ type, text, respondent, store = '', result, files, pos }) {
     const cur = currentTask();
     const proj = S.projects.find((p) => p.project_id === cur?.project_id) || S.projects[0];
     if (!proj) throw new Error('担当企業がまだ決まっていません。運営にご連絡ください。');
@@ -144,7 +144,7 @@ const api = {
         else ext = r.data || {};
       }
       const pick = (k) => (typeof ext[k] === 'string' ? ext[k] : '');
-      const row = { student_id: S.me.id, project_id: proj.project_id, plan_item_id: planId, country: proj.country || '', city: proj.city || '',
+      const row = { student_id: S.me.id, project_id: proj.project_id, plan_item_id: planId, country: proj.country || '', city: proj.city || '', store: maskContacts(store.trim()).slice(0, 80),
         product_name: pick('product_name'), brand: pick('brand'), manufacturer_name: pick('manufacturer_name'), manufacturer_address: pick('manufacturer_address'),
         importer_name: pick('importer_name'), importer_address: pick('importer_address'), importer_country: pick('importer_country'),
         price: typeof ext.price === 'number' ? ext.price : null, currency: pick('currency'), barcode: pick('barcode'),
@@ -417,6 +417,8 @@ function recordHtml() {
       <label class="btn" for="rPhoto">写真を撮る・選ぶ</label><input type="file" id="rPhoto" accept="image/*" multiple hidden>
       ${recOk ? (R.cap ? `<button type="button" class="btn rec" data-rc="stop" aria-pressed="true">録音を止める（<span id="rcSec">${mmss(R.sec)}</span>）</button>` : `<button type="button" class="btn rec" data-rc="rec">${R.result ? '録り直す' : '聞き取りを録音する'}</button>`) : ''}
     </div>
+    ${R.files.length && type === 'photo' ? `<label class="f" for="rStore">お店の名前（値札を撮ったとき。価格表に使います）</label>
+    <input id="rStore" maxlength="80" placeholder="例：Tops セントラルワールド店" value="${esc($('#rStore')?.value ?? R.store ?? '')}">` : ''}
     ${R.files.length ? `<p class="note">写真 ${R.files.length}枚${R.files.length > 3 ? '（最初の3枚を使います）' : ''} <button type="button" class="link" data-rc="clearphoto">写真を外す</button></p>` : ''}
     ${R.result ? `<p class="note">録音 ${mmss(R.result.seconds)}${R.result.text ? '・文字にした内容は「発言」として保存します' : ''}</p><audio controls src="${esc(R.url || '')}" class="repaudio"></audio>` : ''}
     ${R.cap ? `<p class="live" id="rcLive">${esc(R.live || '') || '<span class="note">話した内容が、ここに文字で出ます。</span>'}</p>` : ''}
@@ -425,8 +427,8 @@ function recordHtml() {
     <p class="msg ${R.ok ? 'ok' : 'err'}" role="status">${esc(R.msg)}</p>`;
 }
 function renderRecord() { const el = $('#recCard'); if (el) el.innerHTML = recordHtml(); }
-function keepRecordInputs() { S.rc.text = $('#rText')?.value ?? S.rc.text; S.rc.resp = $('#rResp')?.value ?? S.rc.resp; }
-function resetRecord(msg = '', ok = false) { const u = S.rc.url; S.rc = { cap: null, result: null, files: [], msg, ok, busy: false, sec: 0, text: '', resp: '', live: '', url: '' }; if (u) setTimeout(() => URL.revokeObjectURL(u), 3000); }
+function keepRecordInputs() { S.rc.text = $('#rText')?.value ?? S.rc.text; S.rc.resp = $('#rResp')?.value ?? S.rc.resp; S.rc.store = $('#rStore')?.value ?? S.rc.store; }
+function resetRecord(msg = '', ok = false) { const u = S.rc.url; S.rc = { cap: null, result: null, files: [], msg, ok, busy: false, sec: 0, text: '', resp: '', store: '', live: '', url: '' }; if (u) setTimeout(() => URL.revokeObjectURL(u), 3000); }
 
 async function onRecord(e) {
   const b = e.target.closest('[data-rc],[data-geo]'); if (!b) return;
@@ -457,7 +459,7 @@ async function onRecord(e) {
     R.busy = true; R.msg = ''; renderRecord();
     try {
       const pos = geoPref() === 'yes' ? await currentPosition() : null;
-      const r = await api.saveRecord({ type, text, respondent: R.resp || '', result: R.result, files: R.files, pos });
+      const r = await api.saveRecord({ type, text, respondent: R.resp || '', store: R.store || '', result: R.result, files: R.files, pos });
       resetRecord();
       await api.load(); viewHome();
       toast(`記録しました（判定：${r.label}）。${r.readErr ? '写真の読み取りはできませんでしたが、写真は届いています。' : ''}${geoPref() === 'yes' && !pos ? '位置は取れませんでした。' : ''}`);
@@ -829,7 +831,7 @@ function viewHome() {
   if (rc) {
     renderRecord();
     rc.addEventListener('click', onRecord);
-    rc.addEventListener('input', (e) => { if (e.target.id !== 'rText' && e.target.id !== 'rResp') return; keepRecordInputs(); const t = classify({ text: S.rc.text, hasAudio: !!S.rc.result?.blob?.size, photoCount: S.rc.files.length, taskKind: currentTask()?.kind }); $('#rJudge').innerHTML = t === 'empty' ? '' : `判定：<b>${esc(LABEL[t])}</b>`; });
+    rc.addEventListener('input', (e) => { if (e.target.id === 'rStore') { keepRecordInputs(); return; } if (e.target.id !== 'rText' && e.target.id !== 'rResp') return; keepRecordInputs(); const t = classify({ text: S.rc.text, hasAudio: !!S.rc.result?.blob?.size, photoCount: S.rc.files.length, taskKind: currentTask()?.kind }); $('#rJudge').innerHTML = t === 'empty' ? '' : `判定：<b>${esc(LABEL[t])}</b>`; });
     rc.addEventListener('change', (e) => { if (e.target.id !== 'rPhoto') return; keepRecordInputs(); S.rc.files = [...S.rc.files, ...e.target.files].slice(0, 6); renderRecord(); });
   }
   $('#taskCard')?.addEventListener('click', async (e) => {

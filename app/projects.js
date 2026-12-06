@@ -59,7 +59,7 @@ const NEXTS = ['', 'なし', '展示会パッケージ', 'アリババ掲載', '
 const NEXT_OK = ['展示会パッケージ', 'アリババ掲載', '商談中', '取引開始'];
 const man = (yen) => `${(Math.round(yen / 1000) / 10).toLocaleString()}万円`;
 
-const P = { ctx: null, projects: [], steps: [], tasks: [], overviews: [], plan: [], records: [], ritems: [], riReady: false, costs: [], cready: true, costYr: 'すべて', rready: true, recPid: '', recKind: 'すべて', recSt: 'すべて', yr: '進行中', mapSel: '', ovInd: 'すべて', ovLevel: 'すべて', ovYr: 'すべて', ovMode: 'card', wloaded: false, view: 'steps', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
+const P = { ctx: null, projects: [], steps: [], tasks: [], overviews: [], plan: [], records: [], obs: [], ritems: [], riReady: false, obsOk: false, costs: [], cready: true, costYr: 'すべて', rready: true, recPid: '', recKind: 'すべて', recSt: 'すべて', yr: '進行中', mapSel: '', ovInd: 'すべて', ovLevel: 'すべて', ovYr: 'すべて', ovMode: 'card', wloaded: false, view: 'steps', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const md = (iso) => (iso ? `${+iso.slice(5, 7)}/${+iso.slice(8, 10)}` : '');
@@ -98,10 +98,18 @@ function itemOf(r) {
   return (c.find((x) => x.task_kind === r.kind) || c[0] || {}).id || '';
 }
 // 企業ごとの埋まり具合：確認済みの件数（未確認は添えるだけ）
+// 値札の写真がどの項目の材料か：課題に付いた項目 → 「競合・価格」の店頭調査の項目
+function obsItemOf(o) {
+  const pi = o.plan_item_id && P.plan.find((x) => x.id === o.plan_item_id);
+  if (pi && pi.report_item_id) return pi.report_item_id;
+  const c = activeItems().filter((x) => x.deck_section === '競合・価格');
+  return (c.find((x) => x.task_kind === '店頭調査') || c[0] || {}).id || '';
+}
+const obsOf = (pid) => P.obs.filter((o) => o.project_id === pid);
 function meterOf(pid) {
-  const recs = recsOf(pid);
+  const recs = [...recsOf(pid), ...obsOf(pid).map((o) => ({ ...o, status: o.review_status || '未確認', _obs: true }))];
   return activeItems().map((it) => {
-    const mine = recs.filter((r) => itemOf(r) === it.id);
+    const mine = recs.filter((r) => (r._obs ? obsItemOf(r) : itemOf(r)) === it.id);
     const ok = mine.filter((r) => r.status === '確認済み').length, wait = mine.filter((r) => r.status === '未確認').length;
     const task = P.plan.some((x) => x.project_id === pid && x.report_item_id === it.id);
     return { it, ok, wait, task, state: it.goal <= 0 || ok >= it.goal ? 'full' : ok > 0 ? 'part' : 'empty' };
@@ -122,7 +130,7 @@ const db = {
     if (P.ctx.demo) {
       let d = null; try { d = JSON.parse(localStorage.getItem(LSK)); } catch { /* なし */ }
       if (!d) d = await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({ projects: [], steps: [], tasks: [] }));
-      Object.assign(P, { projects: d.projects, steps: d.steps, tasks: d.tasks, plan: d.plan || [], records: d.records || [], costs: d.costs || [] });
+      Object.assign(P, { projects: d.projects, steps: d.steps, tasks: d.tasks, plan: d.plan || [], records: d.records || [], costs: d.costs || [], obs: d.obs || [] });
       if (!P.overviews.length) P.overviews = d.overviews || (await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({}))).overviews || [];
       P.gapStu = 1;   // デモ：報告が途絶えた学生（架空）
       if (!P.ritems.length) P.ritems = d.ritems || RITEMS_DEMO.map((x) => ({ ...x }));
@@ -140,6 +148,9 @@ const db = {
     P.plan = rp.error ? [] : rp.data; P.records = rr.error ? [] : rr.data;
     const ri = await sb.from('report_items').select('*').order('sort');   // v20 が無ければ出さない
     P.riReady = !ri.error; P.ritems = ri.error ? [] : ri.data;
+    // 店頭の値札の写真（学生アプリ → 写真の読み取り）。参加企業に付いたものだけ
+    const ob = await sb.from('field_observations').select('id,project_id,plan_item_id,product_name,brand,store,city,country,price,currency,review_status,captured_at,created_at').not('project_id', 'is', null).order('created_at', { ascending: false }).limit(2000);
+    P.obs = ob.error ? [] : ob.data;
     if (P.ctx.internal()) { const pc = await sb.from('project_costs').select('*'); P.cready = !pc.error; P.costs = pc.error ? [] : pc.data; }
     // 学生の毎朝の活動報告（運営だけ。v13 が無ければ出さない）
     if (P.ctx.internal()) {
@@ -150,7 +161,7 @@ const db = {
       P.lateStu = pg.error ? 0 : pg.data.filter((x) => x.late).length;
     }
   },
-  keep() { if (P.ctx.demo) try { localStorage.setItem(LSK, JSON.stringify({ projects: P.projects, steps: P.steps, tasks: P.tasks, plan: P.plan, records: P.records, costs: P.costs, ritems: P.ritems })); } catch { /* 保存できない環境 */ } },
+  keep() { if (P.ctx.demo) try { localStorage.setItem(LSK, JSON.stringify({ projects: P.projects, steps: P.steps, tasks: P.tasks, plan: P.plan, records: P.records, costs: P.costs, ritems: P.ritems, obs: P.obs })); } catch { /* 保存できない環境 */ } },
   async project(doc) {
     doc.updated_at = new Date().toISOString();
     if (P.ctx.demo) { if (!doc.id) doc.id = 'pj' + Date.now(); const i = P.projects.findIndex((p) => p.id === doc.id); if (i >= 0) P.projects[i] = { ...P.projects[i], ...doc }; else P.projects.unshift(doc); this.keep(); return proj(doc.id); }
@@ -397,6 +408,7 @@ function recView() {
       <p class="note">確認済みの記録の件数で数える（かっこ内は確認待ち）。空・足りない項目は「課題にする」で学生の課題に出せる。項目は仮のもの（岡本さんの確認で直す）。</p>
       <div class="rmgrid">${m.map((x) => `<div class="rmi rm-${x.state}" title="${esc(x.it.hint)}"><b>${esc(x.it.name)}</b><span class="rmn">${x.ok}/${x.it.goal}${x.wait ? `<small>（確認待ち${x.wait}）</small>` : ''}</span><span class="tag ${x.state === 'full' ? 'ok' : x.state === 'empty' ? 'ng' : ''}">${lbl[x.state]}</span>${x.state !== 'full' ? (x.task ? '<span class="note">課題にした</span>' : `<button class="chip" data-rtask="${esc(x.it.id)}">課題にする</button>`) : ''}</div>`).join('')}</div></section>`;
   })() : '';
+  const priceBox = p ? priceHtml(pid) : '';
   const recRow = (r) => { const pp = proj(r.project_id) || {}; return `<tr class="st-${esc(r.status)}">
     <td>${r.recorded_on ? md(r.recorded_on) : '—'}</td>
     ${pid ? '' : `<td><button class="linkish" data-recpid="${esc(r.project_id)}">${esc(pp.client_name || '')}</button></td>`}
@@ -414,6 +426,7 @@ function recView() {
     <div><button class="btn primary" data-radd="${esc(pid)}">＋ 記録を追加</button></div></div>
     ${planBox}
     ${meterBox}
+    ${priceBox}
     <p class="fsum">${rows.length}件</p>
     ${rows.length ? `<div class="mxwrap"><table class="stack recs"><thead><tr><th>日付</th>${pid ? '' : '<th>参加企業</th>'}<th>種類・相手</th><th>場所・相手の属性</th><th>分かったこと</th><th>営業資料</th><th>入力元</th><th>確認</th><th></th></tr></thead><tbody>${rows.map(recRow).join('')}</tbody></table></div>` : '<div class="empty">記録はまだない。学生は CrossBorder for Student の「記録する」から入れる。社内では「記録を追加」から入れられる。</div>'}`;
 }
@@ -803,6 +816,37 @@ function openRecord(id, pid, preset = {}) {
   if (preset.status === '差し戻し') $('#rcNote').focus();
 }
 function kindShow2(d) { const k = $('#rcKind').value; d.querySelectorAll('[data-show]').forEach((el) => { el.hidden = !el.dataset.show.split(' ').includes(k); }); }
+// ---- 店頭の価格表（提案4）：学生が撮った値札の写真から ----
+// 差し戻しは除く。「確認済みだけ」に切り替えられる。通貨ごとに最安・中央・最高（通貨をまたいだ換算はしない）
+const median = (a) => { const v = [...a].sort((x, y) => x - y); const m = v.length >> 1; return v.length ? (v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2) : null; };
+const num = (v) => (v == null ? '—' : Number(v).toLocaleString('ja-JP', { maximumFractionDigits: 2 }));
+function priceRows(pid) {
+  return obsOf(pid).filter((o) => o.review_status !== '差し戻し' && (!P.priceOk || o.review_status === '確認済み'))
+    .sort((a, b) => (a.price == null) - (b.price == null) || (a.currency || '').localeCompare(b.currency || '') || (a.price ?? 0) - (b.price ?? 0));
+}
+function priceHtml(pid) {
+  const all = obsOf(pid).filter((o) => o.review_status !== '差し戻し');
+  if (!all.length) return `<section class="pricebox"><h3>店頭の価格表</h3><p class="note">値札の写真はまだない。学生アプリで店頭調査の課題のときに値札を撮ると、商品名と価格を読み取ってここに並ぶ。</p></section>`;
+  const rows = priceRows(pid);
+  const cur = [...new Set(rows.filter((o) => o.price != null).map((o) => o.currency || '（通貨なし）'))];
+  const stats = cur.map((c) => { const v = rows.filter((o) => o.price != null && (o.currency || '（通貨なし）') === c).map((o) => +o.price); return { c, n: v.length, min: Math.min(...v), med: median(v), max: Math.max(...v) }; });
+  const nop = rows.filter((o) => o.price == null).length;
+  const stores = new Set(rows.map((o) => (o.store || '').trim()).filter(Boolean)).size;
+  return `<section class="pricebox" aria-label="店頭の価格表"><h3>店頭の価格表<span>${rows.length}件・${stores}店</span>
+      <label class="chk"><input type="checkbox" id="priceOk"${P.priceOk ? ' checked' : ''}> 確認済みだけ</label>
+      <button class="chip" data-pcopy="${esc(pid)}">表をコピー</button><button class="chip" data-pcsv="${esc(pid)}">CSVで保存</button></h3>
+    <p class="note">学生の値札の写真をAIが読んだもの。運営が「確認済み」にした行だけを報告書に使う（差し戻しは出さない）。価格は現地通貨のまま（円の換算はしない）。</p>
+    ${stats.length ? `<table class="sttable pstat"><thead><tr><th>通貨</th><th>件数</th><th>最安</th><th>中央</th><th>最高</th></tr></thead><tbody>${stats.map((x) => `<tr><td>${esc(x.c)}</td><td class="num">${x.n}</td><td class="num">${num(x.min)}</td><td class="num">${num(x.med)}</td><td class="num">${num(x.max)}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${nop ? `<p class="note">価格が読めなかった写真 ${nop}件（下の表で「—」。学生の画面か写真で確かめる）</p>` : ''}
+    <div class="tscroll"><table class="sttable ptable"><thead><tr><th>撮った日</th><th>商品</th><th>ブランド</th><th>お店</th><th>都市</th><th>価格</th><th>通貨</th><th>確認</th></tr></thead><tbody>
+    ${rows.map((o) => `<tr><td>${md((o.captured_at || o.created_at || '').slice(0, 10)) || '—'}</td><td>${esc(o.product_name || '（読めず）')}</td><td>${esc(o.brand || '—')}</td><td>${esc(o.store || '—')}</td><td>${esc(o.city || '—')}</td><td class="num">${num(o.price)}</td><td>${esc(o.currency || '—')}</td><td><span class="tag ${o.review_status === '確認済み' ? 'ok' : ''}">${esc(o.review_status || '未確認')}</span></td></tr>`).join('')}
+    </tbody></table></div></section>`;
+}
+function priceTable(pid) {
+  const head = ['撮った日', '商品', 'ブランド', 'お店', '都市', '国', '価格', '通貨', '確認'];
+  return [head, ...priceRows(pid).map((o) => [(o.captured_at || o.created_at || '').slice(0, 10), o.product_name || '', o.brand || '', o.store || '', o.city || '', o.country || '', o.price ?? '', o.currency || '', o.review_status || '未確認'])];
+}
+
 // 報告書の項目（設定）：運営だけ。名前・説明・目標件数・営業資料の行き先・課題にするときの種類と相手・使うか
 function openItems(note = '') {
   let d = $('#dItems');
@@ -946,6 +990,14 @@ export async function show(ctx) {
         return;
       }
       if (e.target.closest('[data-riedit]')) { openItems(); return; }
+      const pcp = e.target.closest('[data-pcopy]');
+      if (pcp) { const t = priceTable(pcp.dataset.pcopy).map((r) => r.map((c) => String(c).replace(/[\t\n]/g, ' ')).join('\t')).join('\n'); try { await navigator.clipboard.writeText(t); pcp.textContent = 'コピーした'; } catch { pcp.textContent = 'コピーできなかった'; } setTimeout(() => { pcp.textContent = '表をコピー'; }, 2000); return; }
+      const pcv = e.target.closest('[data-pcsv]');
+      if (pcv) {
+        const pj = proj(pcv.dataset.pcsv) || {}; const q = (c) => { const v = String(c); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+        const blob = new Blob(['\ufeff' + priceTable(pcv.dataset.pcsv).map((r) => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' });
+        const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `価格表_${(pj.client_name || '企業').replace(/[\\/:*?"<>|]/g, '')}_${today()}.csv` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return;
+      }
       const rsf = e.target.closest('[data-rstf]'); if (rsf) { P.recSt = rsf.dataset.rstf; render(); return; }
       const ra = e.target.closest('[data-radd]'); if (ra) { openRecord(null, ra.dataset.radd); return; }
       const re = e.target.closest('[data-redit]'); if (re) { openRecord(re.dataset.redit); return; }
@@ -971,6 +1023,7 @@ export async function show(ctx) {
     root.addEventListener('change', taskStatus); dlg.addEventListener('change', taskStatus);
     root.addEventListener('change', async (e) => {
       if (e.target.id === 'recPid') { P.recPid = e.target.value; render(); return; }
+      if (e.target.id === 'priceOk') { P.priceOk = e.target.checked; render(); return; }
       const s = e.target.closest('select[data-rst]'); if (!s) return;
       const r = P.records.find((x) => x.id === s.dataset.rst);
       if (s.value === '差し戻し') { const prev = r.status; s.value = prev; openRecord(r.id, null, { status: '差し戻し' }); $('#rcSt').value = '差し戻し'; return; }
