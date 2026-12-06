@@ -1,0 +1,53 @@
+-- v27（メニュー表とインテリジェンス）の確かめ。試験用の行は最後に消す
+create temp table out(n serial, k text, v text); grant all on out to anon, authenticated; grant usage on sequence out_n_seq to anon, authenticated;
+insert into public.members (email, name, org, role) values ('zz-a@students.crossborder.invalid','学生A試験','学生','student'), ('zz-admin@example.invalid','admin試験','SandBoxConnections','admin'), ('zz-partner@example.invalid','partner試験','協力会社','partner');
+insert into public.projects (id, client_name) values ('pjZZ1','試験の参加企業');
+set role authenticated;
+select set_config('request.jwt.claims','{"email":"zz-admin@example.invalid"}',false);
+insert into public.intel_contracts (id, project_id, menu_id, monthly_yen, starts_on, countries, crisis_cap_hours) values ('icZZ1', 'pjZZ1', 'intel30', 300000, current_date - 30, '{タイ,ベトナム}', 100);
+insert into out(k,v) select 'admin 契約を作る', menu_id || '・月' || monthly_yen || '円・' || (ends_on - starts_on + 1) || '日・' || status || '・' || crisis_cap_mode from public.intel_contracts where id = 'icZZ1';
+do $$ begin update public.intel_contracts set status = '契約中' where id = 'icZZ1'; insert into out(k,v) values ('admin 締結日なしで「契約中」','通った（NG）');
+exception when others then insert into out(k,v) values ('admin 締結日なしで「契約中」','断られた：' || sqlerrm); end $$;
+update public.intel_contracts set status = '契約中', signed_on = current_date - 31, crisis_cap_mode = '年間' where id = 'icZZ1';
+insert into out(k,v) select 'admin 締結日を入れて「契約中」・年間で数える', status || '・' || crisis_cap_mode from public.intel_contracts where id = 'icZZ1';
+do $$ begin insert into public.intel_contracts (project_id, menu_id, monthly_yen) values ('pjZZ1', 'survey', 1); insert into out(k,v) values ('admin 海外調査のメニューで契約','入った（NG）');
+exception when others then insert into out(k,v) values ('admin 海外調査のメニューで契約','断られた：' || sqlerrm); end $$;
+do $$ begin insert into public.intel_contracts (menu_id, monthly_yen) values ('intel10', 100000); insert into out(k,v) values ('admin 参加企業なしで契約','入った（NG）');
+exception when others then insert into out(k,v) values ('admin 参加企業なしで契約','断られた'); end $$;
+insert into public.intel_deliverables (id, contract_id, kind, label, due_on) values ('idZZ1', 'icZZ1', '報告', '概況報告', current_date + 150), ('idZZ2', 'icZZ1', 'ヒアリング', 'ヒアリング', current_date + 60);
+update public.intel_deliverables set done_on = current_date, note = '調達先の港の混雑を聞いた' where id = 'idZZ2';
+insert into out(k,v) select 'admin 納品の予定・済み', count(*) || '件・済み' || count(done_on) || '件' from public.intel_deliverables where contract_id = 'icZZ1';
+insert into public.intel_crisis_logs (id, contract_id, worked_on, hours, what, expense_yen) values ('clZZ1', 'icZZ1', current_date - 2, 12.5, '仕入先の国の港湾ストの影響を調べ、代わりの港を提案', 180000);
+insert into out(k,v) select 'admin 有事対応の記録', hours || '時間・実費' || expense_yen || '円・請求' || coalesce(billed_on::text, 'まだ') from public.intel_crisis_logs where id = 'clZZ1';
+do $$ begin insert into public.intel_crisis_logs (contract_id, worked_on, hours, what) values ('icZZ1', current_date + 400, 1, '期間の外'); insert into out(k,v) values ('admin 契約の期間の外の記録','入った（NG）');
+exception when others then insert into out(k,v) values ('admin 契約の期間の外の記録','断られた：' || sqlerrm); end $$;
+do $$ begin insert into public.intel_crisis_logs (contract_id, hours, what) values ('icZZ1', 30, '1日30時間'); insert into out(k,v) values ('admin 1日に24時間をこえる','入った（NG）');
+exception when others then insert into out(k,v) values ('admin 1日に24時間をこえる','断られた'); end $$;
+insert into public.intel_reports (id, contract_id, deliverable_id, title, body) values ('irZZ1', 'icZZ1', 'idZZ1', '上期の概況報告', '## タイ\n- 試験');
+update public.service_menu set note = note where id = 'intel10';
+insert into out(k,v) select 'admin 報告の下書き・メニューを直す', title || '・' || status from public.intel_reports where id = 'irZZ1';
+-- 日本エージェンシー（partner）：見るだけ
+select set_config('request.jwt.claims','{"email":"zz-partner@example.invalid"}',false);
+insert into out(k,v) select 'partner 読む（メニュー・契約・予定・記録・報告）', (select count(*) from public.service_menu) || '・' || (select count(*) from public.intel_contracts where id like 'icZZ%') || '・' || (select count(*) from public.intel_deliverables where contract_id = 'icZZ1') || '・' || (select count(*) from public.intel_crisis_logs where contract_id = 'icZZ1') || '・' || (select count(*) from public.intel_reports where contract_id = 'icZZ1');
+with u as (update public.intel_contracts set monthly_yen = 1 where id = 'icZZ1' returning 1) insert into out(k,v) select 'partner 契約の金額を直す', count(*) || '行が変わった' from u;
+with u as (update public.service_menu set price_yen = 1 where id = 'intel10' returning 1) insert into out(k,v) select 'partner メニューの値段を直す', count(*) || '行が変わった' from u;
+with u as (update public.intel_deliverables set done_on = current_date where id = 'idZZ1' returning 1) insert into out(k,v) select 'partner 予定に済みを付ける', count(*) || '行が変わった' from u;
+do $$ begin insert into public.intel_crisis_logs (contract_id, hours, what) values ('icZZ1', 1, 'partner'); insert into out(k,v) values ('partner 有事対応を記録','入った（NG）');
+exception when others then insert into out(k,v) values ('partner 有事対応を記録','断られた'); end $$;
+with u as (delete from public.intel_reports where id = 'irZZ1' returning 1) insert into out(k,v) select 'partner 報告を消す', count(*) || '行が消えた' from u;
+-- 学生とログインなし：見られない
+select set_config('request.jwt.claims','{"email":"zz-a@students.crossborder.invalid"}',false);
+insert into out(k,v) select '学生 読む（メニュー・契約・記録）', (select count(*) from public.service_menu) || '・' || (select count(*) from public.intel_contracts) || '・' || (select count(*) from public.intel_crisis_logs);
+reset role; select set_config('request.jwt.claims','',false); set role anon;
+do $$ begin perform count(*) from public.intel_contracts; insert into out(k,v) values ('ログインなし 契約を読む','読めた（NG）');
+exception when others then insert into out(k,v) values ('ログインなし 契約を読む','断られた'); end $$;
+do $$ begin perform count(*) from public.service_menu; insert into out(k,v) values ('ログインなし メニューを読む','読めた（NG）');
+exception when others then insert into out(k,v) values ('ログインなし メニューを読む','断られた'); end $$;
+reset role;
+insert into out(k,v) select '値段は元のまま（partner の変更なし）', (select monthly_yen from public.intel_contracts where id = 'icZZ1') || '円・' || (select price_yen from public.service_menu where id = 'intel10') || '円';
+select k, v from out order by n;
+-- 片付け
+delete from public.intel_contracts where id like 'icZZ%';
+delete from public.projects where id like 'pjZZ%';
+delete from public.members where email like 'zz-%';
+select '片付け' as k, ((select count(*) from public.intel_contracts where id like 'icZZ%') + (select count(*) from public.intel_deliverables where id like 'idZZ%') + (select count(*) from public.intel_crisis_logs where id like 'clZZ%') + (select count(*) from public.intel_reports where id like 'irZZ%') + (select count(*) from public.projects where id like 'pjZZ%'))::text as v;
