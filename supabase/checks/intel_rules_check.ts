@@ -4,7 +4,7 @@ const assertEquals = (a: unknown, b: unknown) => { const x = JSON.stringify(a), 
 import { addMonths, oneYear, schedule, progress, crisisUsage, expenses, expenseCsv, revenue, reportPeriod, reportDraft, annualYen, itemTimes, pagesOf } from "../../app/intel_rules.js";
 
 const ITEMS30 = [
-  { kind: "アドバイス", label: "松嶋先生のアドバイス", per_year: 1 },
+  { kind: "アドバイス", label: "松島先生のアドバイス", per_year: 1 },
   { kind: "講演会", label: "社内講演会", per_year: 1, cost_yen: 250000 },
   { kind: "報告", label: "概況報告＋個別レポート（5ページ）", per_year: 2 },
   { kind: "ヒアリング", label: "ヒアリング", every_months: 3 },

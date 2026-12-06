@@ -43,15 +43,15 @@ insert into public.service_menu (id, family, name, price_yen, unit, min_months, 
   ('alibaba', 'その他', 'アリババ掲載のみ', null, '一式', null, 'アリババへの掲載だけを支える', '[]', null, '販売中', 40, '値段は見積もり'),
   ('intel10', 'インテリジェンス', 'インテリジェンス 月10万円', 100000, '月額', 12,
    '海外情勢とサプライチェーンのリスクを見張る（年間120万円）。2×2海外調査に参加した企業の上位メニュー',
-   '[{"kind":"アドバイス","label":"松嶋先生のアドバイス","per_year":1},{"kind":"報告","label":"概況報告＋個別レポート（2ページ）","per_year":2},{"kind":"ヒアリング","label":"ヒアリング","every_months":3}]',
+   '[{"kind":"アドバイス","label":"松島先生のアドバイス","per_year":1},{"kind":"報告","label":"概況報告＋個別レポート（2ページ）","per_year":2},{"kind":"ヒアリング","label":"ヒアリング","every_months":3}]',
    0, '準備中', 50, '対象国の数は要確認'),
   ('intel30', 'インテリジェンス', 'インテリジェンス 月30万円', 300000, '月額', 12,
    '月10万円の中身に、専門家の社内講演会と有事対応（月100時間まで）を足す（年間360万円）',
-   '[{"kind":"アドバイス","label":"松嶋先生のアドバイス","per_year":1},{"kind":"講演会","label":"連携パートナー（専門家）の社内講演会","per_year":1,"cost_yen":250000},{"kind":"報告","label":"概況報告＋個別レポート（5ページ）","per_year":2},{"kind":"ヒアリング","label":"ヒアリング","every_months":3}]',
+   '[{"kind":"アドバイス","label":"松島先生のアドバイス","per_year":1},{"kind":"講演会","label":"連携パートナー（専門家）の社内講演会","per_year":1,"cost_yen":250000},{"kind":"報告","label":"概況報告＋個別レポート（5ページ）","per_year":2},{"kind":"ヒアリング","label":"ヒアリング","every_months":3}]',
    100, '準備中', 51, '講演会の原価は20〜30万円。有事対応＝仕入先の視察・当該国と周辺国の調査渡航・大使館などへの連絡・代わりの手立ての提案。時間の上限と原価・対象国の数は要確認'),
   ('intel50', 'インテリジェンス', 'インテリジェンス 月50万円', 500000, '月額', 12,
-   '松嶋先生のアドバイスを年3回、ヒアリングを2か月ごと、企業の視察ミッションの企画と海外視察のアテンド、有事対応（月300時間まで）（年間600万円）',
-   '[{"kind":"アドバイス","label":"松嶋先生のアドバイス","per_year":3},{"kind":"講演会","label":"連携パートナー（専門家）の社内講演会","per_year":1,"cost_yen":250000},{"kind":"報告","label":"概況報告＋個別レポート（5ページ）","per_year":2},{"kind":"ヒアリング","label":"ヒアリング","every_months":2},{"kind":"視察ミッション","label":"企業の視察ミッションの企画＋海外視察のアテンド","per_year":1}]',
+   '松島先生のアドバイスを年3回、ヒアリングを2か月ごと、企業の視察ミッションの企画と海外視察のアテンド、有事対応（月300時間まで）（年間600万円）',
+   '[{"kind":"アドバイス","label":"松島先生のアドバイス","per_year":3},{"kind":"講演会","label":"連携パートナー（専門家）の社内講演会","per_year":1,"cost_yen":250000},{"kind":"報告","label":"概況報告＋個別レポート（5ページ）","per_year":2},{"kind":"ヒアリング","label":"ヒアリング","every_months":2},{"kind":"視察ミッション","label":"企業の視察ミッションの企画＋海外視察のアテンド","per_year":1}]',
    300, '準備中', 52, '講演会の原価は20〜30万円。渡航費などの実費は別に請求。時間の上限と原価・対象国の数は要確認'),
   ('notice', 'お知らせ', '企業からのお知らせ（年間契約）', 300000, '年額', null,
    '学生アプリに採用・イベント・企業の紹介を載せる。参加企業以外が対象で、1年間・同じ時期に10社まで（参加企業は参加している年度だけ無料）', '[]', null, '販売中', 60, '契約書は法務が作って締結してから公開')
@@ -177,3 +177,7 @@ drop policy if exists intel_reports_read on public.intel_reports;
 create policy intel_reports_read on public.intel_reports for select to authenticated using (public.is_member());
 drop policy if exists intel_reports_write on public.intel_reports;
 create policy intel_reports_write on public.intel_reports for all to authenticated using (public.is_internal()) with check (public.is_internal());
+
+-- 名前の直し（2026-12-07）：先にこのファイルを流したデータベースでも「松島先生」にそろえる
+update public.service_menu set items = replace(items::text, '松嶋', '松島')::jsonb, summary = replace(summary, '松嶋', '松島') where items::text like '%松嶋%' or summary like '%松嶋%';
+update public.intel_deliverables set label = replace(label, '松嶋', '松島') where label like '%松嶋%';
