@@ -1,5 +1,6 @@
 // 参加企業：見込み客 → 契約 → STEP1〜5 → 納品完了 を、SandBoxConnections と日本エージェンシーで一緒に見る
 import { esc, loadWorld, drawWorld, wirePins } from './worldmap.js';
+import { surveyBoxHtml, openSurveyEditor, downloadCsv } from './surveys.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const LEAD = ['問い合わせ', '個別相談', '提案・見積', '契約'];
@@ -59,7 +60,7 @@ const NEXTS = ['', 'なし', '展示会パッケージ', 'アリババ掲載', '
 const NEXT_OK = ['展示会パッケージ', 'アリババ掲載', '商談中', '取引開始'];
 const man = (yen) => `${(Math.round(yen / 1000) / 10).toLocaleString()}万円`;
 
-const P = { ctx: null, projects: [], steps: [], tasks: [], overviews: [], plan: [], records: [], obs: [], ritems: [], riReady: false, obsOk: false, pstu: [], studs: [], assigns: [], asReady: false, pushReady: {}, costs: [], cready: true, costYr: 'すべて', rready: true, recPid: '', recKind: 'すべて', recSt: 'すべて', yr: '進行中', mapSel: '', ovInd: 'すべて', ovLevel: 'すべて', ovYr: 'すべて', ovMode: 'card', wloaded: false, view: 'steps', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
+const P = { ctx: null, projects: [], steps: [], tasks: [], overviews: [], plan: [], records: [], obs: [], surveys: [], sresp: [], ritems: [], riReady: false, obsOk: false, pstu: [], studs: [], assigns: [], asReady: false, pushReady: {}, costs: [], cready: true, costYr: 'すべて', rready: true, recPid: '', recKind: 'すべて', recSt: 'すべて', yr: '進行中', mapSel: '', ovInd: 'すべて', ovLevel: 'すべて', ovYr: 'すべて', ovMode: 'card', wloaded: false, view: 'steps', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const md = (iso) => (iso ? `${+iso.slice(5, 7)}/${+iso.slice(8, 10)}` : '');
@@ -113,6 +114,9 @@ function obsItemOf(o) {
 const obsOf = (pid) => P.obs.filter((o) => o.project_id === pid);
 function meterOf(pid) {
   const recs = [...recsOf(pid), ...obsOf(pid).map((o) => ({ ...o, status: o.review_status || '未確認', _obs: true }))];
+  // 聞き取り票の回答は、票に付けた項目に1人1件で数える（数字の回答なので確認済みとして数える）
+  const svItem = Object.fromEntries(P.surveys.filter((s) => s.project_id === pid && s.report_item_id).map((s) => [s.id, s.report_item_id]));
+  for (const r of P.sresp) if (r.project_id === pid && svItem[r.survey_id]) recs.push({ status: '確認済み', report_item_id: svItem[r.survey_id] });
   return activeItems().map((it) => {
     const mine = recs.filter((r) => (r._obs ? obsItemOf(r) : itemOf(r)) === it.id);
     const ok = mine.filter((r) => r.status === '確認済み').length, wait = mine.filter((r) => r.status === '未確認').length;
@@ -135,7 +139,8 @@ const db = {
     if (P.ctx.demo) {
       let d = null; try { d = JSON.parse(localStorage.getItem(LSK)); } catch { /* なし */ }
       if (!d) d = await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({ projects: [], steps: [], tasks: [] }));
-      Object.assign(P, { projects: d.projects, steps: d.steps, tasks: d.tasks, plan: d.plan || [], records: d.records || [], costs: d.costs || [], obs: d.obs || [] });
+      Object.assign(P, { projects: d.projects, steps: d.steps, tasks: d.tasks, plan: d.plan || [], records: d.records || [], costs: d.costs || [], obs: d.obs || [], surveys: d.surveys || [], sresp: d.sresp || [] });
+      P.svReady = true;
       if (!P.overviews.length) P.overviews = d.overviews || (await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({}))).overviews || [];
       P.gapStu = 1;   // デモ：報告が途絶えた学生（架空）
       if (!P.ritems.length) P.ritems = d.ritems || RITEMS_DEMO.map((x) => ({ ...x }));
@@ -160,6 +165,9 @@ const db = {
     // 店頭の値札の写真（学生アプリ → 写真の読み取り）。参加企業に付いたものだけ
     const ob = await sb.from('field_observations').select('id,project_id,plan_item_id,product_name,brand,store,city,country,price,currency,review_status,captured_at,created_at').not('project_id', 'is', null).order('created_at', { ascending: false }).limit(2000);
     P.obs = ob.error ? [] : ob.data;
+    // 聞き取り票（v22・無ければ出さない）
+    const [sv, sr] = await Promise.all([sb.from('surveys').select('*').order('created_at'), sb.from('survey_responses').select('id,survey_id,project_id,answers,respondent,place,created_at').order('created_at', { ascending: false }).limit(5000)]);
+    P.svReady = !sv.error; P.surveys = sv.error ? [] : sv.data; P.sresp = sr.error ? [] : sr.data;
     // 担当学生への課題（v21・運営だけ）
     if (P.ctx.internal()) {
       const [ps, st, ta, tp, pr] = await Promise.all([sb.from('project_students').select('project_id,student_id'), sb.from('students').select('id,display_name,active'),
@@ -179,7 +187,7 @@ const db = {
       P.lateStu = pg.error ? 0 : pg.data.filter((x) => x.late).length;
     }
   },
-  keep() { if (P.ctx.demo) try { localStorage.setItem(LSK, JSON.stringify({ projects: P.projects, steps: P.steps, tasks: P.tasks, plan: P.plan, records: P.records, costs: P.costs, ritems: P.ritems, obs: P.obs, assigns: P.assigns })); } catch { /* 保存できない環境 */ } },
+  keep() { if (P.ctx.demo) try { localStorage.setItem(LSK, JSON.stringify({ projects: P.projects, steps: P.steps, tasks: P.tasks, plan: P.plan, records: P.records, costs: P.costs, ritems: P.ritems, obs: P.obs, assigns: P.assigns, surveys: P.surveys, sresp: P.sresp })); } catch { /* 保存できない環境 */ } },
   async project(doc) {
     doc.updated_at = new Date().toISOString();
     if (P.ctx.demo) { if (!doc.id) doc.id = 'pj' + Date.now(); const i = P.projects.findIndex((p) => p.id === doc.id); if (i >= 0) P.projects[i] = { ...P.projects[i], ...doc }; else P.projects.unshift(doc); this.keep(); return proj(doc.id); }
@@ -427,6 +435,7 @@ function recView() {
       <div class="rmgrid">${m.map((x) => `<div class="rmi rm-${x.state}" title="${esc(x.it.hint)}"><b>${esc(x.it.name)}</b><span class="rmn">${x.ok}/${x.it.goal}${x.wait ? `<small>（確認待ち${x.wait}）</small>` : ''}</span><span class="tag ${x.state === 'full' ? 'ok' : x.state === 'empty' ? 'ng' : ''}">${lbl[x.state]}</span>${asLines(pid, x.it.id)}${x.state !== 'full' ? (P.ctx.internal() && P.asReady ? `<button class="chip" data-rtask="${esc(x.it.id)}">${assignsOfItem(pid, x.it.id).length ? 'ほかの学生にも出す' : '学生に課題を出す'}</button>` : x.task ? '<span class="note">課題にした</span>' : `<button class="chip" data-rtask="${esc(x.it.id)}">課題にする</button>`) : ''}</div>`).join('')}</div></section>`;
   })() : '';
   const priceBox = p ? priceHtml(pid) : '';
+  const svBox = p && P.svReady ? surveyBoxHtml(p, P.surveys, P.sresp, { internal: P.ctx.internal(), itemName: (id) => (P.ritems.find((x) => x.id === id) || {}).name || '' }) : '';
   const recRow = (r) => { const pp = proj(r.project_id) || {}; return `<tr class="st-${esc(r.status)}">
     <td>${r.recorded_on ? md(r.recorded_on) : '—'}</td>
     ${pid ? '' : `<td><button class="linkish" data-recpid="${esc(r.project_id)}">${esc(pp.client_name || '')}</button></td>`}
@@ -445,6 +454,7 @@ function recView() {
     ${planBox}
     ${meterBox}
     ${priceBox}
+    ${svBox}
     <p class="fsum">${rows.length}件</p>
     ${rows.length ? `<div class="mxwrap"><table class="stack recs"><thead><tr><th>日付</th>${pid ? '' : '<th>参加企業</th>'}<th>種類・相手</th><th>場所・相手の属性</th><th>分かったこと</th><th>営業資料</th><th>入力元</th><th>確認</th><th></th></tr></thead><tbody>${rows.map(recRow).join('')}</tbody></table></div>` : '<div class="empty">記録はまだない。学生は CrossBorder for Student の「記録する」から入れる。社内では「記録を追加」から入れられる。</div>'}`;
 }
@@ -1075,6 +1085,16 @@ export async function show(ctx) {
         return;
       }
       if (e.target.closest('[data-riedit]')) { openItems(); return; }
+      const svn = e.target.closest('[data-svnew],[data-svedit]');
+      if (svn) {
+        const sv = svn.dataset.svedit ? P.surveys.find((x) => x.id === svn.dataset.svedit) : null; const pj = proj(sv ? sv.project_id : svn.dataset.svnew);
+        openSurveyEditor({ ctx: P.ctx, project: pj, survey: sv, ritems: P.ritems,
+          save: async (doc) => { const r = await db.row('surveys', 'surveys', doc, 'sv'); render(); return r; },
+          remove: async (id) => { await db.delRow('surveys', 'surveys', id); P.sresp = P.sresp.filter((x) => x.survey_id !== id); db.keep(); render(); } });
+        return;
+      }
+      const svc = e.target.closest('[data-svcsv]');
+      if (svc) { const sv = P.surveys.find((x) => x.id === svc.dataset.svcsv); if (sv) downloadCsv(sv, P.sresp, (proj(sv.project_id) || {}).client_name); return; }
       const pcp = e.target.closest('[data-pcopy]');
       if (pcp) { const t = priceTable(pcp.dataset.pcopy).map((r) => r.map((c) => String(c).replace(/[\t\n]/g, ' ')).join('\t')).join('\n'); try { await navigator.clipboard.writeText(t); pcp.textContent = 'コピーした'; } catch { pcp.textContent = 'コピーできなかった'; } setTimeout(() => { pcp.textContent = '表をコピー'; }, 2000); return; }
       const pcv = e.target.closest('[data-pcsv]');

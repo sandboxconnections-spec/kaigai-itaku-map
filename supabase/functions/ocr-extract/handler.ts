@@ -13,6 +13,7 @@
 //           importer_name, importer_address, importer_country, price, currency, barcode, confidence{…} }
 //   3) 営業資料の英語の下訳（段階4。メンバーだけ。学生は使えない）
 //      { mode: "translate", texts: { "<欄の場所>": "日本語の文", … } }
+//      { mode: "survey_translate", lang: "th"|"vi"|"hi"|"en", texts: { "<欄>": "日本語の質問・選択肢", … } }  → { texts: { "<欄>": "現地語" } }（運営だけ）
 //      返す：{ texts: { "<欄の場所>": "English", … } }。文の中の [#記録ID] はそのまま残す
 //   4) 概況ブリーフ（AIの下調べ。メンバーだけ。学生は使えない。v18 が要る）
 //      { mode: "brief", project_id, topic_kind: "国の概況"|"業界・商品"|"企業", country, subject, focus, max_searches }
@@ -172,6 +173,29 @@ export function normalizeTranslation(entries: [string, string][], e: Record<stri
     if (!want.has(k) || !en) continue;
     if (ids(en) !== ids(want.get(k)!)) continue;
     out[k] = en;
+  }
+  return { texts: out };
+}
+
+// ---- 聞き取り票の下訳（現地語）--------------------------------------------------------
+// 日本語の質問・選択肢・あいさつを、相手が読む現地語に訳す。運営が見直してから使う
+export const SURVEY_LANGS: Record<string, string> = { th: "Thai", vi: "Vietnamese", hi: "Hindi", en: "English" };
+const STR_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: { items: { type: "array", items: { type: "object", additionalProperties: false, properties: { key: { type: "string" }, text: { type: "string" } }, required: ["key", "text"] } } },
+  required: ["items"],
+};
+export const surveySystem = (lang: string) =>
+  `You translate a short Japanese consumer questionnaire into natural, polite, easy ${SURVEY_LANGS[lang]} for ordinary shoppers in the street or in a store. ` +
+  "Use short, plain sentences a person can read in a few seconds on a phone screen. Keep product names, brand names, numbers, prices and currencies exactly. " +
+  "Do not add questions, explanations or information that is not in the Japanese. Do not ask for names, phone numbers or other personal details. Return one item per input key.";
+export function normalizeSurveyTr(entries: [string, string][], e: Record<string, unknown>) {
+  const want = new Set(entries.map(([k]) => k));
+  const out: Record<string, string> = {};
+  for (const it of Array.isArray(e.items) ? e.items as Record<string, unknown>[] : []) {
+    const k = String(it.key ?? ""), t = typeof it.text === "string" ? it.text.trim() : "";
+    if (want.has(k) && t) out[k] = t.slice(0, 400);
   }
   return { texts: out };
 }
@@ -443,6 +467,19 @@ export async function handle(req: Request, env: Env = Deno.env, f: Fetch = fetch
         messages: [{ role: "user", content: [{ type: "text", text: JSON.stringify(entries.map(([key, ja]) => ({ key, ja }))) }] }],
       }), f);
       return json(normalizeTranslation(entries, parseModel(data)));
+    }
+
+    if (body.mode === "survey_translate") {
+      await requireStaff(token, env, f, "聞き取り票の下訳");
+      const lang = String(body.lang ?? "");
+      if (!SURVEY_LANGS[lang]) throw new HttpError(400, "訳す言葉は th・vi・hi・en のどれかです。");
+      const entries = checkTexts(body.texts);
+      const data = await callAnthropic(apiKey, JSON.stringify({
+        model: modelOf(env), max_tokens: 6000, system: surveySystem(lang),
+        output_config: { format: { type: "json_schema", schema: STR_SCHEMA } },
+        messages: [{ role: "user", content: [{ type: "text", text: JSON.stringify(entries.map(([key, ja]) => ({ key, ja }))) }] }],
+      }), f);
+      return json(normalizeSurveyTr(entries, parseModel(data)));
     }
 
     if (body.mode === "brief") return json(await runBrief(body, token, apiKey, env, f));

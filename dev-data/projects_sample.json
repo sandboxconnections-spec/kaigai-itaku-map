@@ -511,5 +511,211 @@
    "captured_at": "2026-09-20T05:00:00Z",
    "created_at": "2026-09-20T05:00:00Z"
   }
+ ],
+ "surveys": [
+  {
+   "id": "svS1",
+   "project_id": "pjs1",
+   "title": "ゆず塩こうじの試食（架空）",
+   "lang": "th",
+   "intro_ja": "日本の調味料についての短い質問です（1分）。名前は聞きません。",
+   "intro_local": "คำถามสั้นๆ เกี่ยวกับเครื่องปรุงจากญี่ปุ่น (1 นาที) เราไม่ถามชื่อของคุณ",
+   "thanks_ja": "ご協力ありがとうございました",
+   "thanks_local": "ขอบคุณมากค่ะ",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "scale5",
+     "ja": "味はどうですか？",
+     "local": "รสชาติเป็นอย่างไร"
+    },
+    {
+     "id": "q2",
+     "type": "yesno",
+     "ja": "買ってみたいですか？",
+     "local": "อยากลองซื้อไหม"
+    },
+    {
+     "id": "q3",
+     "type": "choice",
+     "ja": "いくらなら買いますか？",
+     "local": "ถ้าราคาเท่าไรจะซื้อ",
+     "options": [
+      {
+       "ja": "100バーツ未満",
+       "local": "ต่ำกว่า 100 บาท"
+      },
+      {
+       "ja": "100〜199バーツ",
+       "local": "100–199 บาท"
+      },
+      {
+       "ja": "200バーツ以上",
+       "local": "200 บาทขึ้นไป"
+      }
+     ]
+    }
+   ],
+   "report_item_id": "riD11",
+   "status": "使う",
+   "created_at": "2026-09-10T00:00:00Z"
+  }
+ ],
+ "sresp": [
+  {
+   "id": "srS1",
+   "survey_id": "svS1",
+   "project_id": "pjs1",
+   "answers": {
+    "q1": 4,
+    "q2": 1,
+    "q3": 3
+   },
+   "respondent": "20代女性・会社員",
+   "place": "サンプル百貨店の前（架空）",
+   "created_at": "2026-09-12T06:00:00Z"
+  },
+  {
+   "id": "srS2",
+   "survey_id": "svS1",
+   "project_id": "pjs1",
+   "answers": {
+    "q1": 3,
+    "q2": 1,
+    "q3": 2
+   },
+   "respondent": "20代女性・会社員",
+   "place": "サンプル百貨店の前（架空）",
+   "created_at": "2026-09-13T06:01:00Z"
+  },
+  {
+   "id": "srS3",
+   "survey_id": "svS1",
+   "project_id": "pjs1",
+   "answers": {
+    "q1": 5,
+    "q2": 1,
+    "q3": 1
+   },
+   "respondent": "20代女性・会社員",
+   "place": "サンプル百貨店の前（架空）",
+   "created_at": "2026-09-14T06:02:00Z"
+  },
+  {
+   "id": "srS4",
+   "survey_id": "svS1",
+   "project_id": "pjs1",
+   "answers": {
+    "q1": 5,
+    "q2": 2,
+    "q3": 1
+   },
+   "respondent": "30代女性・主婦",
+   "place": "サンプル百貨店の前（架空）",
+   "created_at": "2026-09-15T06:03:00Z"
+  },
+  {
+   "id": "srS5",
+   "survey_id": "svS1",
+   "project_id": "pjs1",
+   "answers": {
+    "q1": 3,
+    "q2": 2,
+    "q3": 1
+   },
+   "respondent": "20代女性・会社員",
+   "place": "サンプル百貨店の前（架空）",
+   "created_at": "2026-09-16T06:04:00Z"
+  },
+  {
+   "id": "srS6",
+   "survey_id": "svS1",
+   "project_id": "pjs1",
+   "answers": {
+    "q1": 4,
+    "q2": 1
+   },
+   "respondent": "20代女性・会社員",
+   "place": "サンプル百貨店の前（架空）",
+   "created_at": "2026-09-12T06:05:00Z"
+  },
+  {
+   "id": "srS7",
+   "survey_id": "svS1",
+   "project_id": "pjs1",
+   "answers": {
+    "q1": 4,
+    "q2": 1,
+    "q3": 2
+   },
+   "respondent": "40代男性・会社員",
+   "place": "サンプル百貨店の前（架空）",
+   "created_at": "2026-09-13T06:06:00Z"
+  },
+  {
+   "id": "srS8",
+   "survey_id": "svS1",
+   "project_id": "pjs1",
+   "answers": {
+    "q1": 5,
+    "q2": 1,
+    "q3": 1
+   },
+   "respondent": "40代男性・会社員",
+   "place": "サンプル百貨店の前（架空）",
+   "created_at": "2026-09-14T06:07:00Z"
+  },
+  {
+   "id": "srS9",
+   "survey_id": "svS1",
+   "project_id": "pjs1",
+   "answers": {
+    "q1": 5,
+    "q2": 1,
+    "q3": 1
+   },
+   "respondent": "30代女性・主婦",
+   "place": "サンプル百貨店の前（架空）",
+   "created_at": "2026-09-15T06:08:00Z"
+  },
+  {
+   "id": "srS10",
+   "survey_id": "svS1",
+   "project_id": "pjs1",
+   "answers": {
+    "q1": 4,
+    "q2": 1,
+    "q3": 1
+   },
+   "respondent": "20代女性・会社員",
+   "place": "サンプル百貨店の前（架空）",
+   "created_at": "2026-09-16T06:09:00Z"
+  },
+  {
+   "id": "srS11",
+   "survey_id": "svS1",
+   "project_id": "pjs1",
+   "answers": {
+    "q1": 5,
+    "q2": 1,
+    "q3": 3
+   },
+   "respondent": "20代男性・学生",
+   "place": "サンプル百貨店の前（架空）",
+   "created_at": "2026-09-12T06:10:00Z"
+  },
+  {
+   "id": "srS12",
+   "survey_id": "svS1",
+   "project_id": "pjs1",
+   "answers": {
+    "q1": 4,
+    "q2": 1,
+    "q3": 3
+   },
+   "respondent": "20代男性・学生",
+   "place": "サンプル百貨店の前（架空）",
+   "created_at": "2026-09-13T06:11:00Z"
+  }
  ]
 }

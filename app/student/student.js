@@ -6,6 +6,7 @@ import { classify, LABEL, MATERIAL_MARK, toResearchRecord, shrinkPhoto, currentP
 import { draftTrip, missingOf, FIELD_LABEL } from './trip.js';
 import { borderkun, borderkunSays, celebrate } from './borderkun.js';
 import { openSetupGuide } from './setup_guide.js';
+import { surveyListHtml, openSurveyTake } from './survey_take.js';
 const CFG = window.APP_CONFIG || {};
 // ?demo を付けると、本番の設定があっても見本のデータだけで動く（本番のデータには触れない）
 const DEMO = !(CFG.supabaseUrl && CFG.supabaseAnonKey) || new URLSearchParams(location.search).has('demo');
@@ -15,7 +16,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const daysTo = (d) => (d ? Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000) : null);
 const jdate = (d) => (d ? `${Number(d.slice(5, 7))}月${Number(d.slice(8, 10))}日` : '');
-const S = { sb: null, user: null, me: null, projects: [], deadlines: [], materials: [], subs: [], reports: [], tasks: [], records: [], photos: [], trips: [], assigns: [], forceTask: '', push: 'unknown', seenSent: false, trip: null, showReport: false, rc: { cap: null, result: null, files: [], msg: '', busy: false, sec: 0 }, rep: { mode: 'idle', cap: null, result: null, text: '', sec: 0, msg: '' } };
+const S = { sb: null, user: null, me: null, projects: [], deadlines: [], materials: [], subs: [], reports: [], tasks: [], records: [], photos: [], trips: [], assigns: [], surveys: [], forceTask: '', push: 'unknown', seenSent: false, trip: null, showReport: false, rc: { cap: null, result: null, files: [], msg: '', busy: false, sec: 0 }, rep: { mode: 'idle', cap: null, result: null, text: '', sec: 0, msg: '' } };
 // 学生の現地の日付（日付は現地時間で区切る。データベースも同じ区切りで日付を付ける）
 const localToday = () => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: S.me?.timezone || 'Asia/Bangkok' }).format(new Date()); } catch { return today(); } };
 const hm = (iso) => { try { return new Intl.DateTimeFormat('ja-JP', { timeZone: S.me?.timezone || 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch { return ''; } };
@@ -44,6 +45,10 @@ const demo = {
   records: [{ id: 'rrD1', kind: '机上調査', findings: 'タイのみその輸入は増えている（ジェトロ・事実・A）。', quotes: '', status: '未確認', review_note: '', plan_item_id: 'rpD1', created_at: new Date(Date.now() - 3600e3).toISOString() }],
   photos: [],
   trips: [],
+  surveys: [{ id: 'svD1', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', title: '米麹みその試食（デモ）', lang: 'th', my_count: 0,
+    intro_local: 'คำถามสั้นๆ เกี่ยวกับมิโซะจากญี่ปุ่น (1 นาที) เราไม่ถามชื่อของคุณ', thanks_local: 'ขอบคุณมากค่ะ',
+    questions: [{ id: 'q1', type: 'scale5', ja: '味はどうですか？', local: 'รสชาติเป็นอย่างไร' }, { id: 'q2', type: 'yesno', ja: '買ってみたいですか？', local: 'อยากลองซื้อไหม' },
+      { id: 'q3', type: 'choice', ja: 'いくらなら買いますか？', local: 'ถ้าราคาเท่าไรจะซื้อ', options: [{ ja: '100バーツ未満', local: 'ต่ำกว่า 100 บาท' }, { ja: '100〜199バーツ', local: '100–199 บาท' }, { ja: '200バーツ以上', local: '200 บาทขึ้นไป' }] }] }],
   assigns: [{ id: 'taD1', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', plan_item_id: 'rpD2', title: '競合商品と価格：同じ分野の商品・ブランド・価格帯', note: '市内のスーパー2店で、みそと調味料の棚の値札を撮ってください（デモ）', due_on: addDays(2), status: '出した', created_at: new Date().toISOString(), seen_at: null, rec_count: 0 }],
   reports: [{ id: 'drD0', report_date: addDays(-1), body: '昨日は机上調査で、タイのみその輸入の統計を確認しました。本日はスーパー2店の店頭調査です。', is_off: false, audio_path: '', transcribed_by: '端末の音声入力', masked: false, created_at: new Date(Date.now() - 86400000).toISOString() }],
 };
@@ -65,9 +70,9 @@ const api = {
   },
   async signOut() { if (DEMO) { demo.user = null; return; } await S.sb.auth.signOut(); },
   async load() {
-    if (DEMO) { Object.assign(S, { me: demo.me, projects: demo.projects, deadlines: demo.deadlines, materials: demo.materials, subs: demo.subs, reports: demo.reports, tasks: demo.tasks, records: demo.records, photos: demo.photos, trips: demo.trips, assigns: demo.assigns }); return; }
+    if (DEMO) { Object.assign(S, { me: demo.me, projects: demo.projects, deadlines: demo.deadlines, materials: demo.materials, subs: demo.subs, reports: demo.reports, tasks: demo.tasks, records: demo.records, photos: demo.photos, trips: demo.trips, assigns: demo.assigns, surveys: demo.surveys }); return; }
     const sb = S.sb;
-    const [me, p, d, m, s, r, t, rr, ph, tq, ta] = await Promise.all([
+    const [me, p, d, m, s, r, t, rr, ph, tq, ta, sv] = await Promise.all([
       sb.from('students').select('id,login_no,display_name,return_date,timezone').maybeSingle(),
       sb.rpc('student_projects'),
       sb.from('student_deadlines').select('id,title,due_on').order('due_on'),
@@ -79,12 +84,18 @@ const api = {
       sb.from('field_observations').select('id,product_name,brand,price,currency,note,plan_item_id,created_at').order('created_at', { ascending: false }).limit(30),
       sb.from('trip_requests').select('*').order('created_at', { ascending: false }).limit(20),
       sb.rpc('my_assignments'),   // v21：運営から出た課題（無ければ出さない）
+      sb.rpc('my_surveys'),       // v22：担当企業の聞き取り票（無ければ出さない）
     ]);
     if (me.error || !me.data) throw new Error('このアカウントは学生用ではないか、利用が止まっています。運営にご連絡ください。');
     for (const x of [p, d, m, s, r]) if (x.error) throw new Error(x.error.message);
     // v14 がまだ流れていなくても、ほかの画面は使えるようにする
     Object.assign(S, { me: me.data, projects: p.data, deadlines: d.data, materials: m.data, subs: s.data, reports: r.data,
-      tasks: t.error ? [] : t.data, records: rr.error ? [] : rr.data, photos: ph.error ? [] : ph.data, trips: tq.error ? [] : tq.data, assigns: ta.error ? [] : ta.data });
+      tasks: t.error ? [] : t.data, records: rr.error ? [] : rr.data, photos: ph.error ? [] : ph.data, trips: tq.error ? [] : tq.data, assigns: ta.error ? [] : ta.data, surveys: sv.error ? [] : sv.data });
+  },
+  async submitSurvey(svId, answers, respondent, place) {
+    if (DEMO) { const sv = demo.surveys.find((x) => x.id === svId); if (sv) sv.my_count += 1; return; }
+    const { error } = await S.sb.rpc('submit_survey_response', { p_survey_id: svId, p_answers: answers, p_respondent: respondent, p_place: place });
+    if (error) throw new Error(error.message);
   },
   async markSeen() { if (DEMO) { demo.assigns.forEach((a) => { a.seen_at ||= new Date().toISOString(); }); return; } await S.sb.rpc('mark_assignments_seen'); },
   async registerPush(sub) { if (DEMO) return; const j = sub.toJSON(); const { error } = await S.sb.rpc('register_web_push', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth }); if (error) throw new Error(error.message); },
@@ -802,6 +813,7 @@ function recordTabHtml() {
   ${borderkunSays('種類は選ばなくて大丈夫！写真・録音・メモ・貼り付けを入れてくれたら、ボクが仕分けるよ。', { size: 70 })}
   <p class="kind-hint" data-hint="record">記録は<b>気づくたびに何回でも</b>。1件ずつが調査課題の材料になります。その日のまとめは、ホームの「本日の活動報告」で1日1回送ります。</p>
   <section class="card" id="recCard" aria-label="記録する"></section>
+  ${surveyListHtml(S.surveys)}
   ${recordsHistory()}`;
 }
 
@@ -910,6 +922,12 @@ function viewHome() {
       if (ag) { S.forceTask = ag.dataset.asgo; S.tab = 'record'; viewHome(); window.scrollTo(0, 0); return; }
       if (e.target.closest('[data-asstop]')) { S.forceTask = ''; viewHome(); return; }
       if (e.target.closest('[data-sguide]')) { openSetupGuide(); return; }
+      const svt = e.target.closest('[data-svtake]');
+      if (svt) {
+        const sv = S.surveys.find((x) => x.id === svt.dataset.svtake); if (!sv) return;
+        openSurveyTake(sv, { demo: DEMO, submit: async (ans, resp, place) => { await api.submitSurvey(sv.id, ans, resp, place); await api.load(); viewHome(); toast('聞き取り票の回答を送りました。'); } });
+        return;
+      }
       const ps = e.target.closest('[data-push]');
       if (ps) { onPush(ps.dataset.push, ps); return; }
       if (e.target.closest('[data-intro="ok"]')) { S.introSeen = true; try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* 保存できない環境 */ } $('#introCard')?.remove(); }

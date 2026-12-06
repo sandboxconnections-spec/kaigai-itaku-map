@@ -496,3 +496,20 @@ dialog.deckdlg{max-width:1180px;width:96vw}
 #dAssign .chk{display:flex;gap:6px;align-items:flex-start;margin:10px 0;font-size:14px}
 .asstu label{display:flex;align-items:center;gap:8px;font-size:15px}
 #dAssign input[type=checkbox]{width:20px;height:20px;flex:none;margin:0}
+/* 聞き取り票（v22） */
+.svbox{border:1px solid var(--c0);border-radius:12px;padding:12px 14px;margin:12px 0}
+.svbox h3{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 4px;font-size:16px}.svbox h3 span{color:var(--sub);font-size:14px}
+.svitem{border-top:1px solid var(--c0);padding:8px 0}.svitem:first-of-type{border-top:0}
+.svt{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 6px}
+.svsum th{text-align:center}.svsum td{text-align:left;vertical-align:top}.svsum td.num{text-align:right}
+.svbars{display:flex;flex-direction:column;gap:2px;margin-top:4px;max-width:420px}
+.svbar{display:grid;grid-template-columns:120px 1fr 32px;align-items:center;gap:6px;font-size:12px;position:relative}
+.svbar i{grid-column:2;display:block;height:10px;background:#2F6FED;border-radius:5px;min-width:2px}
+.svbar em{grid-column:1;grid-row:1;font-style:normal;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.svbar b{grid-column:3;grid-row:1;text-align:right}
+#dSurvey{max-width:900px}
+#dSurvey .svhead{display:grid;grid-template-columns:2fr 1fr 1.4fr 1fr;gap:8px;margin:8px 0}
+#dSurvey label{display:flex;flex-direction:column;gap:2px;font-size:13px;font-weight:700}
+#dSurvey input,#dSurvey select,#dSurvey textarea{font-weight:400;width:100%}
+.svpair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}
+.svq{border:1px solid var(--c0);border-radius:10px;padding:8px 10px;margin:8px 0}.svq .row{display:flex;gap:8px;align-items:center}
+@media (max-width:700px){#dSurvey .svhead,.svpair{grid-template-columns:1fr}}
