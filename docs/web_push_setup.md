@@ -34,7 +34,9 @@ Supabase ダッシュボード → Edge Functions → Secrets（Manage secrets�
 - 「Deploy」
 
 ## 5. アプリに公開鍵を入れる
-`app/config.js` の `vapidPublicKey: ""` に、手順2の**公開鍵**を入れて main に push（GitHub Pages に反映）。
+GitHub のリポジトリ → Settings → Secrets and variables → Actions →「Variables」タブに、`VAPID_PUBLIC_KEY`（手順2の**公開鍵**）を足す。
+公開の手順（`.github/workflows/pages.yml`）が、`SUPABASE_URL`・`SUPABASE_ANON_KEY` と同じように `config.js` に書き込む。足したら Actions で「pages」を手動で一度動かす（または `app/` の変更を push）。
+※ リポジトリ変数を使っていない場合だけ、`app/config.js` の `vapidPublicKey: ""` に直接入れて push。
 公開鍵が空のあいだ、学生アプリは「ホーム画面に追加」だけを案内し、「通知を許可する」は出しません。
 
 ## 6. 確かめる

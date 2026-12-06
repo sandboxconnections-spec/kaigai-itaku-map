@@ -2,6 +2,7 @@
 import { esc, loadWorld, drawWorld, wirePins } from './worldmap.js';
 import { surveyBoxHtml, openSurveyEditor, downloadCsv } from './surveys.js';
 import { assemble, openReport } from './report.js';
+import { openShares } from './shares.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const LEAD = ['問い合わせ', '個別相談', '提案・見積', '契約'];
@@ -431,7 +432,7 @@ function recView() {
   const meterBox = p && P.riReady ? (() => {
     const m = meterOf(pid); const full = m.filter((x) => x.state === 'full').length;
     const lbl = { full: '足りる', part: '足りない', empty: '空' };
-    return `<section class="rmeter" aria-label="報告書の埋まり具合"><h3>報告書の埋まり具合<span>${full}/${m.length}項目</span><button class="chip" data-rpdraft="${esc(pid)}">報告書の下書きを開く</button>${P.ctx.internal() ? '<button class="chip" data-riedit>項目を直す</button>' : ''}</h3>
+    return `<section class="rmeter" aria-label="報告書の埋まり具合"><h3>報告書の埋まり具合<span>${full}/${m.length}項目</span><button class="chip" data-rpdraft="${esc(pid)}">報告書の下書きを開く</button>${P.ctx.internal() ? `<button class="chip" data-share="${esc(pid)}">企業向けの進捗ページ</button><button class="chip" data-riedit>項目を直す</button>` : ''}</h3>
       <p class="note">確認済みの記録の件数で数える（かっこ内は確認待ち）。空・足りない項目は「課題にする」で学生の課題に出せる。項目は仮のもの（岡本さんの確認で直す）。</p>
       <div class="rmgrid">${m.map((x) => `<div class="rmi rm-${x.state}" title="${esc(x.it.hint)}"><b>${esc(x.it.name)}</b><span class="rmn">${x.ok}/${x.it.goal}${x.wait ? `<small>（確認待ち${x.wait}）</small>` : ''}</span><span class="tag ${x.state === 'full' ? 'ok' : x.state === 'empty' ? 'ng' : ''}">${lbl[x.state]}</span>${asLines(pid, x.it.id)}${x.state !== 'full' ? (P.ctx.internal() && P.asReady ? `<button class="chip" data-rtask="${esc(x.it.id)}">${assignsOfItem(pid, x.it.id).length ? 'ほかの学生にも出す' : '学生に課題を出す'}</button>` : x.task ? '<span class="note">課題にした</span>' : `<button class="chip" data-rtask="${esc(x.it.id)}">課題にする</button>`) : ''}</div>`).join('')}</div></section>`;
   })() : '';
@@ -1094,6 +1095,8 @@ export async function show(ctx) {
           remove: async (id) => { await db.delRow('surveys', 'surveys', id); P.sresp = P.sresp.filter((x) => x.survey_id !== id); db.keep(); render(); } });
         return;
       }
+      const shr = e.target.closest('[data-share]');
+      if (shr) { const pj = proj(shr.dataset.share); if (pj) openShares(P.ctx, pj); return; }
       const rpd = e.target.closest('[data-rpdraft]');
       if (rpd) {
         const pj = proj(rpd.dataset.rpdraft); if (!pj) return;

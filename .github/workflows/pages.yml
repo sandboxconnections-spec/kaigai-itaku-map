@@ -17,12 +17,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # リポジトリ変数に Supabase の URL と anon key があれば config.js をそれで書き換える
+      # リポジトリ変数に Supabase の URL と anon key があれば config.js をそれで書き換える（通知の公開鍵 VAPID_PUBLIC_KEY も。どれも公開してよい値）
       - name: config.js を作る
         if: ${{ vars.SUPABASE_URL != '' && vars.SUPABASE_ANON_KEY != '' }}
         run: |
           cat > app/config.js <<EOF
-          window.APP_CONFIG = { supabaseUrl: "${{ vars.SUPABASE_URL }}", supabaseAnonKey: "${{ vars.SUPABASE_ANON_KEY }}" };
+          window.APP_CONFIG = { supabaseUrl: "${{ vars.SUPABASE_URL }}", supabaseAnonKey: "${{ vars.SUPABASE_ANON_KEY }}", vapidPublicKey: "${{ vars.VAPID_PUBLIC_KEY }}" };
           EOF
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4

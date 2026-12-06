@@ -513,3 +513,8 @@ dialog.deckdlg{max-width:1180px;width:96vw}
 .svpair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}
 .svq{border:1px solid var(--c0);border-radius:10px;padding:8px 10px;margin:8px 0}.svq .row{display:flex;gap:8px;align-items:center}
 @media (max-width:700px){#dSurvey .svhead,.svpair{grid-template-columns:1fr}}
+/* 企業向けの進捗ページのリンク（v23） */
+#dShares{max-width:760px}.shnew{display:grid;grid-template-columns:1.4fr 1fr;gap:8px;align-items:end;margin:8px 0}
+.shnew label{display:flex;flex-direction:column;gap:2px;font-size:13px;font-weight:700}.shnew .chk{grid-column:1/-1;flex-direction:row;gap:6px;font-weight:400}
+.shnew .chk input{width:18px;height:18px;flex:none}.shnew .btn{grid-column:1/-1;justify-self:start}
+#dShares tr.off{opacity:.55}
