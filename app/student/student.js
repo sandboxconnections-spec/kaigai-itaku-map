@@ -14,7 +14,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const daysTo = (d) => (d ? Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000) : null);
 const jdate = (d) => (d ? `${Number(d.slice(5, 7))}月${Number(d.slice(8, 10))}日` : '');
-const S = { sb: null, user: null, me: null, projects: [], deadlines: [], materials: [], subs: [], reports: [], tasks: [], records: [], photos: [], trips: [], trip: null, showReport: false, rc: { cap: null, result: null, files: [], msg: '', busy: false, sec: 0 }, rep: { mode: 'idle', cap: null, result: null, text: '', sec: 0, msg: '' } };
+const S = { sb: null, user: null, me: null, projects: [], deadlines: [], materials: [], subs: [], reports: [], tasks: [], records: [], photos: [], trips: [], assigns: [], forceTask: '', push: 'unknown', seenSent: false, trip: null, showReport: false, rc: { cap: null, result: null, files: [], msg: '', busy: false, sec: 0 }, rep: { mode: 'idle', cap: null, result: null, text: '', sec: 0, msg: '' } };
 // 学生の現地の日付（日付は現地時間で区切る。データベースも同じ区切りで日付を付ける）
 const localToday = () => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: S.me?.timezone || 'Asia/Bangkok' }).format(new Date()); } catch { return today(); } };
 const hm = (iso) => { try { return new Intl.DateTimeFormat('ja-JP', { timeZone: S.me?.timezone || 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch { return ''; } };
@@ -43,9 +43,10 @@ const demo = {
   records: [{ id: 'rrD1', kind: '机上調査', findings: 'タイのみその輸入は増えている（ジェトロ・事実・A）。', quotes: '', status: '未確認', review_note: '', plan_item_id: 'rpD1', created_at: new Date(Date.now() - 3600e3).toISOString() }],
   photos: [],
   trips: [],
+  assigns: [{ id: 'taD1', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', plan_item_id: 'rpD2', title: '競合商品と価格：同じ分野の商品・ブランド・価格帯', note: '市内のスーパー2店で、みそと調味料の棚の値札を撮ってください（デモ）', due_on: addDays(2), status: '出した', created_at: new Date().toISOString(), seen_at: null, rec_count: 0 }],
   reports: [{ id: 'drD0', report_date: addDays(-1), body: '昨日は机上調査で、タイのみその輸入の統計を確認しました。本日はスーパー2店の店頭調査です。', is_off: false, audio_path: '', transcribed_by: '端末の音声入力', masked: false, created_at: new Date(Date.now() - 86400000).toISOString() }],
 };
-function bumpDemo(planId) { const t = demo.tasks.find((x) => x.task_key === planId); if (t) t.record_count += 1; }
+function bumpDemo(planId) { const t = demo.tasks.find((x) => x.task_key === planId); if (t) t.record_count += 1; demo.assigns.filter((a) => a.plan_item_id === planId).forEach((a) => { a.rec_count += 1; }); }
 function addDays(n) { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
 
 const api = {
@@ -63,9 +64,9 @@ const api = {
   },
   async signOut() { if (DEMO) { demo.user = null; return; } await S.sb.auth.signOut(); },
   async load() {
-    if (DEMO) { Object.assign(S, { me: demo.me, projects: demo.projects, deadlines: demo.deadlines, materials: demo.materials, subs: demo.subs, reports: demo.reports, tasks: demo.tasks, records: demo.records, photos: demo.photos, trips: demo.trips }); return; }
+    if (DEMO) { Object.assign(S, { me: demo.me, projects: demo.projects, deadlines: demo.deadlines, materials: demo.materials, subs: demo.subs, reports: demo.reports, tasks: demo.tasks, records: demo.records, photos: demo.photos, trips: demo.trips, assigns: demo.assigns }); return; }
     const sb = S.sb;
-    const [me, p, d, m, s, r, t, rr, ph, tq] = await Promise.all([
+    const [me, p, d, m, s, r, t, rr, ph, tq, ta] = await Promise.all([
       sb.from('students').select('id,login_no,display_name,return_date,timezone').maybeSingle(),
       sb.rpc('student_projects'),
       sb.from('student_deadlines').select('id,title,due_on').order('due_on'),
@@ -76,13 +77,17 @@ const api = {
       sb.from('research_records').select('id,kind,findings,quotes,respondent,status,review_note,plan_item_id,created_at').order('created_at', { ascending: false }).limit(30), // 学生は自分の行だけ読める（権限で絞られる）
       sb.from('field_observations').select('id,product_name,brand,price,currency,note,plan_item_id,created_at').order('created_at', { ascending: false }).limit(30),
       sb.from('trip_requests').select('*').order('created_at', { ascending: false }).limit(20),
+      sb.rpc('my_assignments'),   // v21：運営から出た課題（無ければ出さない）
     ]);
     if (me.error || !me.data) throw new Error('このアカウントは学生用ではないか、利用が止まっています。運営にご連絡ください。');
     for (const x of [p, d, m, s, r]) if (x.error) throw new Error(x.error.message);
     // v14 がまだ流れていなくても、ほかの画面は使えるようにする
     Object.assign(S, { me: me.data, projects: p.data, deadlines: d.data, materials: m.data, subs: s.data, reports: r.data,
-      tasks: t.error ? [] : t.data, records: rr.error ? [] : rr.data, photos: ph.error ? [] : ph.data, trips: tq.error ? [] : tq.data });
+      tasks: t.error ? [] : t.data, records: rr.error ? [] : rr.data, photos: ph.error ? [] : ph.data, trips: tq.error ? [] : tq.data, assigns: ta.error ? [] : ta.data });
   },
+  async markSeen() { if (DEMO) { demo.assigns.forEach((a) => { a.seen_at ||= new Date().toISOString(); }); return; } await S.sb.rpc('mark_assignments_seen'); },
+  async registerPush(sub) { if (DEMO) return; const j = sub.toJSON(); const { error } = await S.sb.rpc('register_web_push', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth }); if (error) throw new Error(error.message); },
+  async unregisterPush(endpoint) { if (DEMO) return; await S.sb.rpc('unregister_web_push', { p_endpoint: endpoint }); },
   async submit(country, body) {
     if (DEMO) {
       const masked = body.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/g, '［メール伏せ字］').replace(/\+?\d[\d\s().-]{8,}\d/g, '［電話伏せ字］');
@@ -364,7 +369,10 @@ function pastReports() {
 
 // ---------------------------------------------------------------------------
 // C-3 調査課題（順に進める。終えた課題が積み上がって見える）
-const currentTask = () => S.tasks.find((t) => t.is_current);
+// 運営から出た課題を選んでいるときは、その課題に記録を付ける（順番の外でも記録できる）
+const currentTask = () => (S.forceTask && S.tasks.find((t) => t.task_key === S.forceTask)) || S.tasks.find((t) => t.is_current);
+const openAssigns = () => S.assigns.filter((a) => a.status === '出した');
+const asDays = (a) => daysTo(a.due_on);
 function tasksHtml() {
   if (!S.tasks.length) return '';
   const done = S.tasks.filter((t) => t.status === '確認済み');
@@ -406,7 +414,8 @@ function recordHtml() {
   const text = $('#rText')?.value ?? R.text ?? '';
   const type = classify({ text, hasAudio: !!R.result?.blob?.size, photoCount: R.files.length, taskKind: currentTask()?.kind });
   const recOk = canRecord();
-  return `<p class="note">写真・録音・メモ・メールやAIとの会話の貼り付け・リンクを、ここから入れてください。種類はアプリが判定します。${cur && !['learning'].includes(cur.task_key) ? `いまの課題（${esc(cur.kind)}）に自動で付きます。` : ''}</p>
+  return `<p class="note">写真・録音・メモ・メールやAIとの会話の貼り付け・リンクを、ここから入れてください。種類はアプリが判定します。${cur && !['learning'].includes(cur.task_key) && !S.forceTask ? `いまの課題（${esc(cur.kind)}）に自動で付きます。` : ''}</p>
+    ${S.forceTask && cur ? `<p class="asnow"><b>運営からの課題に付けます：</b>${esc((S.assigns.find((a) => a.plan_item_id === S.forceTask) || {}).title || cur.topic)} <button type="button" class="link" data-asstop>いつもの課題に戻す</button></p>` : ''}
     ${geoPref() ? '' : `<div class="consent"><p><b>位置情報について</b><br>記録した時点の位置だけを保存します。見られるのは運営だけです（企業の方には出ません）。</p>
       <div class="row"><button type="button" class="btn sm primary" data-geo="yes">位置を付ける</button><button type="button" class="btn sm" data-geo="no">付けない</button></div></div>`}
     <label class="f" for="rText">メモ・貼り付け・リンク</label>
@@ -578,7 +587,7 @@ function formsHtml() {
      <li><b>出張して調べたいとき</b> → 出張申請書<br><span class="note">ふだんは朝の報告で話すだけで下書きができます。</span><br><button type="button" class="btn sm" data-form="trip">出張申請書を開く</button></li>
      <li><b>調査課題の「まとめ」を出すとき</b> → 調査報告書<br><details class="mat"><summary>調査報告書の書式を開く</summary><ol class="rform">${REPORT_FORM.map(([h, n]) => `<li><b>${esc(h)}</b><br><span class="note">${esc(n)}</span></li>`).join('')}</ol></details></li>
     </ul>
-    <p><a href="forms-a4.html" target="_blank" rel="noopener">紙1枚の版（A4）を開く</a></p>
+    <p><a href="forms-a4.html" target="_blank" rel="noopener">紙1枚の版（A4）を開く</a>／<a href="starter-a4.html" target="_blank" rel="noopener">はじめの設定（ホーム画面に追加・通知）</a></p>
   </section>`;
 }
 
@@ -668,6 +677,77 @@ function introHtml() {
   </section>`;
 }
 
+// ---------------------------------------------------------------------------
+// 運営から出た課題（期限つき）
+function assignHtml() {
+  const a = openAssigns(); if (!a.length) return '';
+  return `<section class="card assign" aria-label="運営からの課題"><h2>運営からの課題 <span class="pill">${a.length}件</span></h2>
+    ${a.map((x) => { const d = asDays(x); const cls = d < 0 ? 'late' : d <= 1 ? 'soon' : '';
+      return `<div class="asitem ${cls}"><p class="asdue">${d < 0 ? `期限を${-d}日過ぎています` : d === 0 ? '今日まで' : `あと${d}日`}<span>（${esc(jdate(x.due_on))}まで）</span>${x.seen_at ? '' : '<span class="tag ng">新着</span>'}</p>
+        <p class="ast">${esc(x.title)}</p><p class="note">${esc(x.client_name || '')}</p>
+        ${x.note ? `<p class="asnote">${esc(x.note)}</p>` : ''}
+        <p class="note">この課題の記録 <b>${x.rec_count || 0}</b>件</p>
+        <button type="button" class="btn primary sm" data-asgo="${esc(x.plan_item_id)}">この課題で記録する</button></div>`; }).join('')}</section>`;
+}
+
+// ---------------------------------------------------------------------------
+// はじめの設定：ホーム画面に追加 → 通知を許可（課題が届いたことを知らせるため）
+const PUSH_KEY = String(CFG.vapidPublicKey || '').trim();
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isAndroid = () => /Android/.test(navigator.userAgent);
+const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const pushCapable = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+let installEv = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEv = e; if (S.tab === 'home' && $('#setupCard')) viewHome(); });
+const b64uToU8 = (s) => { const t = s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4); return Uint8Array.from(atob(t), (c) => c.charCodeAt(0)); };
+async function pushSub() { if (!pushCapable()) return null; const reg = await navigator.serviceWorker.getRegistration('./'); return reg ? reg.pushManager.getSubscription() : null; }
+async function refreshPush() {
+  let st = 'off';
+  try {
+    if (!pushCapable()) st = 'unsupported';
+    else if (Notification.permission === 'denied') st = 'denied';
+    else { const sub = await pushSub(); if (sub && Notification.permission === 'granted') { st = 'on'; await api.registerPush(sub).catch(() => { /* 次に開いたとき */ }); } }
+  } catch { st = 'off'; }
+  if (DEMO && S.push === 'on') st = 'on';
+  if (st !== S.push) { S.push = st; if (S.tab === 'home' && S.me) viewHome(); }
+}
+async function pushOffOnLogout() { try { const sub = await pushSub(); if (sub) { await api.unregisterPush(sub.endpoint); await sub.unsubscribe(); } } catch { /* そのまま */ } S.push = 'unknown'; }
+async function onPush(kind, btn) {
+  if (kind === 'install' && installEv) { installEv.prompt(); const r = await installEv.userChoice.catch(() => null); installEv = null; if (r?.outcome === 'accepted') toast('追加しました。ホーム画面のアイコンから開いてください。'); viewHome(); return; }
+  if (kind !== 'enable') return;
+  if (DEMO) { S.push = 'on'; toast('デモなので通知は設定しません（本番では、ここで「許可」を押します）'); viewHome(); return; }
+  btn.disabled = true;
+  try {
+    const reg = await navigator.serviceWorker.register('sw.js', { scope: './' });
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { S.push = perm === 'denied' ? 'denied' : 'off'; viewHome(); return; }
+    await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToU8(PUSH_KEY) }));
+    await api.registerPush(sub);
+    S.push = 'on'; toast('通知をオンにしました。運営から課題が届くと知らせます。'); viewHome();
+  } catch (err) { btn.disabled = false; toast('通知をオンにできませんでした：' + (err.message || '')); }
+}
+function setupHtml() {
+  const mobile = isIOS() || isAndroid();
+  const homeDone = isStandalone() || !mobile;            // パソコンは対象外
+  const pushDone = !(PUSH_KEY || DEMO) || S.push === 'on';        // 通知のしくみが未設定のあいだは、ホーム画面に追加だけ
+  if (homeDone && pushDone) return '';
+  const step1 = !mobile ? '<li class="done"><b>ホーム画面に追加</b>：パソコンでは不要です（ふだん使うスマホでも、この設定をしてください）</li>'
+    : homeDone ? '<li class="done"><b>ホーム画面に追加</b>：できています</li>'
+    : isIOS() ? `<li><b>ホーム画面に追加</b>（iPhone は必須。追加しないと通知が届きません）
+        <ol><li>Safari で開く（このページ）</li><li>下の <b>共有ボタン</b>（四角から上向きの矢印）を押す</li><li><b>「ホーム画面に追加」</b>→ 右上の <b>「追加」</b></li><li>ホーム画面の <b>CB Student</b> のアイコンから開き、<b>もう一度ログイン</b>する</li></ol></li>`
+    : `<li><b>ホーム画面に追加</b>
+        ${installEv ? '<button type="button" class="btn primary sm" data-push="install">ホーム画面に追加する</button>' : '<ol><li>Chrome の右上の <b>︙</b> を押す</li><li><b>「ホーム画面に追加」</b>（または「アプリをインストール」）を押す</li><li>ホーム画面の <b>CB Student</b> のアイコンから開く</li></ol>'}</li>`;
+  const step2 = !(PUSH_KEY || DEMO) ? '' : S.push === 'on' ? '<li class="done"><b>通知</b>：オンです</li>'
+    : S.push === 'denied' ? `<li><b>通知が「許可しない」になっています</b>。${isIOS() ? 'iPhone の <b>設定 → 通知 → CB Student</b> で「通知を許可」をオンにしてください。' : 'Chrome の <b>︙ → 設定 → サイトの設定 → 通知</b>（またはアプリ情報の「通知」）で許可にしてください。'}</li>`
+    : isIOS() && !isStandalone() ? '<li><b>通知を許可</b>：1 が終わると、ここに「通知を許可する」が出ます</li>'
+    : S.push === 'unsupported' ? '<li><b>通知</b>：このブラウザは通知に対応していません。Chrome（Android）か、ホーム画面に追加した CB Student（iPhone）で開いてください。</li>'
+    : '<li><b>通知を許可</b>：下のボタンを押し、出てきた確認で <b>「許可」</b> を押してください<br><button type="button" class="btn primary sm" data-push="enable">通知を許可する</button></li>';
+  return `<section class="card setup" id="setupCard" aria-label="はじめの設定"><h2>はじめの設定（必ず）</h2>
+    <p class="note">運営から課題が届いたときに、スマホに知らせが出るようにします。2つとも終わると、このカードは消えます。<a href="starter-a4.html" target="_blank" rel="noopener">紙1枚の説明</a></p>
+    <ol class="steps">${step1}${step2}</ol></section>`;
+}
+
 function homeHtml() {
   const sent = !!todayReport();
   const ret = daysTo(S.me.return_date);
@@ -682,6 +762,8 @@ function homeHtml() {
   return `
   ${borderkunSays(esc(talk.text), { mood: talk.mood, size: 76 })}
   ${introSeen() ? '' : introHtml()}
+  ${setupHtml()}
+  ${assignHtml()}
   ${alertsHtml()}
   ${sent ? '' : repCard}
   <section class="hero" aria-label="いま取り組む調査課題">
@@ -790,7 +872,7 @@ function learnTabHtml() {
 }
 
 function navHtml() {
-  const badge = { home: !todayReport(), tasks: S.tasks.some((t) => t.is_current && t.status === '差し戻し'), plan: S.trips.some((t) => t.status === '差し戻し'), learn: S.subs.some((s) => s.status === '差し戻し') };
+  const badge = { home: !todayReport() || openAssigns().some((a) => !a.seen_at || asDays(a) < 0), tasks: S.tasks.some((t) => t.is_current && t.status === '差し戻し'), plan: S.trips.some((t) => t.status === '差し戻し'), learn: S.subs.some((s) => s.status === '差し戻し') };
   return `<nav class="tabbar" aria-label="画面の切り替え">${TABS.map(([k, label, ic]) => k === 'record'
     ? `<button type="button" class="tab fab${S.tab === k ? ' on' : ''}" data-tab="${k}" aria-current="${S.tab === k ? 'page' : 'false'}"><span class="fab-in">${icon(ic)}</span><span class="tab-l">${label}</span></button>`
     : `<button type="button" class="tab${S.tab === k ? ' on' : ''}" data-tab="${k}" aria-current="${S.tab === k ? 'page' : 'false'}">${icon(ic)}<span class="tab-l">${label}</span>${badge[k] ? '<i class="badge" aria-label="お知らせあり"></i>' : ''}</button>`).join('')}</nav>`;
@@ -811,6 +893,7 @@ function viewHome() {
 
   renderTrip();
   $('#tripCard').addEventListener('click', onTrip);
+  if (S.tab === 'home' && !S.seenSent && openAssigns().some((a) => !a.seen_at)) { S.seenSent = true; api.markSeen().catch(() => { /* 次に開いたとき */ }); }
   if ($('#repCard')) { renderReport(); $('#repCard').addEventListener('click', onRep); }
   if (!S.mainWired) {
     S.mainWired = true;
@@ -819,6 +902,11 @@ function viewHome() {
       if (f) { openTrip({}, null, false); renderTrip(); $('#tripCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
       if (r) { const t = S.trips.find((x) => x.id === r.dataset.retrip); openTrip({ ...t }, t.id, false); renderTrip(); $('#tripCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
       if (g) { S.tab = g.dataset.go; viewHome(); window.scrollTo(0, 0); }
+      const ag = e.target.closest('[data-asgo]');
+      if (ag) { S.forceTask = ag.dataset.asgo; S.tab = 'record'; viewHome(); window.scrollTo(0, 0); return; }
+      if (e.target.closest('[data-asstop]')) { S.forceTask = ''; viewHome(); return; }
+      const ps = e.target.closest('[data-push]');
+      if (ps) { onPush(ps.dataset.push, ps); return; }
       if (e.target.closest('[data-intro="ok"]')) { S.introSeen = true; try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* 保存できない環境 */ } $('#introCard')?.remove(); }
     });
     document.addEventListener('click', (e) => {
@@ -866,12 +954,12 @@ async function route() {
   const u = S.user;
   if (!u) { viewLogin(); return; }
   if (u.user_metadata?.must_change_password) { viewSetPassword(); return; }
-  try { await api.load(); viewHome(); }
+  try { await api.load(); if (location.hash === '#tasks' && !S.tab) S.tab = openAssigns().length ? 'home' : 'tasks'; viewHome(); refreshPush(); }
   catch (err) { await api.signOut(); S.user = null; viewLogin(err.message); }
 }
 
 if (DEMO) { const b = document.createElement('p'); b.className = 'demobar'; b.textContent = 'デモ版：見本のデータだけで動きます。本番のデータには触れません（ログイン番号 2400001・パスワードは何でも可）。'; document.querySelector('.bar').after(b); }
-$('#logout').addEventListener('click', async () => { S.rep.cap?.cancel(); S.rc.cap?.cancel(); resetRep(); resetRecord(); await api.signOut(); S.user = null; viewLogin(); });
+$('#logout').addEventListener('click', async () => { S.rep.cap?.cancel(); S.rc.cap?.cancel(); resetRep(); resetRecord(); await pushOffOnLogout(); await api.signOut(); S.user = null; viewLogin(); });
 
 (async () => {
   if (!DEMO) {

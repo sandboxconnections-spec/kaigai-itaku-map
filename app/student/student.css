@@ -247,3 +247,16 @@ ol.rform li{margin:6px 0}
 .intro2 .is{font-size:13px;margin:0;line-height:1.6}
 @media(max-width:420px){.intro2{grid-template-columns:1fr}}
 .intro2 .ik .ic{width:20px;height:20px;flex:none;fill:none;stroke:var(--pri,#2F6FED);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* 運営からの課題・はじめの設定（v21） */
+.card.assign{border:2px solid #D97A00}
+.card.assign h2{display:flex;align-items:center;gap:8px}
+.asitem{border-top:1px solid var(--line,#e5e5e5);padding:10px 0}.asitem:first-of-type{border-top:0}
+.asdue{font-weight:900;margin:0;color:#8a4b00}.asdue span{font-weight:500;font-size:.85em;margin-left:4px}.asdue .tag{margin-left:6px}
+.asitem.soon .asdue{color:#B3261E}.asitem.late .asdue{color:#fff;background:#B3261E;display:inline-block;padding:2px 8px;border-radius:6px}
+.ast{font-weight:700;margin:4px 0 0}.asnote{background:#FFF6E5;border-radius:8px;padding:6px 10px;margin:6px 0}
+.asnow{background:#FFF6E5;border-radius:8px;padding:8px 10px}
+.card.setup{border:2px solid #2F6FED}
+.card.setup .steps{margin:6px 0 0;padding-left:1.4em;display:flex;flex-direction:column;gap:10px}
+.card.setup .steps>li.done{color:#1E7A45}.card.setup .steps>li.done::marker{content:'✓ '}
+.card.setup .steps ol{margin:4px 0;padding-left:1.3em;font-size:.95em}
+.card.setup .btn{margin-top:6px}

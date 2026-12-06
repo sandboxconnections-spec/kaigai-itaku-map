@@ -487,3 +487,12 @@ dialog.deckdlg{max-width:1180px;width:96vw}
 .pricebox th{text-align:center}.pricebox td{text-align:left}.pricebox td.num{text-align:right;font-variant-numeric:tabular-nums}
 .pstat{width:auto;margin:6px 0}
 .pricebox .tscroll{overflow-x:auto}.ptable{min-width:760px}.ptable td{white-space:normal}
+/* 担当学生への課題（v21） */
+.aslist{list-style:none;margin:2px 0;padding:0;font-size:13px;display:flex;flex-direction:column;gap:2px}
+.aslist li.late{color:#B3261E}.aslist small{color:var(--sub)}.aslist .link{font-size:12px}
+#dAssign{max-width:560px}#dAssign input:not([type=checkbox]),#dAssign textarea{width:100%}
+.asstu{border:1px solid var(--c0);border-radius:10px;padding:8px 12px;margin:10px 0;display:flex;flex-direction:column;gap:6px}
+.asstu legend{font-weight:700;padding:0 4px}
+#dAssign .chk{display:flex;gap:6px;align-items:flex-start;margin:10px 0;font-size:14px}
+.asstu label{display:flex;align-items:center;gap:8px;font-size:15px}
+#dAssign input[type=checkbox]{width:20px;height:20px;flex:none;margin:0}

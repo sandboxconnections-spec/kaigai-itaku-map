@@ -1,0 +1,128 @@
+// web-push：運営が学生に課題を出したとき、学生の端末に「運営から新しい課題が届きました」を知らせる（Web プッシュ）
+//   呼ぶ人：社内ツールの運営（ログイン中の本人の鍵で呼ぶ）。運営かどうかはデータベースの push_targets() が確かめる
+//   送るもの：中身のない通知（本文は端末の service worker が決まった文を出す）。企業名や課題の中身は送らない
+//   必要な Secrets：VAPID_PUBLIC_KEY・VAPID_PRIVATE_KEY（npx web-push generate-vapid-keys で作る）・VAPID_SUBJECT（mailto:運営の連絡先）
+//   送り先は決まった通知サービスだけ（データベースでも確かめている）
+//
+//   POST { assignment_ids: ["ta…", …] }  → { sent, devices, no_device, gone, failed }
+
+type Env = { get(k: string): string | undefined };
+type Fetch = typeof fetch;
+
+export const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+export class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
+
+export const PUSH_HOSTS = /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)\//;
+export const MAX_IDS = 50;
+
+const b64u = {
+  enc(buf: ArrayBuffer | Uint8Array) {
+    const s = String.fromCharCode(...new Uint8Array(buf instanceof Uint8Array ? buf : new Uint8Array(buf)));
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  },
+  dec(s: string) {
+    const t = s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4);
+    return Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
+  },
+};
+
+// VAPID の鍵（公開鍵は 65 バイトの非圧縮点、秘密鍵は 32 バイト）→ 署名用の鍵
+export async function vapidKey(pub: string, priv: string): Promise<CryptoKey> {
+  let p: Uint8Array, d: Uint8Array;
+  try { p = b64u.dec(pub.trim()); d = b64u.dec(priv.trim()); } catch { throw new HttpError(500, "通知の鍵（VAPID）の形がちがいます。"); }
+  if (p.length !== 65 || p[0] !== 4 || d.length !== 32) throw new HttpError(500, "通知の鍵（VAPID）の形がちがいます（公開鍵65バイト・秘密鍵32バイト）。");
+  const jwk = { kty: "EC", crv: "P-256", x: b64u.enc(p.slice(1, 33)), y: b64u.enc(p.slice(33, 65)), d: b64u.enc(d), ext: false };
+  const bad = () => new HttpError(500, "通知の鍵（VAPID）を読み込めません。公開鍵と秘密鍵が組になっているか確かめてください。");
+  let key: CryptoKey, pk: CryptoKey;
+  try {
+    key = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+    pk = await crypto.subtle.importKey("raw", p as Uint8Array<ArrayBuffer>, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+  } catch { throw bad(); }
+  // 組になっているか：試しに署名して公開鍵で確かめる（組でないと、通知サービスにすべて断られる）
+  const msg = new TextEncoder().encode("vapid-pair-check");
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, msg);
+  if (!(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pk, sig, msg))) throw bad();
+  return key;
+}
+
+// 送り先のサーバーごとの署名（ES256・12時間有効）
+export async function vapidJwt(key: CryptoKey, endpoint: string, subject: string, now = Math.floor(Date.now() / 1000)) {
+  const enc = (o: unknown) => b64u.enc(new TextEncoder().encode(JSON.stringify(o)));
+  const unsigned = `${enc({ typ: "JWT", alg: "ES256" })}.${enc({ aud: new URL(endpoint).origin, exp: now + 12 * 3600, sub: subject })}`;
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(unsigned));
+  return `${unsigned}.${b64u.enc(sig)}`;
+}
+
+async function rpc(env: Env, f: Fetch, token: string, name: string, body: unknown) {
+  const r = await f(`${env.get("SUPABASE_URL")}/rest/v1/rpc/${name}`, {
+    method: "POST",
+    headers: { apikey: env.get("SUPABASE_ANON_KEY")!, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const text = await r.text();
+  if (r.status === 401) throw new HttpError(401, "ログインが切れています。もう一度ログインしてください。");
+  if (!r.ok) {
+    let msg = ""; try { msg = JSON.parse(text).message || ""; } catch { /* そのまま */ }
+    if (/運営だけ/.test(msg)) throw new HttpError(403, "通知は運営だけが送れます。");
+    if (/50件/.test(msg)) throw new HttpError(400, `一度に送れるのは${MAX_IDS}件までです。`);
+    throw new HttpError(502, `データベースの呼び出しに失敗しました（${name}・${r.status}）。`);
+  }
+  return text ? JSON.parse(text) : null;
+}
+
+export async function handle(req: Request, env: Env = Deno.env, f: Fetch = fetch): Promise<Response> {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  try {
+    if (req.method !== "POST") throw new HttpError(405, "POST で呼んでください。");
+    const anon = env.get("SUPABASE_ANON_KEY"), url = env.get("SUPABASE_URL");
+    if (!url || !anon) throw new HttpError(500, "SUPABASE_URL / SUPABASE_ANON_KEY がありません。");
+    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s*/i, "").trim();
+    if (!token || token === anon) throw new HttpError(401, "ログインが必要です（公開キー単体では実行できません）。");
+    const pub = env.get("VAPID_PUBLIC_KEY"), priv = env.get("VAPID_PRIVATE_KEY"), subject = (env.get("VAPID_SUBJECT") || "").trim();
+    if (!pub || !priv) throw new HttpError(500, "通知の鍵（VAPID_PUBLIC_KEY・VAPID_PRIVATE_KEY）が未設定です。Edge Functions の Secrets に入れてください。");
+    if (!/^(mailto:|https:\/\/)/.test(subject)) throw new HttpError(500, "VAPID_SUBJECT（mailto:運営の連絡先）が未設定です。");
+
+    let body: Record<string, unknown>;
+    try { body = await req.json(); } catch { throw new HttpError(400, "送られた内容が JSON ではありません。"); }
+    const ids = Array.isArray(body.assignment_ids) ? [...new Set(body.assignment_ids.filter((x) => typeof x === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(x)))] as string[] : [];
+    if (!ids.length) throw new HttpError(400, "assignment_ids（出した課題）を送ってください。");
+    if (ids.length > MAX_IDS) throw new HttpError(400, `一度に送れるのは${MAX_IDS}件までです。`);
+
+    const key = await vapidKey(pub, priv);
+    // 宛先（運営でなければここで断られる）
+    const rows = (await rpc(env, f, token, "push_targets", { p_assignment_ids: ids })) as { assignment_id: string; student_id: string; endpoint: string | null }[];
+    const ok: string[] = [], gone: string[] = [], failed: string[] = [];
+    const byA: Record<string, { sent: number; devices: number }> = {};
+    const tried = new Map<string, number>();   // 同じ端末に1回だけ送る（1人に課題を2つ出しても通知は1回）
+    for (const r of rows) {
+      byA[r.assignment_id] ??= { sent: 0, devices: 0 };
+      if (!r.endpoint) continue;
+      byA[r.assignment_id].devices++;
+      if (!PUSH_HOSTS.test(r.endpoint)) { failed.push(r.endpoint); continue; }
+      let st = tried.get(r.endpoint);
+      if (st === undefined) {
+        try {
+          const jwt = await vapidJwt(key, r.endpoint, subject);
+          const res = await f(r.endpoint, { method: "POST", headers: { TTL: String(3 * 24 * 3600), Urgency: "high", Authorization: `vapid t=${jwt}, k=${pub.trim()}`, "Content-Length": "0" }, signal: AbortSignal.timeout(10_000) });
+          st = res.status; await res.body?.cancel();
+        } catch { st = 0; }
+        tried.set(r.endpoint, st);
+        if (st >= 200 && st < 300) ok.push(r.endpoint); else if (st === 404 || st === 410) gone.push(r.endpoint); else failed.push(r.endpoint);
+      }
+      if (st >= 200 && st < 300) byA[r.assignment_id].sent++;
+    }
+    const results: Record<string, string> = {};
+    for (const [id, v] of Object.entries(byA)) results[id] = !v.devices ? "通知の設定なし" : v.sent ? `${v.sent}台に送った` : "送れなかった";
+    await rpc(env, f, token, "push_report", { p_ok: ok, p_gone: gone, p_results: results });
+    const students = (pred: (v: { sent: number; devices: number }) => boolean) => new Set(rows.filter((r) => pred(byA[r.assignment_id])).map((r) => r.student_id)).size;
+    return json({ sent: students((v) => v.sent > 0), devices: ok.length, no_device: students((v) => !v.devices), gone: gone.length, failed: failed.length, results });
+  } catch (e) {
+    const status = e instanceof HttpError ? e.status : 500;
+    return json({ error: e instanceof Error ? e.message : "うまくいきませんでした。" }, status);
+  }
+}

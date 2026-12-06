@@ -17,6 +17,7 @@ const db = {
   async load() {
     const c = ST.ctx;
     if (c.demo) {
+      ST.pushReady = { stD1: 1 };   // デモ：学生Aだけ通知がオン（架空）
       const p = await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({ projects: [] }));
       ST.projects = (p.projects || []).map((x) => ({ id: x.id, client_name: x.client_name, country: x.country || '', stage: x.stage || '' }));
       if (!ST.students.length) {
@@ -63,6 +64,8 @@ const db = {
     ]);
     for (const r of [s, l, d, m, b, p]) if (r.error) throw new Error(r.error.message.includes('does not exist') ? 'データベースの更新（v12）がまだ流れていない。' : r.error.message);
     ST.students = s.data; ST.links = l.data; ST.deadlines = d.data; ST.materials = m.data; ST.subs = b.data; ST.projects = p.data;
+    const pr = await sb.rpc('push_ready_students');   // v21：通知を受け取れる学生（無ければ出さない）
+    ST.pushReady = pr.error ? null : Object.fromEntries((pr.data || []).map((x) => [x.student_id, x.devices]));
     await this.loadReports();
     await this.loadTasks();
   },
@@ -190,7 +193,7 @@ function studentRow(s) {
       <br><select class="stLink" aria-label="担当企業を足す"><option value="">＋担当企業を足す</option>${free.map((p) => `<option value="${esc(p.id)}">${esc(p.client_name)}${p.country ? `（${esc(p.country)}）` : ''}</option>`).join('')}</select></td>
     <td>${dlOf(s.id).map((d) => `<span class="tag">${esc(d.title)} ${md(d.due_on)}${(() => { const n = daysTo(d.due_on); return n != null && n >= 0 ? `（あと${n}日）` : ''; })()} <button type="button" class="x" data-dldel="${esc(d.id)}" aria-label="${esc(d.title)}を消す">×</button></span>`).join(' ') || '<span class="note">未登録</span>'}
       <div class="dladd"><input class="dlTitle" placeholder="例 中間報告" maxlength="80" aria-label="締切の名前"><input type="date" class="dlDate" aria-label="締切の日"><button type="button" class="btn sm" data-dladd>足す</button></div></td>
-    <td><button type="button" class="btn sm" data-reset>パスワードを初期化</button><br><button type="button" class="btn ghost sm" data-active>${s.active ? '利用を止める' : '利用を再開'}</button></td>
+    <td>${ST.pushReady ? `<span class="tag ${ST.pushReady[s.id] ? 'ok' : 'ng'}" title="学生アプリの「はじめの設定」（ホーム画面に追加・通知を許可）">${ST.pushReady[s.id] ? `通知オン（${ST.pushReady[s.id]}台）` : '通知の設定なし'}</span><br>` : ''}<button type="button" class="btn sm" data-reset>パスワードを初期化</button><br><button type="button" class="btn ghost sm" data-active>${s.active ? '利用を止める' : '利用を再開'}</button></td>
   </tr>`;
 }
 
