@@ -3,13 +3,16 @@ import { handle, assembleBrief, BRIEF_MAX_SEARCHES, DEFAULT_MODEL } from "../fun
 let limit = "", modelEnv = "";
 const env = { get: (k: string) => ({ SUPABASE_URL: "https://main.example", SUPABASE_ANON_KEY: "anon", ANTHROPIC_API_KEY: "test", BRIEF_MONTHLY_LIMIT: limit, ANTHROPIC_MODEL: modelEnv } as Record<string, string>)[k] || undefined };
 let staff = true, used = 3, noTable = false, mode: "ok" | "nocite" | "searcherr" | "slow" | "cut" = "ok";
-const calls: any[] = []; let saved: any = null;
+const calls: any[] = []; let saved: any = null; const ovq: string[] = [];
+let overviews: any[] = [];
+const OV = [{ id: "moA", fiscal_year: 2024, level: "企業別の市場動向", country: "タイ", industry: "食品・飲料", market: "日本食市場の成長", body: "バンコクの日本食レストランは増えている。見本商事の担当 a@b.co", field_notes: "スーパーの棚では緑茶飲料が多い" }];
 const cite = (url: string, title: string, cited_text: string) => ({ type: "web_search_result_location", url, title, cited_text, encrypted_index: "x" });
 const fake = (async (url: string, init?: RequestInit) => {
   const u = String(url);
   if (u.includes("/rpc/can_use_ocr")) return new Response("true");
   if (u.includes("/rpc/is_member")) return new Response(JSON.stringify(staff));
   if (u.includes("/rpc/research_briefs_this_month")) return noTable ? new Response("{}", { status: 404 }) : new Response(JSON.stringify(staff ? used : null));
+  if (u.includes("/rest/v1/market_overviews")) { ovq.push(decodeURIComponent(u)); return new Response(JSON.stringify(overviews)); }
   if (u.endsWith("/rest/v1/research_briefs")) { saved = JSON.parse(String(init!.body)); return new Response(JSON.stringify([{ id: "rbTEST", status: "未確認", ...saved }]), { status: 201 }); }
   if (u.includes("anthropic")) {
     const body = JSON.parse(String(init!.body)); calls.push(body);
@@ -67,3 +70,28 @@ calls.length = 0; mode = "slow";
 const t0 = Date.now();
 const r = await mod.callAnthropic("test", "{}", fake, 2, 10, { timeoutMs: 300, label: "AIへの問い合わせ" }).then(() => "返った（問題）", (e: Error & { status?: number }) => `${e.status} ${e.message}`);
 console.log("17 時間切れ →", r, `（${Date.now() - t0}ms で止まった）`);
+
+// 社内の過去の調査（業界の概況）を先に使う
+calls.length = 0; mode = "ok"; overviews = OV; ovq.length = 0;
+const fakeDocCite = fake;
+const jd = await (async () => {
+  const realLen = calls.length;
+  const r = await handle(req(ok), env, (async (url: string, init?: RequestInit) => {
+    const res = await fakeDocCite(url, init);
+    if (String(url).includes("anthropic") && calls.length === realLen + 2) {   // 2回目（まとめ）に社内文書からの引用を足す
+      const j = await res.json();
+      j.content.push({ type: "text", text: "\n- 日本食レストランは増えている（2024年度の社内調査）", citations: [{ type: "char_location", document_index: 0, document_title: "社内の過去の調査：タイ・日本食市場の成長（2024年度）", cited_text: "バンコクの日本食レストランは増えている。担当 a@b.co", start_char_index: 0, end_char_index: 20 }] });
+      return new Response(JSON.stringify(j));
+    }
+    return res;
+  }) as typeof fetch);
+  return await r.json();
+})();
+console.log("18 社内の概況を探した:", ovq[0]?.replace(/^.*market_overviews\?/, ""));
+const sent = calls[0].messages[0].content;
+console.log("   AIに渡した文書:", Array.isArray(sent) ? sent.filter((c: any) => c.type === "document").map((d: any) => d.title + "／引用可:" + d.citations.enabled).join(" ／ ") : "（なし）");
+console.log("   文書に企業名を入れていない（題）:", Array.isArray(sent) && !sent.some((c: any) => c.type === "document" && /見本商事/.test(c.title)));
+const internalSrc = jd.body.sources.find((x: any) => x.internal);
+console.log("   出典に社内の調査:", JSON.stringify(internalSrc), "／使った概況:", JSON.stringify(jd.body.internal_used));
+calls.length = 0; ovq.length = 0; await run("19 社内の概況を使わない（チェックを外した）", { ...ok, use_internal: false }); console.log("   探した回数:", ovq.length, "／文書:", Array.isArray(calls[0].messages[0].content) ? "あり（問題）" : "なし");
+overviews = []; calls.length = 0; await run("20 当てはまる概況が無い → Webだけ", ok); console.log("   文書:", Array.isArray(calls[0].messages[0].content) ? "あり（問題）" : "なし");

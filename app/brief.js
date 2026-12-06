@@ -41,7 +41,7 @@ export function renderBody(body, { idPrefix = 'bf' } = {}) {
 export function plainText(b) {
   const head = `【概況ブリーフ・${b.status || '未確認'}】${b.topic_kind}｜${b.country || '国の指定なし'}${b.subject ? `｜${b.subject}` : ''}（${(b.created_at || '').slice(0, 10)}・AIの下書き）`;
   const text = joinBlocks(b.body?.blocks).replace(MARK, (_, ns) => ns.split(',').map((n) => `[${n}]`).join(''));
-  const src = (b.body?.sources || []).map((s) => `[${s.n}] ${s.title || ''} ${s.url}`).join('\n');
+  const src = (b.body?.sources || []).map((s) => s.internal ? `[${s.n}] 社内：${s.title || ''}` : `[${s.n}] ${s.title || ''} ${s.url}`).join('\n');
   return `${head}\n\n${text.trim()}\n\n出典\n${src}`;
 }
 
@@ -58,6 +58,7 @@ const demoBrief = (p, f) => ({
       { text: '\n## 市場と需要\n- （デモ）日本の調味料は都市部の中間層で伸びている、という形で数字と年が入ります', cites: [1] },
       { text: '\n## 規制・手続き（輸入・表示・認証・関税）\n- （デモ）食品の輸入には、輸入者の登録と現地語の表示が要る、という形で入ります', cites: [2] },
       { text: '\n## 競合と流通\n- （デモ）日系スーパーと現地の大手スーパーの2つの流れがある、という形で入ります', cites: [3] },
+      { text: '\n- （デモ）社内の過去の調査からの引用には「社内」の印が付きます', cites: f.use_internal === false ? [] : [4] },
       { text: '\n## 最近の動き（日付つき・新しい順）\n- （デモ）2026年◯月：…という報道（日付つき）', cites: [3] },
       { text: '\n## まだ確かめること（担当者が現地や当局に確認すべき点）\n- 表示の決まりの最新版（当局の告示）\n- 主な輸入者の取扱の条件（推測）', cites: [] },
     ],
@@ -65,7 +66,9 @@ const demoBrief = (p, f) => ({
       { n: 1, url: 'https://example.org/market', title: '（デモ）市場の統計の見本ページ', cited_text: '見本の引用：市場は伸びている…' },
       { n: 2, url: 'https://example.org/regulation', title: '（デモ）輸入の手続きの見本ページ', cited_text: '見本の引用：輸入者の登録が必要…' },
       { n: 3, url: 'https://example.org/news', title: '（デモ）ニュースの見本ページ', cited_text: '見本の引用：大手スーパーが…' },
+      ...(f.use_internal === false ? [] : [{ n: 4, url: '', title: '社内の過去の調査：（デモ）タイ・日本食市場（2024年度）', cited_text: '見本の引用：日本食の店は増えている…', internal: true }]),
     ],
+    internal_used: f.use_internal === false ? [] : ['moDEMO'],
   },
 });
 
@@ -103,6 +106,7 @@ function listHtml() {
 function viewHtml(b) {
   if (!b) return '';
   const src = (b.body?.sources || []).map((s) => {
+    if (s.internal) return `<li id="bf-src-${s.n}"><b>[${s.n}]</b> <span class="tag">社内</span> ${esc(s.title || '社内の過去の調査')}${s.cited_text ? `<br><span class="bfquote">「${esc(s.cited_text)}」</span>` : ''}</li>`;
     let host = ''; try { host = new URL(s.url).hostname; } catch { /* 形のちがうURLは出さない */ }
     return `<li id="bf-src-${s.n}"><b>[${s.n}]</b> <a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title || s.url)}</a> <span class="note">${esc(host)}</span>${s.cited_text ? `<br><span class="bfquote">「${esc(s.cited_text)}」</span>` : ''}</li>`;
   }).join('');
@@ -114,6 +118,7 @@ function viewHtml(b) {
     <p class="bfwarn">AIの下書き。数字・制度・日付は、必ず出典を開いて確かめてから使う。${b.status === '差し戻し' && b.review_note ? `<br>差し戻しの理由：${esc(b.review_note)}` : ''}</p>
     <div class="bfbody">${renderBody(b.body)}</div>
     <h3>出典</h3><ol class="bfsrc">${src}</ol>
+    ${(b.body?.internal_used || []).length ? `<p class="note">社内の過去の調査（業界の概況）を${b.body.internal_used.length}件読んだうえで、Webで足りないところを調べた。</p>` : ''}
     <details><summary>調べた言葉・費用の目安</summary><p class="note">検索 ${b.searches || 0}回｜文章 入力${(b.input_tokens || 0).toLocaleString()}・出力${(b.output_tokens || 0).toLocaleString()}トークン｜約${costYen(b)}円（目安・要確認）｜${esc(b.model || '')}${errs}</p><ul>${(b.queries || []).map((q) => `<li>${esc(q)}</li>`).join('')}</ul></details>
     <div class="row dact">
       <select id="bfSt" aria-label="確認の状況">${REVIEW.map((v) => `<option${v === (b.status || '未確認') ? ' selected' : ''}>${v}</option>`).join('')}</select>
@@ -129,7 +134,7 @@ function paint() {
   $('#bfView').innerHTML = viewHtml(B.cur);
 }
 function readForm() {
-  return { topic_kind: $('#bfKind').value, country: $('#bfCty').value.trim(), subject: $('#bfSubj').value.trim(), focus: $('#bfFocus').value.trim(), max_searches: Number($('#bfMax').value) };
+  return { topic_kind: $('#bfKind').value, country: $('#bfCty').value.trim(), subject: $('#bfSubj').value.trim(), focus: $('#bfFocus').value.trim(), max_searches: Number($('#bfMax').value), use_internal: $('#bfInternal').checked };
 }
 
 export async function openBriefs(ctx, project, countries) {
@@ -150,6 +155,7 @@ export async function openBriefs(ctx, project, countries) {
       <div><label class="f" for="bfCty">国</label><input id="bfCty" list="bfCtyList" value="${esc(cs[0] || '')}" maxlength="40"><datalist id="bfCtyList">${cs.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></div>
       <div><label class="f" for="bfSubj">対象（業界・商品名・企業名）</label><input id="bfSubj" maxlength="100" placeholder="例：日本茶（緑茶）・調味料（醤油）／現地の輸入業者の名前"></div>
       <div class="wide"><label class="f" for="bfFocus">特に知りたいこと（任意）</label><textarea id="bfFocus" maxlength="300" rows="2" placeholder="例：輸入の登録と表示の決まり、価格帯、主な輸入者"></textarea></div>
+      <div><label class="f"><input type="checkbox" id="bfInternal" checked> 社内の過去の調査（業界の概況）を先に使う</label></div>
       <div><label class="f" for="bfMax">検索の回数（上限）</label><select id="bfMax"><option value="3">3回（速い・浅い）</option><option value="6" selected>6回（ふつう）</option><option value="10">10回（深い・時間切れになりやすい）</option></select></div>
       <div class="wide"><p class="note">送られるのは上の欄の文だけ（学生の情報は送らない）。<b>参加企業の社名や未公開の商品を入れてよいかは、企業との取り決め（秘密保持）を確かめてから</b>。商品は「調味料（醤油）」のように一般の名前で入れるのが安全。1件あたり十円前後（目安）。1〜2分かかる（2分で止まる）。</p>
       <button type="submit" class="btn primary" id="bfRun">調べてまとめる</button> <span class="note" id="bfMsg" role="status"></span></div>

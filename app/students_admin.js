@@ -42,6 +42,14 @@ const db = {
       }
       if (!ST.trips.length) ST.trips = [{ id: 'trD1', student_id: 'stD1', destination: 'チェンマイ', trip_date: addDays(5), trip_date_end: addDays(7), costs: [{ item: '交通費', amount: 1500 }, { item: '宿泊費', amount: 2400 }], total: 3900, currency: 'THB', purpose: '輸入業者の購買担当に会って取扱条件を確かめる', task_label: '店頭調査（サンプル醸造）', status: '申請中', review_note: '', created_at: new Date().toISOString() }];
       ST.todayRep = ST.students.filter((s) => s.active).map((s) => ({ student_id: s.id, local_date: today(), reported: ST.reports.some((r) => r.student_id === s.id && r.report_date === today()) }));
+      // デモ：学生Bは3日前を最後に報告がない（架空）
+      if (!ST.reports.some((r) => r.student_id === 'stD2')) ST.reports.push({ id: 'drD2', student_id: 'stD2', report_date: addDays(-3), body: '本日は市場で価格を記録します。', is_off: false, audio_path: '', audio_seconds: null, transcribed_by: '文字で入力', masked: false, created_at: new Date(Date.now() - 3 * 86400000).toISOString() });
+      ST.gaps = ST.students.filter((s) => s.active).map((s) => {
+        const last = ST.reports.filter((r) => r.student_id === s.id && r.report_date < today()).map((r) => r.report_date).sort().pop();
+        const todayDone = ST.reports.some((r) => r.student_id === s.id && r.report_date === today());
+        const missed = last ? Math.round((Date.parse(addDays(-1)) - Date.parse(last)) / 86400000) : 0;
+        return { student_id: s.id, local_date: today(), last_report: last, missed_days: missed, todayDone };
+      }).filter((g) => g.last_report && !g.todayDone && g.missed_days >= 2);
       return;
     }
     const sb = c.sb;
@@ -119,10 +127,12 @@ const db = {
   },
   async loadReports() {
     if (ST.ctx.demo) return;
-    const [r, t] = await Promise.all([
+    const [r, t, g] = await Promise.all([
       ST.ctx.sb.from('daily_reports').select('*').order('report_date', { ascending: false }).order('created_at', { ascending: false }).limit(300),
       ST.ctx.sb.rpc('student_report_today'),
+      ST.ctx.sb.rpc('student_report_gaps'),
     ]);
+    ST.gaps = g.error ? [] : g.data;   // v19 が無ければ出さない
     ST.repReady = !r.error && !t.error;
     ST.reports = r.error ? [] : r.data; ST.todayRep = t.error ? [] : t.data;
   },
@@ -238,6 +248,8 @@ function reportsSec() {
   return `<section class="stsec" id="stRep">
    <h2>毎朝の活動報告</h2>
    <p class="note">日付は学生ごとの現地時間で区切る。録音は運営だけが聞ける（partner には出ない）。</p>
+   ${(ST.gaps || []).length ? `<div class="repgap" role="alert"><p><b>2日以上 報告がない学生 ${ST.gaps.length}人</b>　体調・安全に変わりがないか、チャットや受入れ先を通じて確かめる。休みの日も「休み」と報告してもらう。</p>
+     ${ST.gaps.map((x) => `<span class="tag ng">${esc(name(x.student_id))}　最後の報告 ${esc(x.last_report)}（${esc(x.missed_days)}日 報告なし）</span>`).join(' ')}</div>` : ''}
    <div class="reptoday">
     <div class="rt ng"><p class="f">本日まだ報告していない<b>${yet.length}人</b></p>${yet.map((x) => `<span class="tag">${esc(name(x.student_id))}</span>`).join(' ') || '<span class="note">全員が報告済み</span>'}</div>
     <div class="rt ok"><p class="f">本日報告済み<b>${done.length}人</b></p>${done.map((x) => `<span class="tag">${esc(name(x.student_id))}</span>`).join(' ') || '<span class="note">まだいない</span>'}</div>

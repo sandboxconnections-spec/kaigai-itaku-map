@@ -210,24 +210,56 @@ export function checkBrief(body: Record<string, unknown>) {
   if (topic_kind !== "国の概況" && !subject) throw new HttpError(400, "調べる対象（業界・商品名・企業名）を入れてください。");
   const n = Number(body.max_searches);
   const max_searches = Number.isFinite(n) ? Math.max(1, Math.min(BRIEF_MAX_SEARCHES, Math.round(n))) : BRIEF_DEFAULT_SEARCHES;
-  return { project_id, topic_kind, country, subject, focus, max_searches };
+  const use_internal = body.use_internal !== false;   // 社内の過去の調査（業界の概況）を先に使う。既定は使う
+  return { project_id, topic_kind, country, subject, focus, max_searches, use_internal };
 }
-export function briefRequest(b: ReturnType<typeof checkBrief>, model = MODEL) {
+
+// ---- 社内の過去の調査（業界の概況 market_overviews）を先に使う ----
+// 送るのは 国・市場・年度・概況・現地で分かったこと だけ。企業名・商品名・出典の欄は送らない
+export type Overview = { id: string; fiscal_year: number | null; level: string; country: string; industry: string; market: string; body: string; field_notes: string };
+export const INTERNAL_MAX = 4;
+export function overviewTerms(subject: string, focus = "") {
+  const words = `${subject} ${focus}`.split(/[\s、。,，・/／（）()「」【】:：]+/).map((w) => w.trim()).filter((w) => w.length >= 2 && !/^(について|市場|調査|輸入|日本|商品)$/.test(w));
+  return [...new Set(words)].slice(0, 4);
+}
+export function overviewQuery(b: { topic_kind: string; country: string; subject: string; focus: string }) {
+  const q = new URLSearchParams({ select: "id,fiscal_year,level,country,industry,market,body,field_notes", order: "fiscal_year.desc.nullslast", limit: String(INTERNAL_MAX) });
+  if (b.country) q.set("country", `eq.${b.country}`);
+  if (b.topic_kind === "国の概況") q.set("level", "eq.国の産業概況");
+  else {
+    // 対象の言葉で探す（「知りたいこと」は広く当たりすぎるので、対象が空のときだけ使う）
+    const t = (overviewTerms(b.subject).length ? overviewTerms(b.subject) : overviewTerms(b.focus)).map((w) => w.replace(/[,()*\\]/g, ""));
+    if (!t.length) return null;
+    q.set("or", `(${t.flatMap((w) => [`industry.ilike.*${w}*`, `market.ilike.*${w}*`, `body.ilike.*${w}*`]).join(",")})`);
+  }
+  return q.toString();
+}
+export function overviewDocs(rows: Overview[]) {
+  return rows.map((r) => ({
+    type: "document",
+    source: { type: "text", media_type: "text/plain", data: [r.body.slice(0, 1500), r.field_notes ? `【現地で分かったこと】${r.field_notes.slice(0, 600)}` : ""].filter(Boolean).join("\n") },
+    title: `社内の過去の調査：${r.country || "国不明"}・${r.market || r.industry || "市場"}（${r.fiscal_year ?? "年度不明"}年度）`.slice(0, 200),
+    citations: { enabled: true },
+  }));
+}
+export function briefRequest(b: ReturnType<typeof checkBrief>, model = MODEL, internal: Overview[] = []) {
   const ask = [`調べる種類：${b.topic_kind}（${BRIEF_KIND_NOTE[b.topic_kind]}）`, `国：${b.country || "（指定なし）"}`, `対象：${b.subject || "（国全体）"}`];
   if (b.focus) ask.push(`特に知りたいこと：${b.focus}`);
+  if (internal.length) ask.push("上に付けた文書は、自社が以前に行った現地調査です。まず文書を読み、使える内容は文書から引用してください。年度が古いものは古いと書き、新しい数字や最近の動きはWebで確かめてください。文書に出てくる企業名や人名は書かないでください。");
   ask.push(`今日の日付：${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)}。上の形で、出典つきでまとめてください。`);
+  const text = { type: "text", text: ask.join("\n") };
   return {
     model, max_tokens: 6000, system: BRIEF_SYSTEM,
     tools: [{ type: "web_search_20250305", name: "web_search", max_uses: b.max_searches }],
-    messages: [{ role: "user", content: ask.join("\n") }],
+    messages: [{ role: "user", content: internal.length ? [...overviewDocs(internal), text] : ask.join("\n") }],
   };
 }
 // 連絡先の形（メール・「TEL：」などの後の番号）は消す。統計の数字は消さない
 const CONTACT = /(?:TEL|Tel|tel|Phone|phone|電話|ＴＥＬ|FAX|Fax|fax|ＦＡＸ)\s*[:：.]?\s*\+?[\d\s().-]{8,}\d/g;
 export const scrubContact = (t: string) => t.replace(MAIL, "").replace(CONTACT, "");
-type Block = { type: string; text?: string; input?: { query?: string }; content?: unknown; citations?: { type?: string; url?: string; title?: string; cited_text?: string }[] };
+type Block = { type: string; text?: string; input?: { query?: string }; content?: unknown; citations?: { type?: string; url?: string; title?: string; cited_text?: string; document_index?: number; document_title?: string }[] };
 // 返ってきた中身から、最後の検索より後の文（＝まとめ）と、出典の一覧を作る。出典の番号は、出てきた順
-export function assembleBrief(content: Block[]) {
+export function assembleBrief(content: Block[], internal: Overview[] = []) {
   const queries: string[] = [], errors: string[] = [];
   let last = -1;
   content.forEach((b, i) => {
@@ -239,7 +271,7 @@ export function assembleBrief(content: Block[]) {
       if (c && !Array.isArray(c) && c.type === "web_search_tool_result_error" && c.error_code !== "max_uses_exceeded") errors.push(String(c.error_code ?? "unknown"));
     }
   });
-  const nums = new Map<string, number>(); const sources: { n: number; url: string; title: string; cited_text: string }[] = [];
+  const nums = new Map<string, number>(); const sources: { n: number; url: string; title: string; cited_text: string; internal?: boolean; overview_id?: string }[] = [];
   const blocks: { text: string; cites: number[] }[] = [];
   let started = !content.slice(last + 1).some((b) => b.type === "text" && /(^|\n)##\s/.test(b.text ?? ""));
   for (const b of content.slice(last + 1)) {
@@ -253,10 +285,18 @@ export function assembleBrief(content: Block[]) {
     }
     const cites: number[] = [];
     for (const c of b.citations ?? []) {
-      if (c.type && c.type !== "web_search_result_location") continue;
-      const url = String(c.url ?? ""); if (!/^https?:\/\//.test(url)) continue;
-      if (!nums.has(url)) { nums.set(url, nums.size + 1); sources.push({ n: nums.size, url, title: String(c.title ?? "").slice(0, 200), cited_text: scrubContact(String(c.cited_text ?? "")).slice(0, 300) }); }
-      const n = nums.get(url)!; if (!cites.includes(n)) cites.push(n);
+      let key = "", src: (typeof sources)[number] | null = null;
+      if (!c.type || c.type === "web_search_result_location") {
+        const url = String(c.url ?? ""); if (!/^https?:\/\//.test(url)) continue;
+        key = url; src = { n: 0, url, title: String(c.title ?? "").slice(0, 200), cited_text: scrubContact(String(c.cited_text ?? "")).slice(0, 300) };
+      } else if (["char_location", "page_location", "content_block_location"].includes(c.type) && Number.isInteger(c.document_index)) {
+        // 社内の過去の調査（文書）からの引用。リンクは無く、どの概況かを残す
+        const doc = internal[c.document_index!];
+        key = `doc:${c.document_index}`;
+        src = { n: 0, url: "", title: String(c.document_title ?? "社内の過去の調査").slice(0, 200), cited_text: scrubContact(String(c.cited_text ?? "")).slice(0, 300), internal: true, ...(doc ? { overview_id: doc.id } : {}) };
+      } else continue;
+      if (!nums.has(key)) { nums.set(key, nums.size + 1); sources.push({ ...src!, n: nums.size }); }
+      const n = nums.get(key)!; if (!cites.includes(n)) cites.push(n);
     }
     blocks.push({ text: scrubContact(b.text), cites });
   }
@@ -277,7 +317,13 @@ export async function runBrief(body: Record<string, unknown>, token: string, api
   const limit = Math.max(1, Number(env.get("BRIEF_MONTHLY_LIMIT")) || BRIEF_DEFAULT_MONTHLY);
   const used = await briefsThisMonth(token, env, f);
   if (used >= limit) throw new HttpError(429, `今月の概況ブリーフは上限（${limit}件）に達しました。来月まで待つか、管理者に上限の変更を頼んでください。`);
-  const req = briefRequest(b, modelOf(env)) as Record<string, unknown> & { messages: { role: string; content: unknown }[] };
+  let internal: Overview[] = [];
+  const oq = b.use_internal ? overviewQuery(b) : null;
+  if (oq) {
+    const r = await f(`${env.get("SUPABASE_URL")}/rest/v1/market_overviews?${oq}`, { headers: rest(env, token) });
+    if (r.ok) internal = ((await r.json()) as Overview[]).filter((o) => (o.body || o.field_notes || "").trim());   // 読めなくても、Webだけで続ける
+  }
+  const req = briefRequest(b, modelOf(env), internal) as Record<string, unknown> & { messages: { role: string; content: unknown }[] };
   const content: Block[] = []; const usage = { input_tokens: 0, output_tokens: 0, searches: 0 };
   const t0 = Date.now(); let truncated = false;
   for (let round = 0; round < BRIEF_MAX_ROUNDS; round++) {
@@ -291,11 +337,11 @@ export async function runBrief(body: Record<string, unknown>, token: string, api
     if (data.stop_reason !== "pause_turn") break;
     req.messages = [...req.messages, { role: "assistant", content: data.content ?? [] }];   // 止まったところから続けてもらう（中身は変えずに返す）
   }
-  const a = assembleBrief(content);
+  const a = assembleBrief(content, internal);
   if (!a.blocks.some((x) => x.text.trim())) throw new HttpError(502, `まとめを受け取れませんでした${a.errors.length ? `（検索のエラー：${a.errors.join("・")}）` : ""}。もう一度お試しください。`);
   if (!a.sources.length) throw new HttpError(502, "出典の付いたまとめを受け取れませんでした。題を具体的にして、もう一度お試しください。");
   const row = { project_id: b.project_id, country: b.country, topic_kind: b.topic_kind, subject: b.subject, focus: b.focus,
-    body: { blocks: a.blocks, sources: a.sources, search_errors: a.errors, truncated }, queries: a.queries, searches: usage.searches,
+    body: { blocks: a.blocks, sources: a.sources, search_errors: a.errors, truncated, internal_used: internal.map((o) => o.id) }, queries: a.queries, searches: usage.searches,
     input_tokens: usage.input_tokens, output_tokens: usage.output_tokens, model: String(req.model) };
   const r = await f(`${env.get("SUPABASE_URL")}/rest/v1/research_briefs`, { method: "POST", headers: rest(env, token, { Prefer: "return=representation" }), body: JSON.stringify(row) });
   if (!r.ok) throw new HttpError(502, `まとめはできましたが、保存できませんでした（${r.status} ${(await r.text()).slice(0, 200)}）。`);

@@ -95,6 +95,7 @@ const db = {
       if (!d) d = await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({ projects: [], steps: [], tasks: [] }));
       Object.assign(P, { projects: d.projects, steps: d.steps, tasks: d.tasks, plan: d.plan || [], records: d.records || [], costs: d.costs || [] });
       if (!P.overviews.length) P.overviews = d.overviews || (await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({}))).overviews || [];
+      P.gapStu = 1;   // デモ：報告が途絶えた学生（架空）
       return;
     }
     const sb = P.ctx.sb;
@@ -109,7 +110,8 @@ const db = {
     if (P.ctx.internal()) { const pc = await sb.from('project_costs').select('*'); P.cready = !pc.error; P.costs = pc.error ? [] : pc.data; }
     // 学生の毎朝の活動報告（運営だけ。v13 が無ければ出さない）
     if (P.ctx.internal()) {
-      const [tr, pg, tq] = await Promise.all([sb.rpc('student_report_today'), sb.rpc('student_progress_summary'), sb.from('trip_requests').select('id', { count: 'exact', head: true }).eq('status', '申請中')]);
+      const [tr, pg, tq, gp] = await Promise.all([sb.rpc('student_report_today'), sb.rpc('student_progress_summary'), sb.from('trip_requests').select('id', { count: 'exact', head: true }).eq('status', '申請中'), sb.rpc('student_report_gaps')]);
+      P.gapStu = gp.error ? 0 : gp.data.length;   // v19 が無ければ出さない
       P.tripPending = tq.error ? 0 : tq.count || 0;
       P.unrep = tr.error ? 0 : tr.data.filter((x) => !x.reported).length;
       P.lateStu = pg.error ? 0 : pg.data.filter((x) => x.late).length;
@@ -388,6 +390,7 @@ function nudge() {
     late && `<button class="nd warn" data-nd="late"><b>${late}</b>件<span>期限切れの確認事項</span></button>`,
     quiet.length && `<button class="nd" data-nd="quiet" title="${esc(quiet.map((p) => p.client_name).join('、'))}"><b>${quiet.length}</b>社<span>この7日間 記録がない（現地調査中）</span></button>`,
     P.rready && noplan && `<button class="nd" data-nd="noplan"><b>${noplan}</b>社<span>調査計画がまだ</span></button>`,
+    P.ctx.internal() && P.gapStu && `<button class="nd warn" data-tab="students"><b>${P.gapStu}</b>人<span>2日以上 報告がない学生（安否を確かめる）</span></button>`,
     P.ctx.internal() && P.unrep && `<button class="nd" data-tab="students"><b>${P.unrep}</b>人<span>本日の活動報告がまだの学生</span></button>`,
     P.ctx.internal() && P.lateStu && `<button class="nd warn" data-tab="students"><b>${P.lateStu}</b>人<span>調査課題が遅れている学生</span></button>`,
     P.ctx.internal() && P.tripPending && `<button class="nd" data-tab="students"><b>${P.tripPending}</b>件<span>出張申請の確認待ち</span></button>`,

@@ -466,3 +466,7 @@ dialog.deckdlg{max-width:1180px;width:96vw}
 .bfsrc{padding-left:0;list-style:none;font-size:14px;display:grid;gap:6px}.bfsrc li{border-radius:6px;padding:2px 4px}.bfsrc li.hit{background:var(--yel)}
 .bfquote{color:var(--sub);font-size:13px}
 @media(max-width:760px){.bfform{grid-template-columns:1fr}.bfgrid{grid-template-columns:1fr}}
+.bfform input[type=checkbox]{width:auto;margin-right:6px}
+/* 報告が途絶えた学生（v19） */
+.repgap{border:2px solid #B3261E;background:#FBE1DF;border-radius:12px;padding:10px 14px;margin:8px 0 12px}
+.repgap p{margin:0 0 6px;line-height:1.6}
