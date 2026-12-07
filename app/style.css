@@ -580,3 +580,16 @@ dialog.deckdlg{max-width:1180px;width:96vw}
 .tscroll>.intab{min-width:720px}.tscroll>.intab.tiers{min-width:520px}
 .intab td:first-child{white-space:nowrap}
 @media (max-width:640px){#viewIntel .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#viewIntel .kpi{padding:8px 10px}#viewIntel .kpi b{font-size:20px}#viewIntel .kpi span{font-size:12px}}
+
+/* ログイン・新規登録（v28） */
+.lModes{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}
+#dLogin input,#dPass input,.gateReq input{width:100%;box-sizing:border-box}
+#dLogin label small{color:var(--sub);font-weight:400}
+.lOld{margin-top:12px;font-size:13px}
+.linkbtn{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer;margin-left:4px}
+.gateBtns{display:flex;gap:10px;flex-wrap:wrap}
+.gateReq{max-width:420px;background:var(--card);color:var(--ink);border-radius:12px;padding:12px 16px;margin:8px 0}
+/* メンバー（承認・停止） */
+.mbAct{display:flex;gap:6px;flex-wrap:wrap}
+.mbTop{margin:0 0 8px}
+#mbRoot h2{font-size:20px;margin:20px 0 8px}

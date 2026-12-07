@@ -209,19 +209,21 @@ function render() {
   $('#addSec').hidden = !S.internal;
 }
 function pick(c) { S.sel = c; render(); }
+function ctxOf() { return { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo', internal: () => !!S.internal, refreshBadge }; }
 function setTab(t) {
   if (!S.member) { showGate(); return; }
   // 日本エージェンシーなどのパートナーは、国内自治体案件と新着候補を見ない
-  const allowed = S.internal ? ['projects', 'intel', 'map', 'inbox', 'fairs', 'importers', 'companies', 'students'] : ['projects', 'intel', 'fairs', 'importers', 'companies'];
+  const allowed = S.internal ? ['projects', 'intel', 'map', 'inbox', 'fairs', 'importers', 'companies', 'students', 'members'] : ['projects', 'intel', 'fairs', 'importers', 'companies'];
   S.tab = allowed.includes(t) ? t : 'projects';
   $('#viewGate').hidden = true;
-  $('#viewMap').hidden = S.tab !== 'map'; $('#viewInbox').hidden = S.tab !== 'inbox'; $('#viewFairs').hidden = S.tab !== 'fairs'; $('#viewImporters').hidden = S.tab !== 'importers'; $('#viewProjects').hidden = S.tab !== 'projects'; $('#viewCompanies').hidden = S.tab !== 'companies'; $('#viewStudents').hidden = S.tab !== 'students'; $('#viewIntel').hidden = S.tab !== 'intel';
-  const ctx = { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo', internal: () => !!S.internal };
+  $('#viewMap').hidden = S.tab !== 'map'; $('#viewInbox').hidden = S.tab !== 'inbox'; $('#viewFairs').hidden = S.tab !== 'fairs'; $('#viewImporters').hidden = S.tab !== 'importers'; $('#viewProjects').hidden = S.tab !== 'projects'; $('#viewCompanies').hidden = S.tab !== 'companies'; $('#viewStudents').hidden = S.tab !== 'students'; $('#viewIntel').hidden = S.tab !== 'intel'; $('#viewMembers').hidden = S.tab !== 'members';
+  const ctx = ctxOf();
   if (S.tab === 'fairs') import('./fairs.js').then((m) => m.show(ctx)).catch((err) => state('展示会データを読み込めなかった：' + (err.message || '')));
   if (S.tab === 'projects') import('./projects.js').then((m) => m.show(ctx)).catch((err) => state('参加企業を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'companies') import('./companies.js').then((m) => m.show(ctx)).catch((err) => state('関連企業を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'students') import('./students_admin.js').then((m) => m.show(ctx)).catch((err) => state('学生の画面を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'intel') import('./intel.js').then((m) => m.show(ctx)).catch((err) => state('メニュー・インテリジェンスを読み込めなかった：' + (err.message || '')));
+  if (S.tab === 'members') import('./members_admin.js').then((m) => m.show(ctx)).catch((err) => state('メンバーの画面を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'importers') import('./importers.js').then((m) => m.show(ctx)).catch((err) => state('インポーターを読み込めなかった：' + (err.message || '')));
   document.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === S.tab ? 'page' : 'false'));
   if (location.hash !== '#' + S.tab) history.replaceState(null, '', '#' + S.tab);
@@ -307,42 +309,124 @@ function form() {
 }
 
 /* ---------- ログイン ---------- */
+// メールアドレス＋パスワード。はじめての人は自分で登録 → 運営（admin）が「メンバー」のタブで承認・停止する（v28）
+let lMode = 'in';
 function authUi() {
-  $('#who').textContent = S.demo ? 'デモ' : S.user ? `${S.user.email}${S.member ? '' : '（閲覧のみ）'}` : '';
+  $('#who').textContent = S.demo ? 'デモ' : S.user ? `${S.user.email}${S.member ? '' : '（承認待ち）'}` : '';
   $('#bLogin').hidden = S.demo;
   $('#bLogin').textContent = S.user ? 'ログアウト' : 'ログイン';
 }
+function setLoginMode(m) {
+  lMode = m; const up = m === 'up';
+  document.querySelectorAll('[data-lmode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lmode === m)));
+  $('#lTitle').textContent = up ? 'はじめての人（新規登録）' : 'ログイン';
+  $('#lLead').textContent = up ? 'メールアドレスとパスワードを決めて登録する。確認のメールは届きません。' : '登録したメールアドレスとパスワードでログインする。';
+  $('#lUp').hidden = !up; $('#lName').required = up; $('#lPassHint').hidden = !up;
+  $('#lPass').autocomplete = up ? 'new-password' : 'current-password';
+  $('#lSend').textContent = up ? '登録する' : 'ログイン';
+  $('#lMsg').textContent = '';
+}
+function openLogin(m) { if (S.demo) return; setLoginMode(m); $('#dLogin').showModal(); }
+document.querySelectorAll('[data-lmode]').forEach((b) => b.addEventListener('click', () => setLoginMode(b.dataset.lmode)));
 $('#bLogin').addEventListener('click', async () => {
   if (S.user) { await S.sb.auth.signOut(); return; }
-  $('#lMsg').textContent = ''; $('#dLogin').showModal();
+  openLogin('in');
 });
-$('#gateLogin').addEventListener('click', async () => {
-  if (S.user) await S.sb.auth.signOut();
-  if (S.demo) return;
-  $('#lMsg').textContent = ''; $('#dLogin').showModal();
-});
+$('#gateLogin').addEventListener('click', async () => { if (S.user) await S.sb.auth.signOut(); openLogin('in'); });
+$('#gateSignup').addEventListener('click', async () => { if (S.user) await S.sb.auth.signOut(); openLogin('up'); });
 $('#lCancel').addEventListener('click', () => $('#dLogin').close());
+// 申し込み（名前・所属）を出す。もう出していれば何もしない
+async function sendRequest(name, org, note) {
+  const { error } = await S.sb.from('member_requests').insert({ email: S.user.email.toLowerCase(), name, org, note });
+  if (error && error.code !== '23505') throw error;
+}
 $('#loginForm').addEventListener('submit', async (e) => {
-  e.preventDefault(); const email = $('#lEmail').value.trim(); if (!email) return;
-  $('#lSend').disabled = true; $('#lMsg').textContent = '送信中…';
-  const { error } = await S.sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true } });
-  $('#lMsg').textContent = error ? '送れなかった：' + error.message : 'メールを送った。届いたリンクを開くとログインできる。';
-  $('#lSend').disabled = false;
+  e.preventDefault();
+  const email = $('#lEmail').value.trim().toLowerCase(); const password = $('#lPass').value;
+  if (!email || !password) return;
+  const msg = $('#lMsg'); $('#lSend').disabled = true;
+  try {
+    if (lMode === 'in') {
+      msg.textContent = 'ログイン中…';
+      const { error } = await S.sb.auth.signInWithPassword({ email, password });
+      if (error) throw new Error(/invalid login/i.test(error.message) ? 'メールアドレスかパスワードが違います。' : error.message);
+      $('#dLogin').close();
+    } else {
+      const name = $('#lName').value.trim(); if (!name) { msg.textContent = 'お名前を入れてください。'; return; }
+      if (password.length < 8) { msg.textContent = 'パスワードは8文字以上にしてください。'; return; }
+      msg.textContent = '登録中…';
+      const { data, error } = await S.sb.auth.signUp({ email, password });
+      if (error) throw new Error(/already registered/i.test(error.message) ? 'このメールアドレスは登録済みです。「ログイン」から入ってください。' : error.message);
+      if (!data.session) { msg.textContent = '登録は受け付けましたが、確認のメールが必要な設定になっています。運営（中村）に連絡してください。'; return; }
+      S.user = data.session.user;
+      await sendRequest(name, $('#lOrg').value.trim(), $('#lNote').value.trim());
+      $('#dLogin').close();
+      await refreshPrivate();
+    }
+  } catch (err) { msg.textContent = (lMode === 'in' ? 'ログインできなかった：' : '登録できなかった：') + (err.message || ''); }
+  finally { $('#lSend').disabled = false; }
 });
+// 前からのメンバー（パスワードが無い人）：メールのリンクで一度入って、パスワードを設定してもらう
+$('#lLink').addEventListener('click', async () => {
+  const email = $('#lEmail').value.trim(); const msg = $('#lMsg');
+  if (!email) { msg.textContent = '先にメールアドレスを入れてください。'; $('#lEmail').focus(); return; }
+  msg.textContent = '送信中…';
+  const { error } = await S.sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: false } });
+  if (!error) { try { localStorage.setItem('askPassword', '1'); } catch { /* 使えない環境 */ } }
+  msg.textContent = error ? '送れなかった：' + error.message : 'ログイン用のリンクをメールで送った。このブラウザで開いたあと、パスワードを設定してください。';
+});
+$('#pCancel').addEventListener('click', () => $('#dPass').close());
+$('#passForm').addEventListener('submit', async (e) => {
+  e.preventDefault(); const pw = $('#pNew').value; const msg = $('#pMsg');
+  if (pw.length < 8) { msg.textContent = '8文字以上にしてください。'; return; }
+  $('#pSave').disabled = true; msg.textContent = '保存中…';
+  const { error } = await S.sb.auth.updateUser({ password: pw });
+  $('#pSave').disabled = false;
+  if (error) { msg.textContent = '設定できなかった：' + error.message; return; }
+  msg.textContent = '設定した。'; setTimeout(() => $('#dPass').close(), 800);
+});
+function openPassword() { if (S.demo || !S.user || $('#dPass').open) return; $('#pMsg').textContent = ''; $('#pNew').value = ''; $('#dPass').showModal(); }
+window.openPassword = openPassword;
+// メールのリンクで入った前からのメンバーには、パスワードの設定を出す
+function askPasswordIfLinkLogin() {
+  if (!S.user || S.demo || !S.member) return;
+  let ask = false; try { ask = localStorage.getItem('askPassword') === '1'; localStorage.removeItem('askPassword'); } catch { /* 使えない環境 */ }
+  if (ask) openPassword();
+}
 
 // 社内ツールなので、メンバー以外には入口だけを見せる
-function showGate() {
-  ['#viewMap', '#viewInbox', '#viewFairs', '#viewImporters', '#viewCompanies', '#viewProjects', '#viewIntel', '#viewStudents'].forEach((v) => { $(v).hidden = true; });
+async function showGate() {
+  ['#viewMap', '#viewInbox', '#viewFairs', '#viewImporters', '#viewCompanies', '#viewProjects', '#viewIntel', '#viewStudents', '#viewMembers'].forEach((v) => { $(v).hidden = true; });
   $('#viewGate').hidden = false;
-  $('#gateMsg').textContent = S.user
-    ? `${S.user.email} はメンバーに登録されていない。管理者（中村）に登録を依頼してほしい。`
-    : '社内ツールのため、登録メンバーだけが使える。登録したメールアドレスでログインしてほしい。';
+  const box = $('#gateReq'); box.hidden = true; box.innerHTML = '';
+  $('#gateSignup').hidden = !!S.user;
   $('#gateLogin').textContent = S.user ? '別のアドレスでログインし直す' : 'ログインする';
+  if (!S.user) { $('#gateMsg').textContent = '社内ツールのため、運営が承認したメンバーだけが使える。はじめての人は新規登録してほしい。'; return; }
+  let req = null;
+  try { const { data } = await S.sb.from('member_requests').select('status,name,created_at').eq('user_id', S.user.id).maybeSingle(); req = data; } catch { /* 表がまだ無いときは申し込みなしとして扱う */ }
+  if (req?.status === '停止') { $('#gateMsg').textContent = `${S.user.email} は利用が停止されている。心当たりがなければ運営（中村）に連絡してほしい。`; return; }
+  if (req) { $('#gateMsg').textContent = `${S.user.email} の登録を受け付けた（${req.name}）。運営が確かめて承認すると、ここから使えるようになる。承認されたら読み直してほしい。`; return; }
+  $('#gateMsg').textContent = `${S.user.email} はまだメンバーではない。名前と所属を送ると、運営が確かめて承認する。`;
+  box.hidden = false;
+  box.innerHTML = `<form id="gateReqForm" class="gateReq"><label class="f" for="gName">お名前</label><input id="gName" required maxlength="40">
+    <label class="f" for="gOrg">所属（会社・団体）</label><input id="gOrg" maxlength="60">
+    <label class="f" for="gNote">ひとこと（任意）</label><input id="gNote" maxlength="200">
+    <p><button class="btn primary">利用を申し込む</button> <span class="note" id="gMsg" role="status"></span></p></form>`;
+  $('#gateReqForm').addEventListener('submit', async (e) => {
+    e.preventDefault(); $('#gMsg').textContent = '送信中…';
+    try { await sendRequest($('#gName').value.trim(), $('#gOrg').value.trim(), $('#gNote').value.trim()); await showGate(); }
+    catch (err) { $('#gMsg').textContent = '送れなかった：' + (err.message || ''); }
+  });
+}
+// 承認待ちの件数をタブに出す（admin だけ）
+async function refreshBadge() {
+  if (!S.internal) return;
+  try { const m = await import('./members_admin.js'); const n = await m.load(ctxOf()); $('#mbN').hidden = !n; $('#mbN').textContent = n; } catch { /* 次の機会に */ }
 }
 let booted = false;
 async function refreshPrivate() {
   S.member = S.demo;
-  if (S.user && !S.demo) { S.members = await api.members(); const me = S.members.find((m) => m.email.toLowerCase() === S.user.email.toLowerCase()); S.member = !!me && me.role !== 'student'; S.internal = S.member && (me.role || 'admin') === 'admin'; }
+  if (S.user && !S.demo) { S.members = await api.members(); S.members = S.members.filter((m) => m.active !== false); const me = S.members.find((m) => m.email.toLowerCase() === S.user.email.toLowerCase()); S.member = !!me && me.role !== 'student'; S.internal = S.member && (me.role || 'admin') === 'admin'; }
   if (S.demo) S.internal = DEMO_ROLE !== 'partner';
   document.querySelectorAll('.nav .tab').forEach((b) => { b.hidden = !S.member || (b.id === 'tabInbox') || (b.hasAttribute('data-internal') && !S.internal); });
   authUi();
@@ -353,6 +437,7 @@ async function refreshPrivate() {
   }
   if (!booted) { buildMap(); form(); booted = true; }
   setTab(location.hash.slice(1) || 'projects');
+  refreshBadge(); askPasswordIfLinkLogin();
 }
 
 /* ---------- 起動 ---------- */

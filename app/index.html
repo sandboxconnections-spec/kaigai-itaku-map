@@ -31,6 +31,7 @@
   <button class="tab" data-tab="importers" hidden>海外インポーター</button>
   <button class="tab" data-tab="companies" hidden>関連企業・商品</button>
   <button class="tab" data-tab="students" data-internal hidden>学生</button>
+  <button class="tab" data-tab="members" id="tabMembers" data-internal hidden>メンバー<span class="badge" id="mbN" hidden></span></button>
   <button class="tab" data-tab="inbox" id="tabInbox" data-internal hidden>新着候補<span class="badge" id="inboxN" hidden></span></button>
   <span class="who" id="who"></span>
   <button class="btn" id="bLogin">ログイン</button>
@@ -45,7 +46,8 @@
    <p class="kicker">社内ツール</p>
    <h1>委託案件・海外展示会・インポーター</h1>
    <p class="lead" id="gateMsg">読み込み中…</p>
-   <p><button class="btn gateBtn" id="gateLogin">ログインする</button></p>
+   <div id="gateReq" hidden></div>
+   <p class="gateBtns"><button class="btn gateBtn" id="gateLogin">ログインする</button> <button class="btn gateBtn" id="gateSignup">はじめての人（新規登録）</button></p>
    <p class="meta">国内自治体の委託案件、ジェトロの海外展示会・商談会、海外インポーターをまとめて管理する、まるごと海外事業部の社内ツール。</p>
   </div>
  </header>
@@ -348,6 +350,18 @@
 </main>
 </div>
 
+<div id="viewMembers" hidden>
+<header class="band top">
+ <div class="wrap">
+  <p class="kicker">社内ツールの利用</p>
+  <h1>メンバー</h1>
+  <p class="lead">メールアドレスとパスワードで登録した人を確かめ、承認する。知らない人・登録されていない人は利用停止にする。</p>
+  <p class="meta">承認するまで、登録した人には何も見えない。停止するとすぐに何も見えなくなる。学生は「学生」のタブで扱う。この画面は SandBoxConnections だけが見る。</p>
+ </div>
+</header>
+<main class="band"><div class="wrap" id="mbRoot"></div></main>
+</div>
+
 <div id="viewStudents" hidden>
 <header class="band top">
  <div class="wrap">
@@ -386,12 +400,39 @@
 
 <dialog id="dLogin">
  <form id="loginForm" method="dialog">
-  <h2 style="font-size:22px">メンバーのログイン</h2>
-  <p class="note">登録されたメールアドレスに、ログイン用のリンクを送る。パスワードは使わない。</p>
+  <h2 style="font-size:22px" id="lTitle">ログイン</h2>
+  <div class="lModes" role="tablist">
+   <button type="button" class="btn sm" data-lmode="in" aria-pressed="true">ログイン</button>
+   <button type="button" class="btn sm" data-lmode="up" aria-pressed="false">はじめての人（新規登録）</button>
+  </div>
+  <p class="note" id="lLead">登録したメールアドレスとパスワードでログインする。</p>
   <label class="f" for="lEmail">メールアドレス</label>
-  <input id="lEmail" type="email" required autocomplete="email">
+  <input id="lEmail" type="email" required autocomplete="email" maxlength="200">
+  <label class="f" for="lPass">パスワード<small id="lPassHint" hidden>（8文字以上）</small></label>
+  <input id="lPass" type="password" required minlength="8" autocomplete="current-password" maxlength="72">
+  <div id="lUp" hidden>
+   <label class="f" for="lName">お名前</label>
+   <input id="lName" maxlength="40" autocomplete="name">
+   <label class="f" for="lOrg">所属（会社・団体）</label>
+   <input id="lOrg" maxlength="60" autocomplete="organization">
+   <label class="f" for="lNote">ひとこと（だれの紹介か など・任意）</label>
+   <input id="lNote" maxlength="200">
+   <p class="note">登録のあと、運営（SandBoxConnections）が確かめて承認するまでは、中身は見えません。</p>
+  </div>
   <p class="note" id="lMsg" role="status"></p>
-  <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="lSend" value="send">リンクを送る</button><button class="btn" value="cancel" formnovalidate id="lCancel">閉じる</button></div>
+  <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn primary" id="lSend" value="send">ログイン</button><button class="btn" value="cancel" formnovalidate id="lCancel">閉じる</button></div>
+  <p class="note lOld">パスワードを忘れたときは運営（中村）に連絡してください。<button type="button" class="linkbtn" id="lLink">前からのメンバーで、まだパスワードが無い人</button></p>
+ </form>
+</dialog>
+
+<dialog id="dPass">
+ <form id="passForm" method="dialog">
+  <h2 style="font-size:22px">パスワードを設定する</h2>
+  <p class="note">次からは、メールアドレスとこのパスワードでログインできます。</p>
+  <label class="f" for="pNew">新しいパスワード（8文字以上）</label>
+  <input id="pNew" type="password" required minlength="8" maxlength="72" autocomplete="new-password">
+  <p class="note" id="pMsg" role="status"></p>
+  <div style="display:flex;gap:8px;margin-top:8px"><button class="btn primary" id="pSave" value="save">設定する</button><button class="btn" value="cancel" formnovalidate id="pCancel">あとで</button></div>
  </form>
 </dialog>
 
