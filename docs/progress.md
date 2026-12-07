@@ -517,4 +517,9 @@ partner: 卸値を足す = 断られた（row-level security）
   v26 notices true / v27 intel_contracts true
   RLS on all new tables true / anon can read intel_contracts false / anon can call public_notices true
   ```
-- まだ：関数 `ocr-extract` の更新・`web-push` の作成、通知の鍵（VAPID）
+- 関数（同日・中村が実行）：
+  - `ocr-extract`：本番は聞き取り票の下訳（survey_translate）の前の版だった → handler.ts を 273c375 の版に入れ替えて Deploy。Deploy 後に本番のコードがリポジトリと一字一句同じことを確かめた
+  - `web-push`：新しく作成（index.ts・handler.ts は 273c375 の版）。Verify JWT は OFF（ocr-extract と同じ。関数の中で運営かを確かめる）
+  - 確かめ：GET → 両方「POST で呼んでください。」／ログインなしの POST → 両方 401「ログインが必要です（公開キー単体では実行できません）。」
+  - Secrets の名前（値は見ていない）：ANTHROPIC_API_KEY はある・VAPID_* はまだ
+- まだ：通知の鍵（VAPID）を作って Secrets へ（中村）→ 公開鍵をリポジトリ変数 VAPID_PUBLIC_KEY へ → pages を動かす
