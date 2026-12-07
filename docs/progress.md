@@ -523,3 +523,20 @@ partner: 卸値を足す = 断られた（row-level security）
   - 確かめ：GET → 両方「POST で呼んでください。」／ログインなしの POST → 両方 401「ログインが必要です（公開キー単体では実行できません）。」
   - Secrets の名前（値は見ていない）：ANTHROPIC_API_KEY はある・VAPID_* はまだ
 - まだ：通知の鍵（VAPID）を作って Secrets へ（中村）→ 公開鍵をリポジトリ変数 VAPID_PUBLIC_KEY へ → pages を動かす
+
+## 2026-12-07 学生アプリ「はじめの設定」を大きいボタン1つにした（花田さんの依頼・秘書が実装）
+- 依頼：「タップするだけで、ホーム画面追加と、通知の許可をスムーズにさせたい」
+- 変えたこと（app/student の student.js・student.css・setup_guide.js）：
+  - いま押すべきことを1つだけ大きいボタンにし、押すたびに次へ進む
+  - Android：通知の許可のあと、タップがまだ効いていれば（navigator.userActivation）続けて「ホーム画面に追加」の確認を出す。出せなかったときは「ホーム画面に追加する」のボタンが残る
+  - Android：追加したことを localStorage（cbs_installed）と appinstalled で覚え、ブラウザのタブでも「追加しました」と出す。beforeinstallprompt が来たら（＝消された）忘れる
+  - iPhone（Safari）：ボタンでは追加できないため、ボタンで絵の案内を「1. Safari の共有ボタン」のページから開く（openSetupGuide に at を足した）
+  - sw.js を開いたときに登録しておく（通知だけを受け持つ・ページの保存はしない）
+- 試験：手元のデモ（?demo）で、Android と iPhone に見立てて確かめた（ホーム画面に追加の確認は作り物のイベントで代用）
+  ```
+  Android：1回のタップ → 通知（デモ）→ 追加の確認（タップは有効のまま）→ カードが消える
+  Android：追加の確認が断られた場合 → 「ホーム画面に追加する」が残る → 押す → カードが消える
+  iPhone（Safari）：ボタン → 案内が「1. Safari の共有ボタン」から開く
+  iPhone（アイコンから）：「通知を許可する」→ カードが消える／画面のエラー なし
+  ```
+- まだ：実機（Android・iPhone）での確かめ。通知のボタンは VAPID_PUBLIC_KEY が入るまで本番に出ない
