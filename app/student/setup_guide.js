@@ -85,11 +85,12 @@ export const GUIDE = {
 
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-// 開く：画面いっぱいの dialog。← → とスワイプ、点で進み具合
-export function openSetupGuide({ os } = {}) {
+// 開く：画面いっぱいの dialog。← → とスワイプ、点で進み具合。at に絵の名前（例 'safari'）を渡すと、そのページから始める
+export function openSetupGuide({ os, at } = {}) {
   let d = document.getElementById('setupGuide');
   if (!d) { d = document.createElement('dialog'); d.id = 'setupGuide'; d.className = 'sguide'; d.setAttribute('aria-label', 'はじめの設定ガイド'); document.body.appendChild(d); }
-  d._st = { os: os || (isIOS() ? 'ios' : 'android'), i: 0 };
+  const o = os || (isIOS() ? 'ios' : 'android');
+  d._st = { os: o, i: at ? Math.max(0, GUIDE[o].findIndex((p) => p.pic === at)) : 0 };
   const paint = () => {
     const st = d._st; const pages = GUIDE[st.os]; const p = pages[st.i]; const last = st.i === pages.length - 1;
     d.innerHTML = `<div class="sg-top"><div class="sg-os" role="tablist" aria-label="スマホの種類">${[['ios', 'iPhone'], ['android', 'Android']].map(([k, l]) => `<button type="button" role="tab" aria-selected="${st.os === k}" class="${st.os === k ? 'on' : ''}" data-os="${k}">${l}</button>`).join('')}</div>

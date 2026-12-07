@@ -744,7 +744,14 @@ const isAndroid = () => /Android/.test(navigator.userAgent);
 const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 const pushCapable = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 let installEv = null;
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEv = e; if (S.tab === 'home' && $('#setupCard')) viewHome(); });
+// Android の Chrome で「ホーム画面に追加」したことを覚えておく（ブラウザのタブのままでは、追加したかを見分けられないため）
+const INSTALLED_KEY = 'cbs_installed';
+let installedHere = (() => { try { return localStorage.getItem(INSTALLED_KEY) === '1'; } catch { return false; } })();
+const setInstalled = (v) => { installedHere = v; try { if (v) localStorage.setItem(INSTALLED_KEY, '1'); else localStorage.removeItem(INSTALLED_KEY); } catch { /* 保存できない環境 */ } };
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEv = e; setInstalled(false); if (S.tab === 'home' && $('#setupCard')) viewHome(); });
+window.addEventListener('appinstalled', () => { installEv = null; setInstalled(true); if (S.tab === 'home' && $('#setupCard')) viewHome(); });
+// 先に登録しておくと、通知の許可のあとがすぐ済む（この sw.js は通知だけを受け持ち、ページの保存はしない）
+if (pushCapable()) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => { /* 押したときにもう一度 */ });
 const b64uToU8 = (s) => { const t = s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4); return Uint8Array.from(atob(t), (c) => c.charCodeAt(0)); };
 async function pushSub() { if (!pushCapable()) return null; const reg = await navigator.serviceWorker.getRegistration('./'); return reg ? reg.pushManager.getSubscription() : null; }
 async function refreshPush() {
@@ -758,41 +765,82 @@ async function refreshPush() {
   if (st !== S.push) { S.push = st; if (S.tab === 'home' && S.me) viewHome(); }
 }
 async function pushOffOnLogout() { try { const sub = await pushSub(); if (sub) { await api.unregisterPush(sub.endpoint); await sub.unsubscribe(); } } catch { /* そのまま */ } S.push = 'unknown'; }
+// 「ホーム画面に追加」の確認を出す。タップの直後でないとブラウザが出さないことがある＝そのときは null を返し、ボタンを残してもう1回押してもらう
+async function promptInstall() {
+  const ev = installEv; if (!ev) return null;
+  try { await ev.prompt(); } catch { return null; }
+  installEv = null;
+  const r = await ev.userChoice.catch(() => null);
+  if (r?.outcome === 'accepted') setInstalled(true);
+  return r?.outcome || 'dismissed';
+}
+// Android のブラウザで、まだ追加していなくて、いまのタップがまだ効いているときだけ続けて出す
+const canChainInstall = () => isAndroid() && !isStandalone() && !!installEv && !!navigator.userActivation?.isActive;
 async function onPush(kind, btn) {
-  if (kind === 'install' && installEv) { installEv.prompt(); const r = await installEv.userChoice.catch(() => null); installEv = null; if (r?.outcome === 'accepted') toast('追加しました。ホーム画面のアイコンから開いてください。'); viewHome(); return; }
+  if (kind === 'guide') { openSetupGuide({ os: 'ios', at: 'safari' }); return; }   // 「なぜ」のページを飛ばして、追加の手順から
+  if (kind === 'install') {
+    btn.disabled = true;
+    const r = await promptInstall();
+    if (r === 'accepted') toast('ホーム画面に追加しました。次からはホーム画面の CB Student から開いてください。');
+    else if (r == null) btn.disabled = false;
+    viewHome(); return;
+  }
   if (kind !== 'enable') return;
-  if (DEMO) { S.push = 'on'; toast('デモなので通知は設定しません（本番では、ここで「許可」を押します）'); viewHome(); return; }
+  // 1回のタップで「通知の許可」→（Android でまだなら）「ホーム画面に追加」まで続けて出す。通知を先にするのは、タップの直後に確実に出すため
+  if (DEMO) {
+    S.push = 'on';
+    const r = canChainInstall() ? await promptInstall() : null;
+    toast(r === 'accepted' ? 'デモなので通知は設定しません。ホーム画面には追加しました。' : 'デモなので通知は設定しません（本番では、ここで「許可」を押します）');
+    viewHome(); return;
+  }
   btn.disabled = true;
   try {
     const reg = await navigator.serviceWorker.register('sw.js', { scope: './' });
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') { S.push = perm === 'denied' ? 'denied' : 'off'; viewHome(); return; }
+    const installing = canChainInstall() ? promptInstall() : null;   // 許可の直後のうちに出す（待つあいだに通知の登録を進める）
     await navigator.serviceWorker.ready;
     const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToU8(PUSH_KEY) }));
     await api.registerPush(sub);
-    S.push = 'on'; toast('通知をオンにしました。運営から課題が届くと知らせます。'); viewHome();
+    S.push = 'on';
+    const r = installing ? await installing : null;
+    toast(r === 'accepted' ? '通知をオンにして、ホーム画面にも追加しました。' : '通知をオンにしました。運営から課題が届くと知らせます。');
+    viewHome();
   } catch (err) { btn.disabled = false; toast('通知をオンにできませんでした：' + (err.message || '')); }
+}
+// いま押すべきことを1つだけ大きいボタンにする（押すたびに次へ進む）
+function setupNext({ homeDone, pushTodo }) {
+  if (pushTodo) return { kind: 'enable', label: !homeDone && installEv ? '通知を許可する（ホーム画面にも追加）' : '通知を許可する',
+    hint: !homeDone && installEv ? '押すと確認が2つ続けて出ます。<b>「許可」</b>と<b>「インストール」</b>（または「追加」）を押してください。' : '押すと確認が出ます。<b>「許可」</b>を押してください。' };
+  if (!homeDone && installEv) return { kind: 'install', label: 'ホーム画面に追加する', hint: '押すと確認が出ます。<b>「インストール」</b>（または「追加」）を押してください。' };
+  if (!homeDone && isIOS()) return { kind: 'guide', label: 'ホーム画面への追加のしかたを見る', hint: 'iPhone は Safari の共有ボタンから追加します（ボタンでは追加できないしくみです）。絵で1つずつ案内します。' };
+  return null;
 }
 function setupHtml() {
   const mobile = isIOS() || isAndroid();
-  const homeDone = isStandalone() || !mobile;            // パソコンは対象外
-  const pushDone = !(PUSH_KEY || DEMO) || S.push === 'on';        // 通知のしくみが未設定のあいだは、ホーム画面に追加だけ
+  const homeDone = isStandalone() || !mobile || (isAndroid() && installedHere);   // パソコンは対象外
+  const pushOn = !!(PUSH_KEY || DEMO);                                              // 通知のしくみが未設定のあいだは、ホーム画面に追加だけ
+  const pushDone = !pushOn || S.push === 'on';
   if (homeDone && pushDone) return '';
+  const pushTodo = pushOn && !['on', 'denied', 'unsupported'].includes(S.push) && !(isIOS() && !isStandalone());
+  const next = setupNext({ homeDone, pushTodo });
   const step1 = !mobile ? '<li class="done"><b>ホーム画面に追加</b>：パソコンでは不要です（ふだん使うスマホでも、この設定をしてください）</li>'
-    : homeDone ? '<li class="done"><b>ホーム画面に追加</b>：できています</li>'
+    : isStandalone() ? '<li class="done"><b>ホーム画面に追加</b>：できています</li>'
+    : homeDone ? '<li class="done"><b>ホーム画面に追加</b>：追加しました。次からはホーム画面の <b>CB Student</b> から開いてください</li>'
     : isIOS() ? `<li><b>ホーム画面に追加</b>（iPhone は必須。追加しないと通知が届きません）
         <ol><li>Safari で開く（このページ）</li><li>下の <b>共有ボタン</b>（四角から上向きの矢印）を押す</li><li><b>「ホーム画面に追加」</b>→ 右上の <b>「追加」</b></li><li>ホーム画面の <b>CB Student</b> のアイコンから開き、<b>もう一度ログイン</b>する</li></ol></li>`
-    : `<li><b>ホーム画面に追加</b>
-        ${installEv ? '<button type="button" class="btn primary sm" data-push="install">ホーム画面に追加する</button>' : '<ol><li>Chrome の右上の <b>︙</b> を押す</li><li><b>「ホーム画面に追加」</b>（または「アプリをインストール」）を押す</li><li>ホーム画面の <b>CB Student</b> のアイコンから開く</li></ol>'}</li>`;
-  const step2 = !(PUSH_KEY || DEMO) ? '' : S.push === 'on' ? '<li class="done"><b>通知</b>：オンです</li>'
+    : installEv ? '<li><b>ホーム画面に追加</b>：下のボタンで追加できます</li>'
+    : '<li><b>ホーム画面に追加</b><ol><li>Chrome の右上の <b>︙</b> を押す</li><li><b>「ホーム画面に追加」</b>（または「アプリをインストール」）を押す</li><li>ホーム画面の <b>CB Student</b> のアイコンから開く</li></ol></li>';
+  const step2 = !pushOn ? '' : S.push === 'on' ? '<li class="done"><b>通知</b>：オンです</li>'
     : S.push === 'denied' ? `<li><b>通知が「許可しない」になっています</b>。${isIOS() ? 'iPhone の <b>設定 → 通知 → CB Student</b> で「通知を許可」をオンにしてください。' : 'Chrome の <b>︙ → 設定 → サイトの設定 → 通知</b>（またはアプリ情報の「通知」）で許可にしてください。'}</li>`
     : isIOS() && !isStandalone() ? '<li><b>通知を許可</b>：1 が終わると、ここに「通知を許可する」が出ます</li>'
     : S.push === 'unsupported' ? '<li><b>通知</b>：このブラウザは通知に対応していません。Chrome（Android）か、ホーム画面に追加した CB Student（iPhone）で開いてください。</li>'
-    : '<li><b>通知を許可</b>：下のボタンを押し、出てきた確認で <b>「許可」</b> を押してください<br><button type="button" class="btn primary sm" data-push="enable">通知を許可する</button></li>';
+    : '<li><b>通知を許可</b>：下のボタンで許可できます</li>';
+  const go = next ? `<div class="setup-go"><button type="button" class="btn primary" data-push="${next.kind}">${next.label}</button><p class="note">${next.hint}</p></div>` : '';
   return `<section class="card setup" id="setupCard" aria-label="はじめの設定"><h2>はじめの設定（必ず）</h2>
     <p class="note">運営から課題が届いたときに、スマホに知らせが出るようにします。2つとも終わると、このカードは消えます。</p>
-    <p class="row"><button type="button" class="btn sm" data-sguide>絵で見る（1分）</button><a class="note" href="starter-a4.html" target="_blank" rel="noopener">紙1枚の説明</a></p>
-    <ol class="steps">${step1}${step2}</ol></section>`;
+    <ol class="steps">${step1}${step2}</ol>${go}
+    <p class="row">${next?.kind === 'guide' ? '' : '<button type="button" class="btn sm" data-sguide>絵で見る（1分）</button>'}<a class="note" href="starter-a4.html" target="_blank" rel="noopener">紙1枚の説明</a></p></section>`;
 }
 
 function homeHtml() {
