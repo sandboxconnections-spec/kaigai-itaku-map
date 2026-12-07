@@ -555,3 +555,7 @@ partner: 卸値を足す = 断られた（row-level security）
 - 試験：
   - `supabase/checks/v28_check.sql`（手元のDB・26項目すべて期待どおり。知らない人は0件しか見えない・自分で承認にできない・partner は決められない・承認で協力会社のタブだけ・停止ですぐ0件・停止中の admin は何もできない・学生の行は変わらない）
   - 画面（手元・Supabase の代わりの見本）：登録 → 承認待ち → 同じアドレスの再登録は断る → 違うパスワードは断る → 管理者が協力会社として承認 → 5つのタブが見える → 停止 → タブ0・「利用が停止されている」。エラー0
+- 本番反映（2026-12-07・中村の了承のうえで Claude が Chrome から実行）：
+  - DB：流す前に v27 まで入っていて `member_requests` が無いことを確かめ、v28 を `begin; … commit;` で流した（「Potential issue detected」は新しい表の方針の `drop policy if exists` によるもの）。流したあと：members に active・approved_at・approved_by／利用中のメンバー 3人のまま／`member_requests` あり・RLS オン・方針 mreq_insert と mreq_read／anon は承認の関数を呼べない／authenticated は申し込みを書き換えられない／my_role・is_internal が停止を見る
+  - Authentication → Sign In / Providers の「Confirm email」を切って保存（「Successfully updated settings」）。「Allow new users to sign up」はオンのまま
+  - 画面：32fb280 を main に push。公開ページで新規登録のボタン・ログインの2つの切り替え・members_admin.js 200・コンソールのエラー 0 を確かめた
