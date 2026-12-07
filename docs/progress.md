@@ -504,3 +504,17 @@ partner: 卸値を足す = 断られた（row-level security）
     メニュー表で海外調査を120万円に → 参加企業の画面も 海外調査（120万円）・金額120／既存の企業は100万円のまま／エラー なし
   [これまでの試験] メニュー・インテリジェンスの画面 エラー なし／計算 8 passed
   ```
+
+## 2026-12-07 本番反映：データベース v19〜v27（中村が実行）
+③④の本番（Supabase kaigai-itaku-map）のオーナーである中村が、SQL エディタで流した。①②（留学アプリ）は対象外（これまでどおり花田さん）。
+- 流す前の確かめ（見るだけ）：v15〜v18 は入っている・v19〜v27 はまだ
+- 流し方：リポジトリの e7475ab の版（大きさが手元と一致）を、v19 → v27 の順に1本ずつ `begin; … commit;` で包んで流した。「Potential issue detected」は、新しい表の方針・引き金の作り直し（`drop … if exists` → `create`）によるもので、いまあるデータは書き換えていない
+- 結果：9本ともエラーなし。メニュー表 8行（うち松島先生 3行）
+- 流したあとの確かめ（見るだけ）：
+  ```
+  v19 student_report_gaps true / v20 report_items true / v21 task_assignments true / v21 web_push_subs true
+  v22 surveys true / v23 project_shares true / v24 student_reflections true / v25 nickname true
+  v26 notices true / v27 intel_contracts true
+  RLS on all new tables true / anon can read intel_contracts false / anon can call public_notices true
+  ```
+- まだ：関数 `ocr-extract` の更新・`web-push` の作成、通知の鍵（VAPID）
