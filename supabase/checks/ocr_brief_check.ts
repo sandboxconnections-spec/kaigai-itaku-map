@@ -2,7 +2,7 @@
 import { handle, assembleBrief, BRIEF_MAX_SEARCHES, DEFAULT_MODEL } from "../functions/ocr-extract/handler.ts";
 let limit = "", modelEnv = "";
 const env = { get: (k: string) => ({ SUPABASE_URL: "https://main.example", SUPABASE_ANON_KEY: "anon", ANTHROPIC_API_KEY: "test", BRIEF_MONTHLY_LIMIT: limit, ANTHROPIC_MODEL: modelEnv } as Record<string, string>)[k] || undefined };
-let staff = true, used = 3, noTable = false, mode: "ok" | "nocite" | "searcherr" | "slow" | "cut" = "ok";
+let staff = true, used = 3, noTable = false, mode: "ok" | "nocite" | "searcherr" | "slow" | "cut" | "cutempty" = "ok";
 const calls: any[] = []; let saved: any = null; const ovq: string[] = [];
 let overviews: any[] = [];
 const OV = [{ id: "moA", fiscal_year: 2024, level: "企業別の市場動向", country: "タイ", industry: "食品・飲料", market: "日本食市場の成長", body: "バンコクの日本食レストランは増えている。見本商事の担当 a@b.co", field_notes: "スーパーの棚では緑茶飲料が多い" }];
@@ -16,6 +16,16 @@ const fake = (async (url: string, init?: RequestInit) => {
   if (u.endsWith("/rest/v1/research_briefs")) { saved = JSON.parse(String(init!.body)); return new Response(JSON.stringify([{ id: "rbTEST", status: "未確認", ...saved }]), { status: 201 }); }
   if (u.includes("anthropic")) {
     const body = JSON.parse(String(init!.body)); calls.push(body);
+    // まとめだけを頼まれた回（検索なし）
+    if (body.tool_choice?.type === "none") return new Response(JSON.stringify({ stop_reason: "end_turn", content: [
+      { type: "text", text: "## 要点（3行）\n- " }, { type: "text", text: "まとめだけの回で書き直した要点", citations: [cite("https://www.jetro.go.jp/x", "JETRO 見本", "書き直し…")] },
+      { type: "text", text: "\n## まだ確かめること\n- 現地で価格を確かめる" }], usage: { input_tokens: 5000, output_tokens: 1200 } }));
+    if (mode === "cutempty" && calls.length >= 2) return new Response(JSON.stringify({ stop_reason: "max_tokens", content: [
+      { type: "text", text: "次にタイの統計を調べます。" },
+      { type: "server_tool_use", id: "s9", name: "web_search", input: { query: "Thailand tea import statistics" } },
+      { type: "web_search_tool_result", tool_use_id: "s9", content: [] },
+      { type: "text", text: "さらに調べます。" },
+      { type: "server_tool_use", id: "s10", name: "web_search", input: { query: "途中で切れた検索" } }], usage: { input_tokens: 90000, output_tokens: 6000, server_tool_use: { web_search_requests: 2 } } }));
     if (mode === "slow") return await new Promise<Response>((_, rej) => init!.signal!.addEventListener("abort", () => rej(init!.signal!.reason)));
     if (mode === "searcherr") return new Response(JSON.stringify({ stop_reason: "end_turn", content: [
       { type: "server_tool_use", id: "s1", name: "web_search", input: { query: "q" } },
@@ -59,7 +69,16 @@ await run("9 種類がちがう", { ...ok, topic_kind: "なんでも" });
 await run("10 企業なのに対象が空", { ...ok, topic_kind: "企業", subject: "" });
 await run("11 国の概況（対象なしで可）", { ...ok, topic_kind: "国の概況", subject: "", focus: "" }); calls.length = 0;
 await run("12 参加企業が無い", { ...ok, project_id: "" });
-calls.length = 0; mode = "cut"; const jc = await run("14 文の長さの上限で切れた", ok); console.log("  途中で切れた印:", jc.body?.truncated); mode = "ok";
+calls.length = 0; mode = "cut"; const jc = await run("14 文の長さの上限で切れた → まとめだけをもう1回", ok);
+{ const fin = calls[calls.length - 1];
+  console.log("  呼んだ回数:", calls.length, "／最後の回は検索なし:", fin.tool_choice?.type === "none", "／上限:", calls[0].max_tokens, "→", fin.max_tokens);
+  console.log("  最後の頼み:", fin.messages[fin.messages.length - 1].role, fin.messages[fin.messages.length - 1].content.slice(0, 20) + "…", "／途中で切れた印:", jc.body?.truncated);
+  console.log("  まとめ:", JSON.stringify(jc.body?.blocks.map((b: any) => b.text + (b.cites.length ? `[${b.cites}]` : "")).join(""))); }
+calls.length = 0; mode = "cutempty"; const je = await run("14b 検索のあいだの文で上限を使い切り、まとめが無い（12/7 の1回目）", ok);
+{ const fin = calls[calls.length - 1]; const prior = fin.messages[fin.messages.length - 2].content;
+  console.log("  呼んだ回数:", calls.length, "／返した中身の最後:", prior[prior.length - 1].type, "（結果の無い検索の頼みを外した）／保存:", je.id ?? "なし");
+  console.log("  まとめ:", JSON.stringify(je.body?.blocks.map((b: any) => b.text).join("")), "／検索語:", JSON.stringify(je.queries), "／トークン:", je.input_tokens, je.output_tokens); }
+mode = "ok";
 calls.length = 0; modelEnv = "claude-haiku-4-5"; await run("15 Secrets でモデルを戻す", ok); console.log("  使ったモデル:", calls[0]?.model);
 calls.length = 0; modelEnv = "gpt-4; drop"; await run("16 形のちがうモデル名は使わない", ok); console.log("  使ったモデル:", calls[0]?.model); modelEnv = "";
 console.log("13 出典の番号は出てきた順・同じURLは同じ番号:", JSON.stringify(assembleBrief([{ type: "text", text: "a", citations: [{ url: "https://b" }, { url: "https://a" }] }, { type: "text", text: "b", citations: [{ url: "https://a" }] }]).blocks));

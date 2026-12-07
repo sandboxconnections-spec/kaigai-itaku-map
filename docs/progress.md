@@ -559,3 +559,11 @@ partner: 卸値を足す = 断られた（row-level security）
   - DB：流す前に v27 まで入っていて `member_requests` が無いことを確かめ、v28 を `begin; … commit;` で流した（「Potential issue detected」は新しい表の方針の `drop policy if exists` によるもの）。流したあと：members に active・approved_at・approved_by／利用中のメンバー 3人のまま／`member_requests` あり・RLS オン・方針 mreq_insert と mreq_read／anon は承認の関数を呼べない／authenticated は申し込みを書き換えられない／my_role・is_internal が停止を見る
   - Authentication → Sign In / Providers の「Confirm email」を切って保存（「Successfully updated settings」）。「Allow new users to sign up」はオンのまま
   - 画面：32fb280 を main に push。公開ページで新規登録のボタン・ログインの2つの切り替え・members_admin.js 200・コンソールのエラー 0 を確かめた
+
+## 2026-12-07 概況ブリーフの途中切れを直す（花田さんの試行の報告から）
+- 起きたこと（花田さん・タイの国の概況・検索6回）：1回目は「まとめを受け取れませんでした」、2回目は「要点」の3行目で切れた（出力 6,751 トークン）
+- 原因：出力の上限 6,000 を、検索のあいだの文（「次に〜を調べます」）で使い切っていた。まとめは最後の検索より後の文だけを拾うので、拾える文が無い／少ない
+- 直したこと（`supabase/functions/ocr-extract/handler.ts`）：
+  - 上限を 12,000 に
+  - 上限で止まった・まとめが無いときは、検索なし（tool_choice none）で「まとめだけを最初から最後まで」をもう1回頼み、切れたまとめと入れ替える（上限 6,000・120秒の予算の中だけ）。結果の無い検索の頼みは返さない
+- 試験 `supabase/checks/ocr_brief_check.ts`：14（上限で切れた → 3回目は検索なし・上限 12000→6000・切れた印が消える・まとめが入れ替わる）、14b（まとめが無い → 3回目で保存できる・結果の無い検索の頼みを外した）を足した。ほかの 1〜20 も期待どおり。`deno check` 通過

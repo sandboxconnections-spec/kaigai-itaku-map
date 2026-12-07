@@ -206,6 +206,10 @@ export const BRIEF_DEFAULT_SEARCHES = 6, BRIEF_MAX_SEARCHES = 10, BRIEF_DEFAULT_
 // Edge Function は150秒で返さないと切られる（無料・有料とも）。AIへの問い合わせは合わせて120秒までにし、残りで保存して返す
 export const BRIEF_BUDGET_MS = 120_000;
 const BRIEF_MAX_ROUNDS = 3;   // pause_turn のつづきを頼む回数の上限
+// 出力の上限。検索のあいだの文もここに数えるので、まとめの分まで残るように大きめにする（2026-12-07：6,000 では途中で切れた）
+export const BRIEF_MAX_TOKENS = 12000, BRIEF_FINAL_TOKENS = 6000;
+// 上限で止まった・まとめが無いときに、検索なしでまとめだけを書いてもらう頼み方
+export const BRIEF_FINAL_ASK = "検索はここまでです。これ以上は検索せず、ここまでの検索結果（と付けた文書）だけを使って、決めた形のまとめを「## 要点」から「## まだ確かめること」まで、最初から最後まで書いてください。前置きは書かないでください。";
 const BRIEF_SYSTEM = [
   "あなたは、日本の中小企業の海外進出（主にタイ・インド・ベトナム）を支援する会社のリサーチャーです。",
   "Web検索で調べ、営業担当が最初に読む「概況ブリーフ」を日本語でまとめます。読み手は社内の運営メンバーで、内容はあとで人が確かめます。",
@@ -273,7 +277,7 @@ export function briefRequest(b: ReturnType<typeof checkBrief>, model = MODEL, in
   ask.push(`今日の日付：${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)}。上の形で、出典つきでまとめてください。`);
   const text = { type: "text", text: ask.join("\n") };
   return {
-    model, max_tokens: 6000, system: BRIEF_SYSTEM,
+    model, max_tokens: BRIEF_MAX_TOKENS, system: BRIEF_SYSTEM,
     tools: [{ type: "web_search_20250305", name: "web_search", max_uses: b.max_searches }],
     messages: [{ role: "user", content: internal.length ? [...overviewDocs(internal), text] : ask.join("\n") }],
   };
@@ -349,7 +353,7 @@ export async function runBrief(body: Record<string, unknown>, token: string, api
   }
   const req = briefRequest(b, modelOf(env), internal) as Record<string, unknown> & { messages: { role: string; content: unknown }[] };
   const content: Block[] = []; const usage = { input_tokens: 0, output_tokens: 0, searches: 0 };
-  const t0 = Date.now(); let truncated = false;
+  const t0 = Date.now(); let truncated = false; let lastContent: Block[] = [];
   for (let round = 0; round < BRIEF_MAX_ROUNDS; round++) {
     const left = BRIEF_BUDGET_MS - (Date.now() - t0);
     if (left < 15_000) throw new HttpError(504, "時間がかかりすぎたので止めました。検索の回数を減らすか、題をしぼって、もう一度お試しください。");
@@ -357,11 +361,29 @@ export async function runBrief(body: Record<string, unknown>, token: string, api
     if (data.stop_reason === "refusal") throw new HttpError(422, "この題は安全上の理由で調べられませんでした。題を変えてお試しください。");
     content.push(...(data.content ?? []));
     usage.input_tokens += data.usage?.input_tokens ?? 0; usage.output_tokens += data.usage?.output_tokens ?? 0; usage.searches += data.usage?.server_tool_use?.web_search_requests ?? 0;
+    lastContent = data.content ?? [];
     if (data.stop_reason === "max_tokens") truncated = true;
     if (data.stop_reason !== "pause_turn") break;
     req.messages = [...req.messages, { role: "assistant", content: data.content ?? [] }];   // 止まったところから続けてもらう（中身は変えずに返す）
   }
-  const a = assembleBrief(content, internal);
+  let a = assembleBrief(content, internal);
+  // 上限で切れた・まとめが無いとき：検索なしで「まとめだけ」をもう1回頼む（検索のあいだの文で上限を使い切ることがある）
+  if (truncated || !a.blocks.some((x) => x.text.trim())) {
+    const left = BRIEF_BUDGET_MS - (Date.now() - t0);
+    if (left >= 15_000) {
+      const prior = lastContent.slice(); while (prior.length && prior[prior.length - 1].type === "server_tool_use") prior.pop();   // 結果の無い検索の頼みは返さない
+      const fin = { ...req, max_tokens: BRIEF_FINAL_TOKENS, tool_choice: { type: "none" },
+        messages: [...req.messages, { role: "assistant", content: prior }, { role: "user", content: BRIEF_FINAL_ASK }] };
+      const data = await callAnthropic(apiKey, JSON.stringify(fin), f, 2, 600, { timeoutMs: left, label: "AIへの問い合わせ" }) as { stop_reason?: string; content?: Block[]; usage?: { input_tokens?: number; output_tokens?: number } };
+      if (data.stop_reason === "refusal") throw new HttpError(422, "この題は安全上の理由で調べられませんでした。題を変えてお試しください。");
+      usage.input_tokens += data.usage?.input_tokens ?? 0; usage.output_tokens += data.usage?.output_tokens ?? 0;
+      // 最後の検索より後の、切れたまとめを捨てて、新しいまとめに入れ替える
+      let lastSearch = -1; content.forEach((x, i) => { if (x.type === "server_tool_use" || x.type === "web_search_tool_result") lastSearch = i; });
+      content.splice(lastSearch + 1, content.length, ...(data.content ?? []).filter((x) => x.type === "text"));
+      truncated = data.stop_reason === "max_tokens";
+      a = assembleBrief(content, internal);
+    }
+  }
   if (!a.blocks.some((x) => x.text.trim())) throw new HttpError(502, `まとめを受け取れませんでした${a.errors.length ? `（検索のエラー：${a.errors.join("・")}）` : ""}。もう一度お試しください。`);
   if (!a.sources.length) throw new HttpError(502, "出典の付いたまとめを受け取れませんでした。題を具体的にして、もう一度お試しください。");
   const row = { project_id: b.project_id, country: b.country, topic_kind: b.topic_kind, subject: b.subject, focus: b.focus,
