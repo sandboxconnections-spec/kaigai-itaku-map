@@ -522,7 +522,8 @@ partner: 卸値を足す = 断られた（row-level security）
   - `web-push`：新しく作成（index.ts・handler.ts は 273c375 の版）。Verify JWT は OFF（ocr-extract と同じ。関数の中で運営かを確かめる）
   - 確かめ：GET → 両方「POST で呼んでください。」／ログインなしの POST → 両方 401「ログインが必要です（公開キー単体では実行できません）。」
   - Secrets の名前（値は見ていない）：ANTHROPIC_API_KEY はある・VAPID_* はまだ
-- まだ：通知の鍵（VAPID）を作って Secrets へ（中村）→ 公開鍵をリポジトリ変数 VAPID_PUBLIC_KEY へ → pages を動かす
+- 通知の鍵（同日）：中村がブラウザだけで鍵を作るページ（WebCrypto・通信なし）で1組作り、Secrets に VAPID_PUBLIC_KEY・VAPID_PRIVATE_KEY・VAPID_SUBJECT を入れた（名前があることだけ確かめた。秘密鍵は Claude に渡していない）
+  - 公開鍵は `app/config.js` の vapidPublicKey に直接入れた（このリポジトリは SUPABASE_ANON_KEY のリポジトリ変数を使っておらず、pages.yml の config.js の書き換えが動かないため）。公開鍵は87文字・65バイト・P-256 として読み込めることを確かめた
 
 ## 2026-12-07 学生アプリ「はじめの設定」を大きいボタン1つにした（花田さんの依頼・秘書が実装）
 - 依頼：「タップするだけで、ホーム画面追加と、通知の許可をスムーズにさせたい」
