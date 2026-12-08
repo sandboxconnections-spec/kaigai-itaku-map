@@ -51,7 +51,8 @@ const demo = {
     active_days: 13, reports: 11, records: { インタビュー: { all: 9, ok: 8 }, 店頭調査: { all: 5, ok: 5 }, 机上調査: { all: 4, ok: 3 } }, photos: { all: 23, ok: 19 }, stores: 6, survey_answers: 34, assignments: { all: 3, done: 2, on_time: 2 } },
   reflection: { situation: '', task: '', action: '', result: '' },
   notices: [{ id: 'ntD1', payer: '参加企業', kind: '採用・インターン', company: 'サンプル食品株式会社（架空）', title: '春の海外営業インターン（5日間）', body: '輸出の現場を体験できます。調査に参加した学生は書類選考なし（デモ）。', url: 'https://example.com/intern', link_label: '募集を見る', ends_on: addDays(25) },
-    { id: 'ntD2', payer: '年間契約', kind: 'イベント・説明会', company: 'サンプル物流株式会社（架空）', title: 'オンライン会社説明会：海外物流の仕事', body: '1時間・顔出しなしで参加できます（デモ）。', url: 'https://example.com/event', link_label: '申し込む', ends_on: addDays(14) }],
+    { id: 'ntD2', payer: '年間契約', kind: 'イベント・説明会', company: 'サンプル物流株式会社（架空）', title: 'オンライン会社説明会：海外物流の仕事', body: '1時間・顔出しなしで参加できます（デモ）。', url: 'https://example.com/event', link_label: '申し込む', ends_on: addDays(14) },
+    { id: 'ntD3', payer: '運営', kind: 'イベント・説明会', company: '合同会社SandBoxConnections', title: '来年度の２×２インターンシップ説明会（デモ）', body: '派遣先・日程・費用の目安を30分で説明します（デモ）。', url: 'https://example.com/info', link_label: 'くわしく見る' }],
   surveys: [{ id: 'svD1', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', title: '米麹みその試食（デモ）', lang: 'th', my_count: 0,
     intro_local: 'คำถามสั้นๆ เกี่ยวกับมิโซะจากญี่ปุ่น (1 นาที) เราไม่ถามชื่อของคุณ', thanks_local: 'ขอบคุณมากค่ะ',
     questions: [{ id: 'q1', type: 'scale5', ja: '味はどうですか？', local: 'รสชาติเป็นอย่างไร' }, { id: 'q2', type: 'yesno', ja: '買ってみたいですか？', local: 'อยากลองซื้อไหม' },
@@ -930,10 +931,10 @@ const FS_KEY = 'crossborder-font';
 const fontSize = () => { try { return localStorage.getItem(FS_KEY) || ''; } catch { return ''; } };
 const applyFont = () => { document.documentElement.dataset.fontsize = fontSize(); };
 applyFont();
-// 企業からのお知らせ（v26）：ホームのいちばん下。すべて「PR」と出す
+// 企業からのお知らせ（v26）：ホームのいちばん下。企業の案内は「PR」、運営（自社）のお知らせは「運営」と出す（v29）
 function noticesHtml() {
   if (!S.notices.length) return '';
-  return `<section class="card notices" aria-label="企業からのお知らせ"><h2>企業からのお知らせ <span class="note">PR</span></h2><style>${NOTICE_CSS}</style>
+  return `<section class="card notices" aria-label="企業からのお知らせ"><h2>お知らせ</h2><p class="note">企業の案内には「PR」、運営からは「運営」と出ます</p><style>${NOTICE_CSS}</style>
     <div class="nt-row">${S.notices.map((n) => noticeCard(n)).join('')}</div></section>`;
 }
 const PII_RE = /[\w.+-]+@[\w-]+\.[\w.]+|(?:\+?\d[\d\s().-]{8,}\d)/;
