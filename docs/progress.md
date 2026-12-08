@@ -589,4 +589,10 @@ partner: 卸値を足す = 断られた（row-level security）
   - `supabase/checks/ocr_brief_check.ts` に 21〜21d（URL）を足した。全部期待どおり・`deno check` 通過
   - `supabase/checks/brief_ui_check.mjs`（新規・`node` で実行）：行ごとの番号・「出典なし」の印・URL・題・コピーの文
   - デモの画面（PC・スマホの幅）でエラー 0
-- 本番反映：画面（app/）は main への push で反映。Edge Function（決まりの1行と保存のときの URL）は、ダッシュボードの Code タブでの入れ替えが残り（Chrome が使えるときに行う）
+- 本番反映（同日・Claude が Chrome から）：
+  - 画面：公開ページの brief.js に新しい関数が入っていることを確かめた
+  - Edge Function `ocr-extract`：Code タブで handler.ts を入れ替えて Deploy updates
+    - 入れ替える前の中身は eadbf0b と SHA-256 が一致（544f0404…）＝ダッシュボードだけの変更は無かった
+    - 入れ替えたあとは 2b69ff2 と一致（770f3796…）
+    - 一覧で ocr-extract の更新が「a few seconds ago」。ログインなしで呼ぶと 401「ログインが必要です」（関数が起動している）
+  - 本物の概況ブリーフでの確かめは、花田さんにもう一度試してもらう（費用がかかるため Claude からは流していない）
