@@ -462,6 +462,7 @@ dialog.deckdlg{max-width:1180px;width:96vw}
 .bfwarn{background:var(--yel);color:#231F20;border-radius:8px;padding:6px 10px;font-size:14px;font-weight:700}
 .bfbody h3{font-size:17px;margin:14px 0 6px;border-left:5px solid var(--ink);padding-left:8px}
 .bfbody ul{margin:0 0 6px;padding-left:20px}.bfbody li,.bfbody p{line-height:1.7;margin:2px 0}
+.bfnocite{font-size:11px;color:#8a5a00;background:#fff4d6;border-radius:4px;padding:0 4px;margin-left:4px;white-space:nowrap}
 .bfref a{font-size:11px;text-decoration:none;margin-left:1px}
 .bfsrc{padding-left:0;list-style:none;font-size:14px;display:grid;gap:6px}.bfsrc li{border-radius:6px;padding:2px 4px}.bfsrc li.hit{background:var(--yel)}
 .bfquote{color:var(--sub);font-size:13px}

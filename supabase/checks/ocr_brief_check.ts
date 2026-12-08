@@ -114,3 +114,13 @@ const internalSrc = jd.body.sources.find((x: any) => x.internal);
 console.log("   出典に社内の調査:", JSON.stringify(internalSrc), "／使った概況:", JSON.stringify(jd.body.internal_used));
 calls.length = 0; ovq.length = 0; await run("19 社内の概況を使わない（チェックを外した）", { ...ok, use_internal: false }); console.log("   探した回数:", ovq.length, "／文書:", Array.isArray(calls[0].messages[0].content) ? "あり（問題）" : "なし");
 overviews = []; calls.length = 0; await run("20 当てはまる概況が無い → Webだけ", ok); console.log("   文書:", Array.isArray(calls[0].messages[0].content) ? "あり（問題）" : "なし");
+
+// 2026-12-08 花田さんの試行から：出典のURLの gsessionid などを外す・同じページは同じ番号
+{
+  const { cleanUrl } = await import("../functions/ocr-extract/handler.ts");
+  console.log("21 gsessionid を外す:", cleanUrl("https://apps.fas.usda.gov/newgainapi/api/Report/DownloadReportByFileName?fileName=Thailand&gsessionid=AbC123"));
+  console.log("21b utm と jsessionid を外す・ほかの値は残す:", cleanUrl("https://example.go.th/a;jsessionid=XYZ?id=5&utm_source=x#:~:text=abc"));
+  console.log("21c http(s) 以外は捨てる:", JSON.stringify(cleanUrl("javascript:alert(1)")));
+  const a = assembleBrief([{ type: "text", text: "## 市場\n- 家電", citations: [{ url: "https://usda.example/r?fileName=T&gsessionid=1" }] }, { type: "text", text: "は伸びた", citations: [{ url: "https://usda.example/r?fileName=T&gsessionid=2" }] }]);
+  console.log("21d セッションだけ違う同じページは同じ番号:", JSON.stringify(a.sources.map((s) => [s.n, s.url])), JSON.stringify(a.blocks.map((b) => b.cites)));
+}

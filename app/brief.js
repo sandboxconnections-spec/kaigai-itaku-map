@@ -21,17 +21,37 @@ const B = { ctx: null, project: null, list: [], cur: null, busy: false };
 
 // ---- まとめを画面の形にする（見出し「## 」・箇条書き「- 」・出典の番号）----
 const MARK = /⟦([\d,]+)⟧/g;
-export function joinBlocks(blocks = []) { return blocks.map((b) => (b.text || '') + (b.cites?.length ? `⟦${b.cites.join(',')}⟧` : '')).join(''); }
+// 出典の番号は、その出典が付いた文の「行ごと」に付ける。1つの出典が2行にまたがると、前の行に番号が出なかった（2026-12-08・家電の行）
+// 見出しの行と、「- 」だけの行には付けない。行末の改行より前に付ける
+const markLines = (t, m) => t.split('\n').map((ln) => (!/^\s*#{1,4}\s/.test(ln) && ln.replace(/^[\s\-・*]+/, '').trim()) ? ln.replace(/(\s*)$/, `${m}$1`) : ln).join('\n');
+export function joinBlocks(blocks = []) { return blocks.map((b) => (b.cites?.length ? markLines(b.text || '', `⟦${b.cites.join(',')}⟧`) : (b.text || ''))).join(''); }
+// 出典のURLから、開くたびに変わる識別子・広告の印を外す（USDA の &gsessionid=… など。そのままだと開けないことがある）
+// Edge Function（ocr-extract の cleanUrl）と同じ決まり。保存済みのブリーフにも効くよう、画面でも外す
+const DROP = /^(gsessionid|jsessionid|phpsessid|sessionid|sid|utm_[a-z]+|fbclid|gclid|yclid|mc_cid|mc_eid|_ga|_gl)$/i;
+export function cleanUrl(url) {
+  try {
+    const u = new URL(String(url || '').replace(/;jsessionid=[^?#]*/i, ''));
+    if (!/^https?:$/.test(u.protocol)) return '';
+    for (const k of [...u.searchParams.keys()]) if (DROP.test(k)) u.searchParams.delete(k);
+    if (u.hash.startsWith('#:~:')) u.hash = '';
+    return u.toString().replace(/\?$/, '');
+  } catch { return ''; }
+}
+// 題：種類｜国｜対象。空の欄は飛ばす（対象が空でも縦棒から始まらない・2026-12-08）
+export const briefTitle = (b, noCountry = '国なし') => [b.topic_kind, b.country || noCountry, b.subject].map((x) => String(x || '').replace(/^[｜|\s]+|[｜|\s]+$/g, '')).filter(Boolean).join('｜');
 export function renderBody(body, { idPrefix = 'bf' } = {}) {
   const sup = (s) => s.replace(MARK, (_, ns) => ns.split(',').map((n) => `<sup class="bfref"><a href="#${idPrefix}-src-${n}">[${n}]</a></sup>`).join(''));
-  const out = []; let ul = false;
+  const out = []; let ul = false, todo = false;
+  // 出典の番号が無い行には「出典なし」と出す（確かめる人が気づけるように）。「まだ確かめること」の節と「（推測）」の行は除く
+  const nocite = (l) => (todo || MARK.test(l) || /（推測）|\(推測\)/.test(l) ? '' : ' <span class="bfnocite">出典なし</span>');
   for (const raw of joinBlocks(body?.blocks).split('\n')) {
     const line = raw.trim();
     const li = /^[-・*]\s+/.test(line);
     if (ul && !li) { out.push('</ul>'); ul = false; }
     if (!line) continue;
-    if (/^#{1,4}\s+/.test(line)) out.push(`<h3>${sup(esc(line.replace(/^#{1,4}\s+/, '')))}</h3>`);
-    else if (li) { if (!ul) { out.push('<ul>'); ul = true; } out.push(`<li>${sup(esc(line.replace(/^[-・*]\s+/, '')))}</li>`); }
+    MARK.lastIndex = 0;
+    if (/^#{1,4}\s+/.test(line)) { const h = line.replace(/^#{1,4}\s+/, '').replace(/^[｜|]\s*/, ''); todo = /まだ確かめる/.test(h); out.push(`<h3>${sup(esc(h))}</h3>`); }
+    else if (li) { if (!ul) { out.push('<ul>'); ul = true; } const n = nocite(line); MARK.lastIndex = 0; out.push(`<li>${sup(esc(line.replace(/^[-・*]\s+/, '')))}${n}</li>`); }
     else out.push(`<p>${sup(esc(line))}</p>`);
   }
   if (ul) out.push('</ul>');
@@ -39,9 +59,9 @@ export function renderBody(body, { idPrefix = 'bf' } = {}) {
 }
 // 貼り付け用の文（前提知識の学習キットや営業資料の下書きに）。出典は [番号] と、最後の一覧
 export function plainText(b) {
-  const head = `【概況ブリーフ・${b.status || '未確認'}】${b.topic_kind}｜${b.country || '国の指定なし'}${b.subject ? `｜${b.subject}` : ''}（${(b.created_at || '').slice(0, 10)}・AIの下書き）`;
+  const head = `【概況ブリーフ・${b.status || '未確認'}】${briefTitle(b, '国の指定なし')}（${(b.created_at || '').slice(0, 10)}・AIの下書き）`;
   const text = joinBlocks(b.body?.blocks).replace(MARK, (_, ns) => ns.split(',').map((n) => `[${n}]`).join(''));
-  const src = (b.body?.sources || []).map((s) => s.internal ? `[${s.n}] 社内：${s.title || ''}` : `[${s.n}] ${s.title || ''} ${s.url}`).join('\n');
+  const src = (b.body?.sources || []).map((s) => s.internal ? `[${s.n}] 社内：${s.title || ''}` : `[${s.n}] ${s.title || ''} ${cleanUrl(s.url) || s.url}`).join('\n');
   return `${head}\n\n${text.trim()}\n\n出典\n${src}`;
 }
 
@@ -101,18 +121,18 @@ const store = {
 const tagOf = (s) => `<span class="tag ${s === '確認済み' ? 'ok' : s === '差し戻し' ? 'ng' : ''}">${esc(s || '未確認')}</span>`;
 function listHtml() {
   if (!B.list.length) return '<p class="note">まだ無い。上で題を決めて「調べてまとめる」を押す。</p>';
-  return `<ul class="bflist">${B.list.map((b) => `<li><button type="button" class="bfitem${B.cur?.id === b.id ? ' cur' : ''}" data-bfopen="${esc(b.id)}">${tagOf(b.status)} <b>${esc(b.topic_kind)}</b>｜${esc(b.country || '国なし')}${b.subject ? `｜${esc(b.subject)}` : ''}<span class="note">　${esc((b.created_at || '').slice(0, 10))}・出典${(b.body?.sources || []).length}件</span></button></li>`).join('')}</ul>`;
+  return `<ul class="bflist">${B.list.map((b) => `<li><button type="button" class="bfitem${B.cur?.id === b.id ? ' cur' : ''}" data-bfopen="${esc(b.id)}">${tagOf(b.status)} ${esc(briefTitle(b))}<span class="note">　${esc((b.created_at || '').slice(0, 10))}・出典${(b.body?.sources || []).length}件</span></button></li>`).join('')}</ul>`;
 }
 function viewHtml(b) {
   if (!b) return '';
   const src = (b.body?.sources || []).map((s) => {
     if (s.internal) return `<li id="bf-src-${s.n}"><b>[${s.n}]</b> <span class="tag">社内</span> ${esc(s.title || '社内の過去の調査')}${s.cited_text ? `<br><span class="bfquote">「${esc(s.cited_text)}」</span>` : ''}</li>`;
-    let host = ''; try { host = new URL(s.url).hostname; } catch { /* 形のちがうURLは出さない */ }
-    return `<li id="bf-src-${s.n}"><b>[${s.n}]</b> <a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title || s.url)}</a> <span class="note">${esc(host)}</span>${s.cited_text ? `<br><span class="bfquote">「${esc(s.cited_text)}」</span>` : ''}</li>`;
+    const url = cleanUrl(s.url); let host = ''; try { host = new URL(url).hostname; } catch { /* 形のちがうURLは出さない */ }
+    return `<li id="bf-src-${s.n}"><b>[${s.n}]</b> <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(s.title || url)}</a> <span class="note">${esc(host)}</span>${s.cited_text ? `<br><span class="bfquote">「${esc(s.cited_text)}」</span>` : ''}</li>`;
   }).join('');
   const errs = b.body?.search_errors?.length ? `｜検索のエラー：${esc(b.body.search_errors.join('・'))}` : '';
   return `<article class="bfview" aria-label="概況ブリーフの中身">
-    <div class="org">${tagOf(b.status)} <b>${esc(b.topic_kind)}</b>｜${esc(b.country || '国なし')}${b.subject ? `｜${esc(b.subject)}` : ''}｜${esc((b.created_at || '').slice(0, 16).replace('T', ' '))}・${esc(b.created_by || '')}</div>
+    <div class="org">${tagOf(b.status)} <b>${esc(briefTitle(b))}</b>｜${esc((b.created_at || '').slice(0, 16).replace('T', ' '))}・${esc(b.created_by || '')}</div>
     ${b.focus ? `<p class="note">知りたいこと：${esc(b.focus)}</p>` : ''}
     ${b.body?.truncated ? '<p class="bfwarn">文の長さの上限で、まとめが途中で切れている。必要なら題をしぼって作り直す。</p>' : ''}
     <p class="bfwarn">AIの下書き。数字・制度・日付は、必ず出典を開いて確かめてから使う。${b.status === '差し戻し' && b.review_note ? `<br>差し戻しの理由：${esc(b.review_note)}` : ''}</p>

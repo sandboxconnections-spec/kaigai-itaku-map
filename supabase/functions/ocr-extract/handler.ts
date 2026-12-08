@@ -215,6 +215,7 @@ const BRIEF_SYSTEM = [
   "Web検索で調べ、営業担当が最初に読む「概況ブリーフ」を日本語でまとめます。読み手は社内の運営メンバーで、内容はあとで人が確かめます。",
   "決まり：",
   "- 書くことは、検索で見つけた情報にもとづけ、出典を付ける。検索結果に無いことは書かない。自分の考えを書くときは文末に「（推測）」と付ける。",
+  "- 箇条書きは1行ごとに出典を付ける（品目ごとの行も同じ）。出典を付けられない行は書かない。",
   "- 数字には年と出どころを添える。3年より古い情報は、古いと書く。",
   "- 政府・公的機関（JETRO・各国の省庁・統計局）、業界団体、主要な報道を優先する。個人のブログやまとめサイトは使わない。",
   "- 公人を除く人の名前、電話番号、メールアドレスは書かない。",
@@ -285,6 +286,18 @@ export function briefRequest(b: ReturnType<typeof checkBrief>, model = MODEL, in
 // 連絡先の形（メール・「TEL：」などの後の番号）は消す。統計の数字は消さない
 const CONTACT = /(?:TEL|Tel|tel|Phone|phone|電話|ＴＥＬ|FAX|Fax|fax|ＦＡＸ)\s*[:：.]?\s*\+?[\d\s().-]{8,}\d/g;
 export const scrubContact = (t: string) => t.replace(MAIL, "").replace(CONTACT, "");
+// 出典のURLから、開くたびに変わる識別子・広告の印を外す（USDA の &gsessionid=… など。そのままだと開けないことがある・2026-12-08）
+// 画面（app/brief.js の cleanUrl）と同じ決まり
+const DROP_PARAM = /^(gsessionid|jsessionid|phpsessid|sessionid|sid|utm_[a-z]+|fbclid|gclid|yclid|mc_cid|mc_eid|_ga|_gl)$/i;
+export function cleanUrl(url: string) {
+  try {
+    const u = new URL(String(url || "").replace(/;jsessionid=[^?#]*/i, ""));
+    if (!/^https?:$/.test(u.protocol)) return "";
+    for (const k of [...u.searchParams.keys()]) if (DROP_PARAM.test(k)) u.searchParams.delete(k);
+    if (u.hash.startsWith("#:~:")) u.hash = "";
+    return u.toString().replace(/\?$/, "");
+  } catch { return ""; }
+}
 type Block = { type: string; text?: string; input?: { query?: string }; content?: unknown; citations?: { type?: string; url?: string; title?: string; cited_text?: string; document_index?: number; document_title?: string }[] };
 // 返ってきた中身から、最後の検索より後の文（＝まとめ）と、出典の一覧を作る。出典の番号は、出てきた順
 export function assembleBrief(content: Block[], internal: Overview[] = []) {
@@ -315,7 +328,7 @@ export function assembleBrief(content: Block[], internal: Overview[] = []) {
     for (const c of b.citations ?? []) {
       let key = "", src: (typeof sources)[number] | null = null;
       if (!c.type || c.type === "web_search_result_location") {
-        const url = String(c.url ?? ""); if (!/^https?:\/\//.test(url)) continue;
+        const url = cleanUrl(String(c.url ?? "")); if (!url) continue;
         key = url; src = { n: 0, url, title: String(c.title ?? "").slice(0, 200), cited_text: scrubContact(String(c.cited_text ?? "")).slice(0, 300) };
       } else if (["char_location", "page_location", "content_block_location"].includes(c.type) && Number.isInteger(c.document_index)) {
         // 社内の過去の調査（文書）からの引用。リンクは無く、どの概況かを残す
