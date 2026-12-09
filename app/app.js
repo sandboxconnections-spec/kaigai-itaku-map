@@ -38,6 +38,13 @@ const api = {
     if (error) throw error;
     return Object.fromEntries(data.map((r) => [r.case_id, r]));
   },
+  // partner（日本エージェンシーなど）には、社内の状況と担当だけを返す（メモ・メールは返さない・v30）
+  async trackingShared() {
+    if (S.demo) { const t = LS.get('tracking', {}); return Object.fromEntries(Object.entries(t).map(([k, v]) => [k, { status: v.status, owner_name: v.owner_name }])); }
+    const { data, error } = await S.sb.rpc('case_status_shared');
+    if (error) throw error;
+    return Object.fromEntries((data || []).map((r) => [r.case_id, { status: r.status, owner_name: r.owner_name }]));
+  },
   async saveTracking(id, patch) {
     const row = { ...(S.tracking[id] || { status: '未検討', owner_name: '', owner_email: '', memo: '' }), ...patch, case_id: id, updated_at: new Date().toISOString(), updated_by: S.user?.email || 'demo' };
     if (S.demo) { const t = LS.get('tracking', {}); t[id] = row; LS.set('tracking', t); return row; }
@@ -125,6 +132,7 @@ function bubbles() {
 /* ---------- 一覧・カード ---------- */
 function statusSel(c) {
   const v = stOf(c);
+  if (!S.internal) return `<span class="tag">社内の状況：${esc(v)}</span>`;   // partner は見るだけ（v30）
   return `<select data-st="${esc(c.id)}" aria-label="社内の状況">${ST.map((s) => `<option${s === v ? ' selected' : ''}>${s}</option>`).join('')}</select>`;
 }
 function ownerField(c) {
@@ -136,6 +144,7 @@ function memberBlock(c) {
   if (!S.member) return '';
   const t = S.tracking[c.id] || {};
   const bits = [t.owner_name ? `<span>担当：${esc(t.owner_name)}</span>` : '', c.deadline ? `<b>${esc(dlText(c.deadline))}</b>` : '', t.memo ? '<span>メモあり</span>' : ''].filter(Boolean);
+  if (!S.internal) return bits.length ? `<div class="track">${bits.join('')}</div>` : '';   // partner は担当・締切だけ（メモと編集は SBC だけ）
   return `${bits.length ? `<div class="track">${bits.join('')}</div>` : ''}
   <details class="edit" data-id="${esc(c.id)}"><summary>担当・締切・メモ</summary>
    <div class="g"><label><span class="f">担当者</span>${ownerField(c)}</label>
@@ -212,8 +221,8 @@ function pick(c) { S.sel = c; render(); }
 function ctxOf() { return { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo', internal: () => !!S.internal, refreshBadge }; }
 function setTab(t) {
   if (!S.member) { showGate(); return; }
-  // 日本エージェンシーなどのパートナーは、国内自治体案件と新着候補を見ない
-  const allowed = S.internal ? ['projects', 'intel', 'map', 'inbox', 'fairs', 'importers', 'companies', 'students', 'members'] : ['projects', 'intel', 'fairs', 'importers', 'companies'];
+  // 日本エージェンシーなどのパートナーは、新着候補・学生・メンバーを見ない。国内自治体案件は見るだけ（2026-12-09・v30）
+  const allowed = S.internal ? ['projects', 'intel', 'map', 'inbox', 'fairs', 'importers', 'companies', 'students', 'members'] : ['projects', 'intel', 'map', 'fairs', 'importers', 'companies'];
   S.tab = allowed.includes(t) ? t : 'projects';
   $('#viewGate').hidden = true;
   $('#viewMap').hidden = S.tab !== 'map'; $('#viewInbox').hidden = S.tab !== 'inbox'; $('#viewFairs').hidden = S.tab !== 'fairs'; $('#viewImporters').hidden = S.tab !== 'importers'; $('#viewProjects').hidden = S.tab !== 'projects'; $('#viewCompanies').hidden = S.tab !== 'companies'; $('#viewStudents').hidden = S.tab !== 'students'; $('#viewIntel').hidden = S.tab !== 'intel'; $('#viewMembers').hidden = S.tab !== 'members';
@@ -434,6 +443,10 @@ async function refreshPrivate() {
   if (S.internal) {
     S.cases = await api.cases(S.seedCases);
     [S.tracking, S.candidates] = await Promise.all([api.tracking(), api.candidates()]);
+  } else {
+    // partner：公募の一覧と、社内の状況・担当だけ（v30）
+    try { S.cases = await api.cases(S.seedCases); S.tracking = await api.trackingShared(); } catch (err) { S.cases = []; S.tracking = {}; state('国内自治体案件を読み込めなかった：' + (err.message || '')); }
+    S.candidates = [];
   }
   if (!booted) { buildMap(); form(); booted = true; }
   setTab(location.hash.slice(1) || 'projects');
