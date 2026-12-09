@@ -630,4 +630,8 @@ partner: 卸値を足す = 断られた（row-level security）
 - 試験：
   - 手元の DB で v30 を2回流して ok。`supabase/checks/v30_check.sql` は全部期待どおり（partner は読める・メモは0件・書き換え／追加／状況の変更は断られる、停止中・学生・登録だけの人は0件、admin は今までどおり、ログインなしは関数を呼べない）
   - デモ（?demo=partner#map）：タブが出る・80件・状況の選択と編集は0、admin は80件とも編集できる。エラー 0
-- 本番：v30 を SQL エディタで流してから、画面の直し（ブランチ feat/v30-partner-map）を main に入れる。Chrome がつながらず 12/9 は未反映
+- 本番（同日・中村の了承のうえで Claude が Chrome から）：
+  - SQL エディタで v30 を流した（Success）
+  - 確認：cases の読み取りは is_member()、case_status_shared は authenticated だけが呼べる（anon は不可）、case_tracking は is_internal() のまま
+  - そのあと画面の直しを main に入れた
+  - 本番の partner はまだ0人（日本エージェンシーの人が登録したら「メンバー」で「協力会社として承認」）
