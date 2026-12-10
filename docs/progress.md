@@ -635,3 +635,13 @@ partner: 卸値を足す = 断られた（row-level security）
   - 確認：cases の読み取りは is_member()、case_status_shared は authenticated だけが呼べる（anon は不可）、case_tracking は is_internal() のまま
   - そのあと画面の直しを main に入れた
   - 本番の partner はまだ0人（日本エージェンシーの人が登録したら「メンバー」で「協力会社として承認」）
+
+## 2026-12-10 service_role の権限（v31）
+- きっかけ：本番で学生のログイン番号の発行（student-accounts）が 403。service_role に students・members の権限が無かった。花田さんが 12/10 朝に本番で権限を足して直した
+- DB `supabase/v31_service_role_grants.sql`：その内容の記録（students・members の読む／足す）。あわせて、同じ鍵を使う「公募の定期チェック」「締切通知」が使う表（cases・candidates・case_tracking・notify_log）にも、使う操作だけを付けた
+  - 新着候補と締切通知が一度も入っていない件（受付表 No.12）も、同じ原因の可能性がある（**未確認**：Actions の実行ログは、ここからは見られなかった）
+- 試験（手元の DB・schema〜v30 のあと）：
+  - v31 を2回流して ok。`supabase/checks/v31_check.sql`：6つの表で「読む／足す」だけできる（cases・case_tracking は読むだけ）。書き換え・消すはできない。使わない表（importers）とブラウザの鍵（anon）は変わらない
+  - service_role になって、発行の関数と2つの自動処理が出す操作をそのまま流した：v31 なしは `permission denied for table students`、v31 ありは8つとも通る（試験の行は残していない）
+- **本番に流す migration がある**：v31（2・3 の部分は本番にまだ入っていない。1 の部分は 12/10 朝に入れたものと同じか、花田さんの SQL と見比べる）。流すのは花田さん
+- 流したあとの確かめ：GitHub の Actions で「公募の定期チェック」「締切通知」を手で1回動かし、ログが緑か、新着候補に行が入るかを見る
