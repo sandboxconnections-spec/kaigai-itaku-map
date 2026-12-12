@@ -215,10 +215,13 @@ if (APPLY) {
   try {
     // 関連企業
     for (const s of R('suppliers')) {
+      // 同じ名前の企業がもうあれば、新しく作らずそれに PASSAGE の番号を付ける（v32：企業は1社1つ）。名前・出どころは今のものを残す
+      const n = norm(s.company_name);
+      const ex = n && (await dst.query('update companies set passage_id = $1 where name_norm = $2 and passage_id is null returning id', [s.id, n])).rows[0];
       await upsert('companies', 'passage_id', { id: cid(s.id), passage_id: s.id, name: s.company_name, name_norm: norm(s.company_name),
         address: txt(s.address), prefecture: prefOf(s.address || s.factory_address), factory_address: txt(s.factory_address), storage_address: txt(s.storage_address),
         sales_channels: txt(s.sales_channels), order_contact: txt(s.order_contact), order_method: txt(s.order_method), origin: 'PASSAGE', verified: true,
-        created_at: s.created_at, updated_at: s.updated_at });
+        created_at: s.created_at, updated_at: s.updated_at }, ex ? ['name', 'origin', 'created_at'] : []);
       bump('companies');
     }
     cMap = new Map((await dst.query('select id, passage_id from companies where passage_id is not null')).rows.map((r) => [r.passage_id, r.id]));

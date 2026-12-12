@@ -414,6 +414,7 @@ dl.cred .pw{font-size:22px;letter-spacing:.08em;font-family:ui-monospace,Menlo,m
 .reptoday .rt.ng{border-color:#d6453d}
 .reptoday .rt .f b{font-size:20px;margin-left:6px}
 .reptoday .tag{margin:2px 2px 2px 0}
+.repgap .tag,.reptoday .tag,.late .tag{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere}.repgap .nb{white-space:nowrap}
 .case.rep .subbody{white-space:pre-wrap}
 .repplay audio{width:min(100%,420px)}
 .repfil{display:flex;align-items:center;gap:8px;margin:12px 0}.repfil .f{margin:0}.repfil select{width:auto;max-width:100%}
@@ -594,3 +595,10 @@ dialog.deckdlg{max-width:1180px;width:96vw}
 .mbAct{display:flex;gap:6px;flex-wrap:wrap}
 .mbTop{margin:0 0 8px}
 #mbRoot h2{font-size:20px;margin:20px 0 8px}
+/* 企業は1社1つ（v32）：企業 → 年度と国 の順に選ぶ欄・企業の中の調査の一覧 */
+.copick{display:flex;gap:6px;flex-wrap:wrap}.copick select{flex:1 1 180px;min-width:0;max-width:100%}.copick select[hidden]{display:none}
+.stpick{margin-top:6px;padding:8px 10px;border:1.5px solid var(--ink);border-radius:10px;background:var(--panel)}.stpick .note{margin:4px 0}.stpick select{width:auto}
+.matrix tbody th[rowspan]{vertical-align:top}.matrix td.svc{text-align:left;white-space:nowrap}.matrix td.svc small{display:block;color:var(--sub);font-size:12px;white-space:normal}
+.cosv tr.sel{background:var(--panel)}.cosv td{vertical-align:middle}
+.mxg{border:1.5px solid var(--line);border-radius:12px;margin-bottom:8px;overflow:hidden}.mxg .mxc{border:0;border-radius:0;margin:0}.mxg .mxc+.mxc{border-top:1px solid var(--line)}
+#pjCoHint{display:block}#pjClient[readonly]{background:var(--panel)}

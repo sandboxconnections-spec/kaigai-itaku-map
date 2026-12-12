@@ -21,7 +21,8 @@
    "next_action_date": "2026-12-20",
    "start_date": "2026-08-01",
    "note": "",
-   "company_id": "cs4"
+   "company_id": "cs4",
+   "fiscal_year": 2026
   },
   {
    "id": "pjs2",
@@ -42,7 +43,8 @@
    "next_action": "",
    "next_action_date": null,
    "start_date": "2026-11-10",
-   "note": ""
+   "note": "",
+   "fiscal_year": 2026
   },
   {
    "id": "pjs3",
@@ -106,6 +108,72 @@
    "next_action_date": "2026-12-03",
    "start_date": null,
    "note": ""
+  },
+  {
+   "id": "pjs6",
+   "client_name": "サンプル食品株式会社（架空）",
+   "product_name": "ゆず塩こうじだれ",
+   "country": "ベトナム",
+   "stage": "STEP2",
+   "fiscal_year": 2026,
+   "company_id": "cs4",
+   "city": "",
+   "plan": "海外調査",
+   "alibaba": "なし",
+   "amount_man": 100,
+   "sales_org": "SandBoxConnections",
+   "research_owner": "中村",
+   "note": "同じ企業の、年度・国ちがいの調査（架空）"
+  },
+  {
+   "id": "pjs7",
+   "client_name": "サンプル食品株式会社（架空）",
+   "product_name": "ゆずぽん酢",
+   "country": "タイ",
+   "stage": "納品完了",
+   "fiscal_year": 2025,
+   "company_id": "cs4",
+   "summary": "2025年度の調査。1本120バーツまでなら買うという声が多かった（架空）。",
+   "city": "",
+   "plan": "海外調査",
+   "alibaba": "なし",
+   "amount_man": 100,
+   "sales_org": "SandBoxConnections",
+   "research_owner": "中村",
+   "note": "同じ企業の、年度・国ちがいの調査（架空）"
+  },
+  {
+   "id": "pjs8",
+   "client_name": "サンプル酒造（架空）",
+   "product_name": "純米酒",
+   "country": "インド",
+   "stage": "納品完了",
+   "fiscal_year": 2025,
+   "summary": "2025年度の調査（架空）。",
+   "city": "",
+   "plan": "海外調査",
+   "alibaba": "なし",
+   "amount_man": 100,
+   "sales_org": "SandBoxConnections",
+   "research_owner": "中村",
+   "note": "同じ企業の、年度・国ちがいの調査（架空）"
+  },
+  {
+   "id": "pjs9",
+   "client_name": "サンプル醸造（架空）",
+   "product_name": "みそ",
+   "country": "ベトナム",
+   "stage": "納品完了",
+   "fiscal_year": 2024,
+   "company_id": "cs1",
+   "summary": "2024年度の調査（架空）。",
+   "city": "",
+   "plan": "海外調査",
+   "alibaba": "なし",
+   "amount_man": 100,
+   "sales_org": "SandBoxConnections",
+   "research_owner": "中村",
+   "note": "同じ企業の、年度・国ちがいの調査（架空）"
   }
  ],
  "steps": [

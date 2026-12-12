@@ -167,6 +167,7 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
 ## v4：案件ボード・見込み客（日本エージェンシーと共同）
 
 - `supabase/v4_projects.sql` を v3 のあとに一度実行する。
+- 企業は1社1つ（v32）：`companies` に1社1行、`projects` は「その企業の、ある年度・ある国の調査」。つなぐのは `projects.company_id`。企業を選ぶ欄は `app/company_pick.js` の部品を使う（画面ごとに `projects` をそのまま並べない）。
 - `members.role`：`admin`＝SandBoxConnections（全タブ）、`partner`＝日本エージェンシーなど（案件・海外展示会・海外インポーター・関連企業。国内自治体案件は見るだけ〈社内の状況と担当まで・メモは見えない・v30〉。新着候補・学生・メンバーは見えない）。既存のメンバーは admin。
 - パートナーの追加：`insert into public.members (email, name, org, role) values ('…', '氏名', '日本エージェンシー', 'partner');`
 - 「案件」タブ：見込み客（問い合わせ→個別相談→提案・見積→契約）、進行中の案件（STEP1〜5。色は報告書と同じ）、確認事項（全案件の期限順）、納品完了・保留・失注。

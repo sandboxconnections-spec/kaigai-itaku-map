@@ -281,6 +281,8 @@ export async function openCompany(id) {
   d.onclick = async (e) => {
     const t = e.target; if (t.id !== 'ceDel') return;
     const n = CO.products.filter((p) => p.company_id === id).length;
+    // 調査が入っている企業は消せない（v32・データベースでも止める）
+    if (!ctx().demo) { const r = await ctx().sb.from('projects').select('id', { count: 'exact', head: true }).eq('company_id', id); if (r.count) { $('#ceMsg').textContent = `この企業には調査が${r.count}件入っているので消せない。`; return; } }
     if (!t.dataset.sure) { t.dataset.sure = '1'; t.textContent = `もう一度押すと削除（元に戻せない${n ? `。商品${n}品は「企業未登録」になる` : ''}）`; return; }
     try {
       if (!ctx().demo) { const { error } = await ctx().sb.from('companies').delete().eq('id', id); if (error) throw error; }
@@ -311,8 +313,8 @@ export async function openCompany(id) {
         else if (any) { const r = await ctx().sb.from('company_contacts').insert({ company_id: id, ...kd }); if (r.error) throw r.error; }
       }
       CO.companies = CO.companies.map((x) => (x.id === id ? saved : x));
-      d.close(); E.render();
-    } catch (err) { msg.textContent = '保存できなかった：' + (err.message || err); }
+      d.close(); E.render(); window.dispatchEvent(new Event('itaku:projects'));   // 参加企業の画面も、次に開いたとき新しい名前で読みなおす
+    } catch (err) { msg.textContent = '保存できなかった：' + (err.code === '23505' ? '同じ名前の企業がもう登録されている。' : err.message || err); }
   };
   d.showModal();
 }

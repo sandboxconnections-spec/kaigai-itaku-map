@@ -1,11 +1,12 @@
 // 関連企業・商品：2×2インターンシップ／丸ごと海外事業部で扱う企業と商品（PASSAGEから同期）＋学生の現地調査
 import { esc } from './worldmap.js';
 import { init as initEdit, openProduct, openCompany, PREF47 } from './catalog_edit.js';
+import { norm } from './passage_map.mjs';
 
 const $ = (s, r = document) => r.querySelector(s);
 const CO = { companies: [], products: [], obs: [], materials: [], contacts: [], v10: false, importers: new Map(), lastSync: '', ctx: null, view: 'products', q: '', cat: 'すべて', pref: '', origin: 'すべて', st: 'すべて', loaded: false, wired: false };
 const OBS_ST = ['自動分類', '確認済み', '要確認', '対象外'];
-const ORIGINS = ['すべて', 'PASSAGE', '現地調査', '追加'];
+const ORIGINS = ['すべて', '参加企業', 'PASSAGE', '現地調査', '追加'];
 const yen = (v, c) => (v == null ? '' : `${Number(v).toLocaleString('ja-JP')}${c && c !== 'JPY' ? ' ' + c : '円'}`);
 const comp = (id) => CO.companies.find((c) => c.id === id);
 const prodsOf = (cid) => CO.products.filter((p) => p.company_id === cid);
@@ -139,7 +140,9 @@ async function addCompany(e) {
     sales_channels: $('#caCh').value.trim(), url: $('#caUrl').value.trim(), origin: '追加', verified: true };
   if (!doc.name) { msg.textContent = '会社名は必須。'; return; }
   if (doc.url && !/^https?:\/\//.test(doc.url)) { msg.textContent = 'URLは http(s):// で始まるものだけ。'; return; }
-  doc.name_norm = doc.name.normalize('NFKC').toLowerCase().replace(/株式会社|有限会社|合同会社|\s/g, '');
+  doc.name_norm = norm(doc.name);   // 照合の決まりは passage_map.mjs の1つだけ
+  const same = CO.companies.find((c) => (c.name_norm || norm(c.name)) === doc.name_norm);
+  if (same) { msg.textContent = `「${same.name}」がもう登録されている。一覧で選んで「編集」から直す。`; return; }
   try {
     if (CO.ctx.demo) CO.companies.push({ id: 'c' + Date.now(), ...doc });
     else { const { data, error } = await CO.ctx.sb.from('companies').insert(doc).select().single(); if (error) throw error; CO.companies.push(data); }

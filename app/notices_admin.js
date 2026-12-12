@@ -4,6 +4,7 @@
 //   見せる先：調査アプリ・留学アプリ（学生）。押された回数だけ数える（誰が押したかは持たない）
 import { esc } from './worldmap.js';
 import { noticeCard, NOTICE_CSS } from './notice_card.js';
+import { curFY, pickerHtml } from './company_pick.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
@@ -12,10 +13,9 @@ const yen = (v) => `${Number(v || 0).toLocaleString('ja-JP')}円`;
 const TAX = 0.1;   // 消費税（税込の目安の表示だけに使う）
 const oneYear = (from) => { const d = new Date(from + 'T00:00:00Z'); d.setUTCFullYear(d.getUTCFullYear() + 1); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
 const LIMIT = 10;
-const curFY = () => { const t = today(); const y = +t.slice(0, 4); return +t.slice(5, 7) >= 4 ? y : y - 1; };
 const fyRange = (fy) => [`${fy}-04-01`, `${fy + 1}-03-31`];
 const busy = (from, to, exceptId = '') => N.contracts.filter((c) => c.id !== exceptId && ['準備中', '契約中'].includes(c.status) && c.starts_on <= to && c.ends_on >= from).length;
-const N = { ctx: null, projects: [], list: [], contracts: [], loaded: false, ready: true, msg: '' };
+const N = { ctx: null, projects: [], companies: [], list: [], contracts: [], loaded: false, ready: true, msg: '' };
 
 async function load() {
   if (N.ctx.demo) {
@@ -91,7 +91,7 @@ function openEditor(n) {
         <label><input type="radio" name="ntPayer" value="年間契約"${E.payer === '年間契約' ? ' checked' : ''}> 年間契約の企業（1年30万円）</label>
         <label><input type="radio" name="ntPayer" value="運営"${E.payer === '運営' ? ' checked' : ''}> 運営（自社のお知らせ・契約なし）</label></fieldset>
         ${E.payer === '運営' ? '<p class="note">契約も枠も使わない。期間は最長1年。学生の画面では「PR」ではなく「運営」と出る。</p>'
-          : E.payer === '参加企業' ? `<label>参加企業（いまの年度の企業が上）<select id="ntProj">${[...N.projects].sort((a, b) => (+b.fiscal_year === curFY()) - (+a.fiscal_year === curFY())).map((p) => `<option value="${esc(p.id)}"${p.id === E.project_id ? ' selected' : ''}>${esc(p.client_name)}（${p.fiscal_year ? `${esc(p.fiscal_year)}年度` : '年度なし'}）</option>`).join('')}</select></label>${(() => { const p = N.projects.find((x) => x.id === E.project_id); if (!p) return ''; if (p.fiscal_year == null) return '<p class="note err">この企業は年度が未設定。参加企業の画面で年度を入れてから。</p>'; const [f, t] = fyRange(+p.fiscal_year); return `<p class="note">特典で出せる期間：${f}〜${t}（参加している年度）</p>`; })()}`
+          : E.payer === '参加企業' ? `<label for="ntProjCo">参加企業（年度と国は右で選ぶ）</label>${pickerHtml({ id: 'ntProj', projects: N.projects, companies: N.companies, value: E.project_id })}${(() => { const p = N.projects.find((x) => x.id === E.project_id); if (!p) return ''; if (p.fiscal_year == null) return '<p class="note err">この企業は年度が未設定。参加企業の画面で年度を入れてから。</p>'; const [f, t] = fyRange(+p.fiscal_year); return `<p class="note">特典で出せる期間：${f}〜${t}（参加している年度）</p>`; })()}`
           : N.contracts.length ? `<label>年間契約（締結して「契約中」のものだけ公開できる）<select id="ntCon">${N.contracts.map((c) => `<option value="${esc(c.id)}"${c.id === E.contract_id ? ' selected' : ''}>${esc(c.company)}（${esc(c.status)}・${esc(c.starts_on)}〜${esc(c.ends_on)}）</option>`).join('')}</select></label>${con && con.status !== '契約中' ? '<p class="note err">この契約は「契約中」ではないので公開できない。</p>' : ''}`
           : '<p class="note err">年間契約がまだない。先に「年間契約」の表で契約を足す。</p>'}
         <label>種類<select id="ntKind">${['採用・インターン', 'イベント・説明会', '企業・商品の紹介'].map((v) => `<option${E.kind === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -138,8 +138,8 @@ function openEditor(n) {
 
 function paintSec() { const el = document.getElementById('ntSec'); if (el) el.innerHTML = html(); }
 // 学生タブを描くたびに呼ぶ
-export async function mountNotices(ctx, projects) {
-  N.ctx = ctx; N.projects = projects || [];
+export async function mountNotices(ctx, projects, companies) {
+  N.ctx = ctx; N.projects = projects || []; N.companies = companies || [];
   const el = document.getElementById('ntSec'); if (!el) return;
   if (!N.loaded) { el.innerHTML = '<h2>企業からのお知らせ</h2><p class="note">読み込んでいます。</p>'; try { await load(); } catch (err) { N.ready = false; } }
   paintSec();

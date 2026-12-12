@@ -8,12 +8,13 @@
 import { esc } from './worldmap.js';
 import * as R from './intel_rules.js';
 import { DEMO_MENU, setMenuCache } from './menu_store.js';
+import { pickerHtml } from './company_pick.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const STATUSES = ['準備中', '契約中', '終了', '取り消し'];
 const FAMILIES = ['海外調査', 'インテリジェンス', '展示会', '商品づくり', 'お知らせ', 'その他'];
 const VIEWS = [['menu', 'メニュー表'], ['contracts', '契約と納品の予定'], ['crisis', '有事対応'], ['report', '概況報告']];
-const I = { ctx: null, view: 'menu', cid: '', menu: [], contracts: [], dels: [], logs: [], reports: [], projects: [], records: [], overviews: [], obs: [], ready: true, loaded: false, rid: '', msg: '' };
+const I = { ctx: null, view: 'menu', cid: '', menu: [], contracts: [], dels: [], logs: [], reports: [], projects: [], companies: [], records: [], overviews: [], obs: [], ready: true, loaded: false, rid: '', msg: '' };
 const W = () => !!I.ctx?.internal();   // 直せるのは admin だけ
 const T = R.today;
 
@@ -43,9 +44,9 @@ async function load() {
     I.loaded = true; return;
   }
   const sb = I.ctx.sb;
-  const [m, c, d, l, r, p] = await Promise.all([sb.from('service_menu').select('*').order('sort'), sb.from('intel_contracts').select('*').order('starts_on', { ascending: false }), sb.from('intel_deliverables').select('*').order('due_on'), sb.from('intel_crisis_logs').select('*').order('worked_on', { ascending: false }), sb.from('intel_reports').select('*').order('updated_at', { ascending: false }), sb.from('projects').select('id,client_name,product_name,country,city,stage,plan').order('client_name')]);
+  const [m, c, d, l, r, p, co] = await Promise.all([sb.from('service_menu').select('*').order('sort'), sb.from('intel_contracts').select('*').order('starts_on', { ascending: false }), sb.from('intel_deliverables').select('*').order('due_on'), sb.from('intel_crisis_logs').select('*').order('worked_on', { ascending: false }), sb.from('intel_reports').select('*').order('updated_at', { ascending: false }), sb.from('projects').select('id,client_name,company_id,fiscal_year,product_name,country,city,stage,plan').order('client_name'), sb.from('companies').select('id,name,name_norm')]);
   I.ready = !m.error && !c.error;
-  Object.assign(I, { menu: m.data || [], contracts: c.data || [], dels: d.data || [], logs: l.data || [], reports: r.data || [], projects: p.data || [] });
+  Object.assign(I, { menu: m.data || [], contracts: c.data || [], dels: d.data || [], logs: l.data || [], reports: r.data || [], projects: p.data || [], companies: co.data || [] });
   setMenuCache(I.menu); I.loaded = true;
 }
 async function save(table, list, doc) {
@@ -291,12 +292,11 @@ function openMenu(id) {
 function openContract(id) {
   const im = intelMenus(); if (!im.length) { flash('インテリジェンスのメニューがない（メニュー表で足す）'); return; }
   const c = id ? conOf(id) : { id: '', project_id: '', menu_id: im[0].id, monthly_yen: im[0].price_yen || 0, starts_on: T(), status: '準備中', signed_on: null, countries: [], watch_items: '', crisis_cap_hours: im[0].crisis_hours || 0, crisis_cap_mode: '月ごと', note: '' };
-  const ps = [...I.projects].sort((a, b) => a.client_name.localeCompare(b.client_name, 'ja'));
   const d = dlg('dInCon', 'インテリジェンスの契約');
   d.innerHTML = `<form id="inConForm" method="dialog"><div class="dhead"><h2>${id ? '契約を直す' : '契約を作る'}</h2><button class="btn" type="button" data-inclose aria-label="閉じる">×</button></div>
     <p class="note">インテリジェンスは2×2海外調査の上位メニュー。参加企業から選ぶ。期間は開始日から1年（終了日は自動）。契約書を締結した日を入れてから「契約中」にする。</p>
     <div class="form">
-      <div class="wide"><label class="f" for="cPj">参加企業</label><select id="cPj" required><option value="">選ぶ</option>${opts(ps.map((p) => [p.id, `${p.client_name}${p.country ? `（${p.country}）` : ''}`]), c.project_id)}</select></div>
+      <div class="wide"><label class="f" for="cPjCo">参加企業（年度と国は右で選ぶ）</label>${pickerHtml({ id: 'cPj', projects: I.projects, companies: I.companies, value: c.project_id, required: true })}</div>
       <div><label class="f" for="cMenu">メニュー</label><select id="cMenu">${opts(im.map((m) => [m.id, m.name]), c.menu_id)}</select></div>
       <div><label class="f" for="cYen">月額（税別・円）</label><input id="cYen" type="number" min="0" step="10000" required value="${esc(c.monthly_yen)}"><small id="cYenY"></small></div>
       <div><label class="f" for="cFrom">開始日</label><input id="cFrom" type="date" required value="${esc(c.starts_on)}"><small id="cTo"></small></div>

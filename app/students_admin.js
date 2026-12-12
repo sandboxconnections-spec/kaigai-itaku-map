@@ -2,9 +2,10 @@
 // 指示書 v1.1 段階3：S-2 ログイン番号の発行・初期化／C-1 毎朝の活動報告（録音は運営だけが聞ける）／C-2 帰国日と締切・遅れ／C-3 調査課題の確認／C-4 出張申請の承認・差し戻し／C-6 学習キット／C-7 学生の記録（録音・写真・位置の地図）
 import { esc } from './worldmap.js';
 import { mountNotices } from './notices_admin.js';
+import { curFY, groupByCompany, surveyLabel } from './company_pick.js';
 
 const $ = (s, r = document) => r.querySelector(s);
-const ST = { ctx: null, loaded: false, wired: false, students: [], links: [], deadlines: [], materials: [], subs: [], projects: [], reports: [], todayRep: [], repSid: '', progress: [], template: [], planCount: {}, taskSid: '', det: null, mapDay: '', trips: [], tripLinks: {} };
+const ST = { ctx: null, loaded: false, wired: false, students: [], links: [], deadlines: [], materials: [], subs: [], projects: [], companies: [], pick: null, reports: [], todayRep: [], repSid: '', progress: [], template: [], planCount: {}, taskSid: '', det: null, mapDay: '', trips: [], tripLinks: {} };
 const PKINDS = ['机上調査', '店頭調査', 'インタビュー'];
 const REVIEW = ['未確認', '確認済み', '差し戻し'];
 const today = () => new Date().toISOString().slice(0, 10);
@@ -20,10 +21,12 @@ const db = {
     if (c.demo) {
       ST.pushReady = { stD1: 1 };   // デモ：学生Aだけ通知がオン（架空）
       const p = await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({ projects: [] }));
-      ST.projects = (p.projects || []).map((x) => ({ id: x.id, client_name: x.client_name, country: x.country || '', stage: x.stage || '', fiscal_year: x.fiscal_year ?? 2026 }));   // デモ：参加年度は2026年度（架空）
+      ST.projects = (p.projects || []).map((x) => ({ id: x.id, client_name: x.client_name, company_id: x.company_id || '', product_name: x.product_name || '', country: x.country || '', stage: x.stage || '', fiscal_year: x.fiscal_year ?? curFY() }));
+      ST.companies = (await fetch('data/companies_sample.json').then((r) => r.json()).catch(() => ({}))).companies || [];
       if (!ST.students.length) {
         ST.students = [{ id: 'stD1', login_no: '2400001', display_name: '学生A', active: true, return_date: addDays(40), timezone: 'Asia/Bangkok' }];
         if (ST.projects[0]) ST.links = [{ project_id: ST.projects[0].id, student_id: 'stD1' }];
+        if (ST.projects.some((x) => x.id === 'pjs8')) ST.links.push({ project_id: 'pjs8', student_id: 'stD2' });   // デモ：昨年度の調査についてしまった例
         ST.deadlines = [{ id: 'sdD1', student_id: 'stD1', title: '中間報告', due_on: addDays(12) }];
         ST.materials = [{ id: 'lmD1', country: 'タイ', title: 'タイの基礎情報（国・地域別に見る）', source: 'ジェトロ', url: 'https://www.jetro.go.jp/world/asia/th/', summary: '人口・経済の規模、日本からの輸出の主な品目、規制の入口を確かめる。', sort: 0, active: true }];
         ST.subs = [{ id: 'lsD1', student_id: 'stD1', country: 'タイ', body: '人口は約7000万人。日本食の店は［電話伏せ字］が多い（例）。', masked: true, status: '未確認', review_note: '', created_at: new Date().toISOString() }];
@@ -55,20 +58,28 @@ const db = {
       return;
     }
     const sb = c.sb;
-    const [s, l, d, m, b, p] = await Promise.all([
+    const [s, l, d, m, b] = await Promise.all([
       sb.from('students').select('*').order('login_no'),
       sb.from('project_students').select('*'),
       sb.from('student_deadlines').select('*').order('due_on'),
       sb.from('learning_materials').select('*').order('country').order('sort'),
       sb.from('learning_submissions').select('*').order('created_at', { ascending: false }),
-      sb.from('projects').select('id,client_name,country,stage,fiscal_year').order('client_name'),
     ]);
-    for (const r of [s, l, d, m, b, p]) if (r.error) throw new Error(r.error.message.includes('does not exist') ? 'データベースの更新（v12）がまだ流れていない。' : r.error.message);
-    ST.students = s.data; ST.links = l.data; ST.deadlines = d.data; ST.materials = m.data; ST.subs = b.data; ST.projects = p.data;
+    for (const r of [s, l, d, m, b]) if (r.error) throw new Error(r.error.message.includes('does not exist') ? 'データベースの更新（v12）がまだ流れていない。' : r.error.message);
+    ST.students = s.data; ST.links = l.data; ST.deadlines = d.data; ST.materials = m.data; ST.subs = b.data;
+    await this.loadProjects();
     const pr = await sb.rpc('push_ready_students');   // v21：通知を受け取れる学生（無ければ出さない）
     ST.pushReady = pr.error ? null : Object.fromEntries((pr.data || []).map((x) => [x.student_id, x.devices]));
     await this.loadReports();
     await this.loadTasks();
+  },
+  // 企業と、その年度・国ごとの調査。「参加企業」の画面で足したあとでも古いままにならないよう、タブを開くたびに読む
+  async loadProjects() {
+    if (ST.ctx.demo) return;
+    const sb = ST.ctx.sb;
+    const [p, c] = await Promise.all([sb.from('projects').select('id,client_name,company_id,product_name,country,stage,fiscal_year').order('client_name'), sb.from('companies').select('id,name,name_norm')]);
+    if (p.error) throw new Error(p.error.message);
+    ST.projects = p.data; ST.companies = c.error ? [] : c.data;
   },
   async loadTasks() {
     if (ST.ctx.demo) return;
@@ -183,15 +194,49 @@ const linksOf = (sid) => ST.links.filter((l) => l.student_id === sid);
 const dlOf = (sid) => ST.deadlines.filter((d) => d.student_id === sid).sort((a, b) => a.due_on.localeCompare(b.due_on));
 const stu = (sid) => ST.students.find((s) => s.id === sid);
 
+// 担当企業を足す（v32）：企業は1社1つ。年度は今年度を自動。今年度の調査が1つならそのまま担当にし、2つ以上あるか、まだ無いときだけ選んでもらう
+const companies = () => groupByCompany(ST.projects, ST.companies);
+const curSurveys = (g) => g.surveys.filter((p) => (p.fiscal_year || 0) >= curFY() && p.stage !== '失注');   // 翌年度の調査が先に作ってあれば、それも選べる
+const linked = (sid, pid) => ST.links.some((l) => l.student_id === sid && l.project_id === pid);
+function freeCompanies(sid) {
+  // 企業につながっておらず年度も無いもの（動作確認用など）は出さない
+  return companies().filter((g) => { const cs = curSurveys(g); return (g.id || g.surveys.some((p) => p.fiscal_year)) && (!cs.length || cs.some((p) => !linked(sid, p.id))); });
+}
+function pickPanel(s) {
+  const g = ST.pick?.sid === s.id && companies().find((x) => x.key === ST.pick.key); if (!g) return '';
+  const cs = curSurveys(g).filter((p) => !linked(s.id, p.id)); const none = !curSurveys(g).some((p) => p.fiscal_year === curFY());
+  const ctys = [...new Set([...g.surveys.map((p) => p.country), 'タイ', 'ベトナム', 'インド', 'その他'].filter(Boolean))];
+  return `<div class="stpick" role="group" aria-label="${esc(g.name)}の調査を選ぶ"><b>${esc(g.name)}</b>
+    ${cs.length ? `<p class="note">どの調査の担当か選ぶ。</p>${cs.map((p) => `<button type="button" class="btn sm" data-pickpj="${esc(p.id)}">${esc(surveyLabel(p, g))}</button>`).join(' ')}` : ''}
+    ${none ? `<p class="note">${curFY()}年度の調査がまだない。国を選ぶと、${curFY()}年度の調査を新しく作って担当にする。</p><select class="stPickCty" aria-label="調査する国"><option value="">国を選ぶ</option>${ctys.map((c) => `<option>${esc(c)}</option>`).join('')}</select> <button type="button" class="btn sm" data-pickmake>作って担当にする</button>` : ''}
+    <button type="button" class="btn ghost sm" data-pickcancel>やめる</button></div>`;
+}
+async function assign(sid, g, { project_id = null, country = null } = {}) {
+  let pid = project_id;
+  if (ST.ctx.demo) {
+    if (!pid) { pid = rid('pj'); ST.projects.push({ ...g.surveys[0], id: pid, client_name: g.name, product_name: '', country, stage: 'STEP1', fiscal_year: curFY() }); }
+  } else if (g.id) {
+    try { pid = await db.rpc('assign_student_company', { p_student_id: sid, p_company_id: g.id, p_country: country, p_project_id: project_id }); }
+    catch (err) { throw new Error(/assign_student_company/.test(err.message) ? 'データベースの更新（v32）がまだ流れていない。' : err.message); }
+    if (!proj(pid)) { await db.loadProjects(); window.dispatchEvent(new Event('itaku:projects')); }
+  } else {
+    if (!pid) throw new Error('先に「参加企業」の画面で、今年度の調査を作ってほしい。');
+    await db.write('project_students', 'insert', { project_id: pid, student_id: sid });
+  }
+  if (!linked(sid, pid)) ST.links.push({ project_id: pid, student_id: sid });
+  ST.pick = null; render(); msg(`${g.name}（${surveyLabel(proj(pid) || {}, null)}）の担当にした。`);
+}
+
 function studentRow(s) {
   const ps = linksOf(s.id).map((l) => proj(l.project_id)).filter(Boolean);
-  const free = ST.projects.filter((p) => !ps.some((x) => x.id === p.id));
+  const free = freeCompanies(s.id);
+  const past = (p) => p.fiscal_year && p.fiscal_year < curFY();
   const r = daysTo(s.return_date);
   return `<tr data-sid="${esc(s.id)}"${s.active ? '' : ' class="off"'}>
     <td><b>${esc(s.login_no)}</b><br><input class="stName" value="${esc(s.display_name || '')}" maxlength="40" aria-label="表示名" placeholder="表示名"></td>
     <td><input type="date" class="stReturn" value="${esc(s.return_date || '')}" aria-label="帰国日">${r != null ? `<br><span class="note">${r >= 0 ? `あと${r}日` : '帰国済み'}</span>` : ''}</td>
-    <td>${ps.map((p) => `<span class="tag">${esc(p.client_name)}${p.country ? `（${esc(p.country)}）` : ''} <button type="button" class="x" data-unlink="${esc(p.id)}" aria-label="${esc(p.client_name)}を外す">×</button></span>${ST.taskReady !== false && !ST.planCount[p.id] ? ` <button type="button" class="btn ghost sm" data-applyplan="${esc(p.id)}" title="調査計画がまだ無い。標準の調査計画を写す">標準の調査計画を入れる</button>` : ''}`).join(' ') || '<span class="note">未定</span>'}
-      <br><select class="stLink" aria-label="担当企業を足す"><option value="">＋担当企業を足す</option>${free.map((p) => `<option value="${esc(p.id)}">${esc(p.client_name)}${p.country ? `（${esc(p.country)}）` : ''}</option>`).join('')}</select></td>
+    <td>${ps.map((p) => `<span class="tag${past(p) ? ' warn' : ''}"${past(p) ? ' title="今年度の調査ではない。外して、担当企業を足しなおす"' : ''}>${esc(p.client_name)}（${esc(surveyLabel(p, null))}${past(p) ? '・過去の年度' : ''}） <button type="button" class="x" data-unlink="${esc(p.id)}" aria-label="${esc(p.client_name)}を外す">×</button></span>${ST.taskReady !== false && !ST.planCount[p.id] ? ` <button type="button" class="btn ghost sm" data-applyplan="${esc(p.id)}" title="調査計画がまだ無い。標準の調査計画を写す">標準の調査計画を入れる</button>` : ''}`).join(' ') || '<span class="note">未定</span>'}
+      <br><select class="stLink" aria-label="担当企業を足す"><option value="">＋担当企業を足す</option>${free.map((g) => `<option value="${esc(g.key)}"${ST.pick?.sid === s.id && ST.pick.key === g.key ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}</select>${pickPanel(s)}</td>
     <td>${dlOf(s.id).map((d) => `<span class="tag">${esc(d.title)} ${md(d.due_on)}${(() => { const n = daysTo(d.due_on); return n != null && n >= 0 ? `（あと${n}日）` : ''; })()} <button type="button" class="x" data-dldel="${esc(d.id)}" aria-label="${esc(d.title)}を消す">×</button></span>`).join(' ') || '<span class="note">未登録</span>'}
       <div class="dladd"><input class="dlTitle" placeholder="例 中間報告" maxlength="80" aria-label="締切の名前"><input type="date" class="dlDate" aria-label="締切の日"><button type="button" class="btn sm" data-dladd>足す</button></div></td>
     <td>${ST.pushReady ? `<span class="tag ${ST.pushReady[s.id] ? 'ok' : 'ng'}" title="学生アプリの「はじめの設定」（ホーム画面に追加・通知を許可）">${ST.pushReady[s.id] ? `通知オン（${ST.pushReady[s.id]}台）` : '通知の設定なし'}</span><br>` : ''}<button type="button" class="btn sm" data-reset>パスワードを初期化</button><br><button type="button" class="btn ghost sm" data-active>${s.active ? '利用を止める' : '利用を再開'}</button></td>
@@ -242,7 +287,7 @@ function render() {
       <button type="button" class="btn sm" data-subsave>保存</button></div></article>`; }).join('') : '<p class="empty">まだ提出は無い。</p>'}
   </section>`;
   if (ST.det && ST.det.sid === ST.taskSid) drawMap(); // 描き直すと地図の箱も作り直されるため
-  mountNotices(ST.ctx, ST.projects);   // 企業からのお知らせ（v26）
+  mountNotices(ST.ctx, ST.projects, ST.companies);   // 企業からのお知らせ（v26）
 }
 
 // C-1 毎朝の活動報告：本日の報告済み・未報告と、学生ごとの一覧（録音を聞ける）
@@ -255,7 +300,7 @@ function reportsSec() {
    <h2>毎朝の活動報告</h2>
    <p class="note">日付は学生ごとの現地時間で区切る。録音は運営だけが聞ける（partner には出ない）。</p>
    ${(ST.gaps || []).length ? `<div class="repgap" role="alert"><p><b>2日以上 報告がない学生 ${ST.gaps.length}人</b>　体調・安全に変わりがないか、チャットや受入れ先を通じて確かめる。休みの日も「休み」と報告してもらう。</p>
-     ${ST.gaps.map((x) => `<span class="tag ng">${esc(name(x.student_id))}　最後の報告 ${esc(x.last_report)}（${esc(x.missed_days)}日 報告なし）</span>`).join(' ')}</div>` : ''}
+     ${ST.gaps.map((x) => `<span class="tag ng">${esc(name(x.student_id))}　<span class="nb">最後の報告 ${esc(x.last_report)}</span><span class="nb">（${esc(x.missed_days)}日 報告なし）</span></span>`).join(' ')}</div>` : ''}
    <div class="reptoday">
     <div class="rt ng"><p class="f">本日まだ報告していない<b>${yet.length}人</b></p>${yet.map((x) => `<span class="tag">${esc(name(x.student_id))}</span>`).join(' ') || '<span class="note">全員が報告済み</span>'}</div>
     <div class="rt ok"><p class="f">本日報告済み<b>${done.length}人</b></p>${done.map((x) => `<span class="tag">${esc(name(x.student_id))}</span>`).join(' ') || '<span class="note">まだいない</span>'}</div>
@@ -455,6 +500,15 @@ async function onClick(e) {
       else ST.template.push(await db.write('research_plan_template', 'insert', { ...(ST.ctx.demo ? { id: rid('pt') } : {}), ...doc }));
       ST.template.sort((a, b) => a.sort - b.sort); render(); msg('標準の調査計画を保存した。'); return;
     }
+    if (t.hasAttribute('data-pickcancel')) { ST.pick = null; render(); return; }
+    if ((t.dataset.pickpj || t.hasAttribute('data-pickmake')) && sid) {
+      const g = companies().find((x) => x.key === ST.pick?.key); if (!g) return;
+      const country = t.dataset.pickpj ? null : tr.querySelector('.stPickCty').value;
+      if (!t.dataset.pickpj && !country) { tr.querySelector('.stPickCty').focus(); msg('調査する国を選んでほしい。'); return; }
+      t.disabled = true;
+      try { await assign(sid, g, t.dataset.pickpj ? { project_id: t.dataset.pickpj } : { country }); } finally { t.disabled = false; }
+      return;
+    }
     if (t.dataset.unlink && sid) {
       await db.write('project_students', 'delete', null, { project_id: t.dataset.unlink, student_id: sid });
       ST.links = ST.links.filter((l) => !(l.project_id === t.dataset.unlink && l.student_id === sid)); render(); return;
@@ -506,8 +560,10 @@ async function onChange(e) {
   if (t.id === 'mapDay') { ST.mapDay = t.value; render(); return; }
   try {
     if (t.classList.contains('stLink') && t.value && sid) {
-      await db.write('project_students', 'insert', { project_id: t.value, student_id: sid });
-      ST.links.push({ project_id: t.value, student_id: sid }); render(); return;
+      const g = companies().find((x) => x.key === t.value); if (!g) return;
+      const cs = curSurveys(g);
+      if (cs.length === 1 && cs[0].fiscal_year === curFY()) { await assign(sid, g, g.id ? {} : { project_id: cs[0].id }); return; }
+      ST.pick = { sid, key: g.key }; render(); return;
     }
     if ((t.classList.contains('stReturn') || t.classList.contains('stName')) && sid) {
       const s = stu(sid);
@@ -540,6 +596,6 @@ export async function show(ctx) {
     root.addEventListener('click', onClick); root.addEventListener('change', onChange); root.addEventListener('submit', onSubmit);
     const a = $('#stAppLink'); if (a) a.href = studentApp();
   }
-  try { if (!ST.loaded) { await db.load(); ST.loaded = true; } else { await db.loadReports(); await db.loadTasks(); if (ST.taskSid) await db.loadDetail(ST.taskSid); } render(); }
+  try { if (!ST.loaded) { await db.load(); ST.loaded = true; } else { await db.loadProjects(); await db.loadReports(); await db.loadTasks(); if (ST.taskSid) await db.loadDetail(ST.taskSid); } render(); }
   catch (err) { $('#stRoot').innerHTML = `<div class="empty">読み込めなかった：${esc(err.message)}</div>`; }
 }
