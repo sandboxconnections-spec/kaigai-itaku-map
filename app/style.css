@@ -602,3 +602,18 @@ dialog.deckdlg{max-width:1180px;width:96vw}
 .cosv tr.sel{background:var(--panel)}.cosv td{vertical-align:middle}
 .mxg{border:1.5px solid var(--line);border-radius:12px;margin-bottom:8px;overflow:hidden}.mxg .mxc{border:0;border-radius:0;margin:0}.mxg .mxc+.mxc{border-top:1px solid var(--line)}
 #pjCoHint{display:block}#pjClient[readonly]{background:var(--panel)}
+
+/* 写真を選ぶ（v33・No.249） */
+.ppgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 10px 0; }
+.ppk { border: 1px solid #d8dde3; border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: #fff; }
+.ppk.on { border-color: #004CA1; box-shadow: 0 0 0 2px #cfe0f5; }
+.ppk img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; background: #eef2f6; }
+.ppk .pcap { width: 100%; box-sizing: border-box; font-size: .9em; }
+.ppk .pchk, .ppk .puse { display: flex; flex-direction: column; gap: 2px; font-size: .9em; }
+.ppk .puse { border-top: 1px dashed #d8dde3; padding-top: 4px; }
+.ppk .off { color: #9aa0a6; }
+.mtg { color: #004CA1; }
+.meetf { grid-column: 1 / -1; }
+label.chk { display: inline-flex; gap: 4px; align-items: center; margin-right: 12px; }
+.ppk label, label.chk { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; }
+.ppk input[type=checkbox], label.chk input[type=checkbox] { width: 18px; height: 18px; min-height: 0; margin: 0; flex: none; }

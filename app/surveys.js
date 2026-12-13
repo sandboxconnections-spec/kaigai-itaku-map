@@ -1,7 +1,7 @@
 // 聞き取り票（v22・社内ツール）：企業ごとに作る → AIで現地語に下訳 → 運営が直して「使う」→ 学生のスマホで相手が答える → ここで集計
 // 決まり：相手の氏名・連絡先は聞かない（属性だけ）。下訳は運営が見直す。できれば現地の人に一度読んでもらう
 import { esc } from './worldmap.js';
-import { LANGS, TYPES, TEMPLATE, UI, langOfCountry, optCount, optLabelJa, summarize, csvRows, toCsv } from './survey_core.js';
+import { LANGS, TYPES, TEMPLATE, UI, CHARTS, chartOf, langOfCountry, optCount, optLabelJa, summarize, csvRows, toCsv } from './survey_core.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const PII_RE = /[\w.+-]+@[\w-]+\.[\w.]+|(?:\+?\d[\d\s-]{8,}\d)/;
@@ -38,6 +38,7 @@ export function openSurveyEditor(opts) {
   if (!d) { d = document.createElement('dialog'); d.id = 'dSurvey'; d.className = 'wide'; d.setAttribute('aria-label', '聞き取り票'); document.body.appendChild(d); }
   const nextId = () => { let n = 1; const ids = new Set(E.s.questions.map((q) => q.id)); while (ids.has('q' + n)) n++; return 'q' + n; };
   const qHtml = (q, i) => `<div class="svq" data-qi="${i}"><div class="row"><b>Q${i + 1}</b><select class="qType" aria-label="形">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}"${q.type === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
+      <label class="qch">グラフ <select class="qChart" aria-label="報告書のグラフ">${Object.entries(CHARTS).map(([k, v]) => `<option value="${k}"${(q.chart || 'auto') === k ? ' selected' : ''}>${v}${k === 'auto' ? `（${CHARTS[chartOf({ type: q.type })]}）` : ''}</option>`).join('')}</select></label>
       <button type="button" class="link" data-qup="${i}"${i ? '' : ' disabled'}>上へ</button><button type="button" class="link" data-qdel="${i}">消す</button></div>
     <div class="svpair"><label>日本語<textarea class="qJa" rows="2" maxlength="200">${esc(q.ja || '')}</textarea></label><label>${esc(LANGS[E.s.lang])}（相手が読む）<textarea class="qLocal" rows="2" maxlength="300">${esc(q.local || '')}</textarea></label></div>
     ${q.type === 'choice' ? `<div class="svpair"><label>選択肢（日本語・1行に1つ・2〜6個）<textarea class="qOptJa" rows="4">${esc((q.options || []).map((o) => o.ja).join('\n'))}</textarea></label><label>選択肢（${esc(LANGS[E.s.lang])}）<textarea class="qOptLocal" rows="4">${esc((q.options || []).map((o) => o.local || '').join('\n'))}</textarea></label></div>`
@@ -64,7 +65,7 @@ export function openSurveyEditor(opts) {
     Object.assign(s, { title: v('svTitle'), lang: v('svLang') || s.lang, report_item_id: v('svItem') || null, status: v('svSt') || s.status, intro_ja: v('svIntroJa'), intro_local: v('svIntro'), thanks_ja: v('svThanksJa'), thanks_local: v('svThanks') });
     d.querySelectorAll('.svq').forEach((el) => {
       const q = s.questions[+el.dataset.qi]; const g = (c) => el.querySelector(c)?.value ?? '';
-      q.type = g('.qType') || q.type; q.ja = g('.qJa').trim(); q.local = g('.qLocal').trim();
+      q.type = g('.qType') || q.type; q.ja = g('.qJa').trim(); q.local = g('.qLocal').trim(); q.chart = g('.qChart') || q.chart || 'auto';
       if (q.type === 'choice' && el.querySelector('.qOptJa')) {
         const ja = g('.qOptJa').split('\n').map((x) => x.trim()).filter(Boolean), lo = g('.qOptLocal').split('\n').map((x) => x.trim());
         q.options = ja.slice(0, 6).map((x, k) => ({ ja: x, local: lo[k] || '' }));
@@ -122,7 +123,7 @@ export function openSurveyEditor(opts) {
         if (miss >= 0) { msg.textContent = `Q${miss + 1} の${LANGS[s.lang]}が空。訳してから「使う」にする。`; return; }
       }
       const doc = { project_id: s.project_id, title: s.title, lang: s.lang, intro_ja: s.intro_ja, intro_local: s.intro_local, thanks_ja: s.thanks_ja, thanks_local: s.thanks_local, report_item_id: s.report_item_id, status: s.status,
-        questions: s.questions.map((q) => ({ id: q.id, type: q.type, ja: q.ja, local: q.local, ...(q.type === 'choice' ? { options: q.options } : {}) })) };
+        questions: s.questions.map((q) => ({ id: q.id, type: q.type, ja: q.ja, local: q.local, ...(q.type === 'choice' ? { options: q.options } : {}), ...(q.chart && q.chart !== 'auto' ? { chart: q.chart } : {}) })) };
       if (s.id) doc.id = s.id; else doc.created_by = opts.ctx.email() || '';
       try { const saved = await opts.save(doc); E.s.id = saved.id; d.close(); } catch (err) { msg.textContent = '保存できなかった：' + err.message; }
     }

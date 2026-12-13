@@ -7,7 +7,7 @@ import { esc } from './worldmap.js';
 import { renderBody } from './brief.js';
 import { summarize, optLabelJa, LANGS } from './survey_core.js';
 
-const KIND_ORDER = { 机上調査: 1, 店頭調査: 2, インタビュー: 3, やり取り: 4 };
+const KIND_ORDER = { 机上調査: 1, 店頭調査: 2, インタビュー: 3, やり取り: 4, 打ち合わせ: 5 };
 const md = (iso) => (iso ? `${+iso.slice(5, 7)}/${+iso.slice(8, 10)}` : '');
 const num = (v) => (v == null ? '—' : Number(v).toLocaleString('ja-JP', { maximumFractionDigits: 2 }));
 const median = (a) => { const v = [...a].sort((x, y) => x - y); const m = v.length >> 1; return v.length ? (v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2) : null; };

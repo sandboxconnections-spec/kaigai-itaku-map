@@ -23,6 +23,11 @@ export const TEMPLATE = [
   { type: 'choice', ja: 'ふだん、食品をどこで買いますか？', options: ['スーパー', 'コンビニ', '市場', 'ネット'] },
 ];
 
+// 報告書・営業資料に出すグラフの種類（v33・No.250）。質問ごとに questions の JSON に chart として持つ（列の変更はない）
+// 「自動」は質問の形から決める：はい／いいえ → ドーナツ、5段階 → 横棒（平均）、選択肢 → 縦棒
+export const CHARTS = { auto: '自動', donut: 'ドーナツ', column: '縦棒', bar: '横棒', dist: '分布', none: '出さない' };
+export const chartOf = (q) => (q && q.chart && q.chart !== 'auto' && CHARTS[q.chart] ? q.chart : q?.type === 'yesno' ? 'donut' : q?.type === 'scale5' ? 'bar' : 'column');
+
 export const optCount = (q) => (q.type === 'scale5' ? 5 : q.type === 'yesno' ? 2 : (q.options || []).length);
 export const optLabelJa = (q, v) => (q.type === 'scale5' ? `${v} ${SCALE_JA[v - 1]}` : q.type === 'yesno' ? (v === 1 ? 'はい' : 'いいえ') : (q.options?.[v - 1]?.ja || String(v)));
 
