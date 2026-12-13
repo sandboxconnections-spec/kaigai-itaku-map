@@ -10,6 +10,7 @@ import { surveyListHtml, openSurveyTake } from './survey_take.js';
 import { activityHtml, esText, aiMarkdown, openPortfolio, demoLog, REFL } from './my_activity.js';
 import { noticeCard, NOTICE_CSS } from '../notice_card.js';
 import { VENUES, INTEREST, INTEREST_HINT, COND, NEXT, CONSENT, hasMeeting } from '../meeting.js';
+import { willMask } from '../contacts.js';
 const CFG = window.APP_CONFIG || {};
 // ?demo を付けると、本番の設定があっても見本のデータだけで動く（本番のデータには触れない）
 const DEMO = !(CFG.supabaseUrl && CFG.supabaseAnonKey) || new URLSearchParams(location.search).has('demo');
@@ -1104,7 +1105,7 @@ function viewHome() {
       const rfs = e.target.closest('[data-rfsave]');
       if (rfs) {
         const v = Object.fromEntries(REFL.map(([k]) => [k, ($('#rf_' + k)?.value || '').trim()]));
-        if (Object.values(v).some((x) => PII_RE.test(x))) { $('#rfMsg').textContent = 'メールアドレスか電話番号のようなものが入っています。外してください。'; return; }
+        if (Object.values(v).some(willMask)) { $('#rfMsg').textContent = 'メールアドレスか電話番号のようなものが入っています。外してください。'; return; }
         rfs.disabled = true;
         try { await api.saveReflection(v); S.refl = { ...(S.refl || {}), ...v }; $('#rfMsg').textContent = '保存しました。'; } catch (err) { $('#rfMsg').textContent = '保存できませんでした：' + err.message; }
         rfs.disabled = false; return;

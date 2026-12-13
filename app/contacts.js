@@ -18,3 +18,5 @@ export function maskContacts(t, { mail = '［メール伏せ字］', phone = '�
 const FORM_MAIL = /[\w.+-]+@[\w-]+\.[\w.]+/;
 const FORM_PHONE = /\+?\d[\d\s-]{8,}\d/;
 export const hasContact = (t) => { const s = String(t || ''); return FORM_MAIL.test(s) || FORM_PHONE.test(guardDates(s)); };
+// データベースで伏せられる文字が入っているか（学生の画面で、送る前に知らせるための判定。点やかっこの入った番号も数える）
+export const willMask = (t) => maskContacts(t) !== String(t || '');

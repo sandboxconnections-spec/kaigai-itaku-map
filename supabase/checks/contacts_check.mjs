@@ -1,6 +1,6 @@
 // 連絡先の伏せ字と、写真つきの打ち合わせの確かめ：node supabase/checks/contacts_check.mjs（「NG」が1つでもあれば失敗）
 // 例は v34_check.sql と同じ（画面とデータベースで同じ結果になること）
-import { maskContacts, hasContact } from '../../app/contacts.js';
+import { maskContacts, hasContact, willMask } from '../../app/contacts.js';
 import { cleanMeeting, hasMeeting } from '../../app/meeting.js';
 import { classify, cleanMail } from '../../app/student/records.js';
 const ok = (c, m) => { console.log((c ? 'OK ' : 'NG ') + m); if (!c) process.exitCode = 1; };
@@ -24,6 +24,7 @@ const CASES = [
 for (const [t, want, name] of CASES) { const got = maskContacts(t); ok(got === want, `${name}：${t} → ${got}`); }
 ok(!hasContact('2027-08-01までに送る') && !hasContact('2027-08-01 〜 2027-08-05'), '社内ツールの入力欄は日付で止めない');
 ok(hasContact('090-1234-5678') && hasContact('2027-08-01 090-1234-5678') && hasContact('a@example.com') && hasContact('taro.2027-08-01@example.com'), '社内ツールの入力欄は電話とメールで止める');
+ok(!willMask('2027-08-01に現地へ行った') && willMask('(076) 292-7810') && willMask('a@example.com') && !willMask('') && !willMask(undefined), 'ふりかえり：日付は通し、電話とメールは送る前に知らせる');
 ok(/日時: 2026-11-30/.test(cleanMail('日時: 2026-11-30 10:00\n見積もりの件です。')), '取り込んだメールの日付が残る');
 const m = cleanMeeting({ conditions: { price: '2027-08-01から149バーツ' }, next_step: { who: 'SBC', what: '2027-08-01までに送る（090-1234-5678）' } });
 ok(m.conditions.price === '2027-08-01から149バーツ' && m.next_step.what === '2027-08-01までに送る（［伏せ字］）', '打ち合わせの条件・次の一歩：日付は残し、電話は伏せる：' + m.next_step.what);
