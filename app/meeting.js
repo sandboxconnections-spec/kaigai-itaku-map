@@ -1,5 +1,6 @@
 // 小売店・バイヤーとの「打ち合わせ」の記録（v33・受付表 No.251）。社内ツールと学生アプリの両方から読む
 // 相手の氏名は持たない（役職だけ）。条件・次の一歩・同意は決めた項目だけ（データベースでも同じ決まり）
+import { maskContacts } from './contacts.js';
 
 export const VENUES = ['スーパー', '百貨店', '専門店', 'コンビニ', 'EC', '卸・商社', '飲食店', 'その他'];
 export const INTEREST = ['高', '中', '低'];
@@ -8,8 +9,7 @@ export const COND = [['price', '価格'], ['label', 'ラベル・表示'], ['lot
 export const NEXT = [['who', 'だれが'], ['what', '何を'], ['due', 'いつまで']];
 export const CONSENT = [['recording', '録音してよい'], ['photo', '写真を撮ってよい'], ['in_store_photo', '店の中を撮ってよい'], ['store_name', '店名を資料に出してよい']];
 
-const CONTACT = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+|\+?\d[\d\s().-]{8,}\d/g;
-const clip = (v, n) => String(v ?? '').replace(CONTACT, '［伏せ字］').trim().slice(0, n);
+const clip = (v, n) => maskContacts(v ?? '', { mail: '［伏せ字］', phone: '［伏せ字］' }).trim().slice(0, n);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // 画面から集めた値を、保存する列の形にする（決めた項目だけ・長さを切る・連絡先を伏せる）
@@ -23,6 +23,12 @@ export function cleanMeeting(m = {}) {
     interest: INTEREST.includes(m.interest) ? m.interest : '',
     conditions, next_step, consent,
   };
+}
+
+// 打ち合わせの欄に何か入っているか（写真を付けたときに、入れた条件や次の一歩を捨てないため）
+export function hasMeeting(m) {
+  const c = cleanMeeting(m || {});
+  return !!(c.venue_type || c.counterpart_role || c.interest || Object.keys(c.conditions).length || Object.keys(c.next_step).length || Object.values(c.consent).some(Boolean));
 }
 
 // 一覧に出す1行（例：「スーパー・仕入れの担当／取り扱い 高／次：SBC が見本を送る（8/1）」）

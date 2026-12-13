@@ -6,6 +6,7 @@ import { assemble, openReport } from './report.js';
 import { openShares } from './shares.js';
 import { curFY, norm, groupByCompany, surveyLabel, pickerHtml } from './company_pick.js';
 import { VENUES, INTEREST, COND, NEXT, CONSENT, cleanMeeting, meetingSummary } from './meeting.js';
+import { hasContact } from './contacts.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const LEAD = ['問い合わせ', '個別相談', '提案・見積', '契約'];
@@ -55,7 +56,6 @@ const STD_PLAN = [
   { step: 4, kind: 'インタビュー', target: '輸入業者・卸', topic: '輸入・流通の条件', goal: 3 },
 ];
 // 個人の連絡先らしきもの（メール・電話番号）は記録に入れない
-const PII_RE = /[\w.+-]+@[\w-]+\.[\w.]+|(?:\+?\d[\d\s-]{8,}\d)/;
 
 // 1社あたりの調査コストと成果（v9）。費用の明細はSandBoxConnectionsだけが見る
 const COST_CATS = ['学生への謝礼・日当', '現地の交通費', '宿泊費', '通訳・翻訳', 'サンプル・送料', '社内の人件費', '日本エージェンシーへの配分', 'その他'];
@@ -975,7 +975,7 @@ function openAssign(pid, itemId) {
     if (!title) { msg.textContent = '課題を書いてほしい。'; return; }
     if (!sids.length) { msg.textContent = '担当学生を1人以上選んでほしい。'; return; }
     if (!due || due < today()) { msg.textContent = '期限は今日以降の日付にしてほしい。'; return; }
-    if (PII_RE.test(title) || PII_RE.test(note)) { msg.textContent = 'メールアドレスか電話番号のようなものが入っている。学生のアプリに出るので外してほしい。'; return; }
+    if (hasContact(title) || hasContact(note)) { msg.textContent = 'メールアドレスか電話番号のようなものが入っている。学生のアプリに出るので外してほしい。'; return; }
     go.disabled = true; msg.textContent = '課題を出しています。';
     try {
       let pi = P.plan.find((x) => x.project_id === pid && x.report_item_id === it.id);
@@ -1075,7 +1075,7 @@ async function saveRecord(e) {
   if (kind === '打ち合わせ' || old?.kind === '打ち合わせ') Object.assign(doc, cleanMeeting(kind === '打ち合わせ' ? readMeetingForm() : {}));
   if (!doc.project_id) { msg.textContent = '参加企業を選んでほしい。'; return; }
   if (!doc.findings) { msg.textContent = '「分かったこと」は必須。'; return; }
-  if ([doc.place, doc.respondent, doc.findings, doc.quotes, doc.product, doc.counterpart_role || '', ...Object.values(doc.conditions || {}), doc.next_step?.who || '', doc.next_step?.what || ''].some((t) => PII_RE.test(t))) { msg.textContent = 'メールアドレスか電話番号のようなものが入っている。個人の連絡先は記録に入れず、別に管理してほしい。'; return; }
+  if ([doc.place, doc.respondent, doc.findings, doc.quotes, doc.product, doc.counterpart_role || '', ...Object.values(doc.conditions || {}), doc.next_step?.who || '', doc.next_step?.what || ''].some((t) => hasContact(t))) { msg.textContent = 'メールアドレスか電話番号のようなものが入っている。個人の連絡先は記録に入れず、別に管理してほしい。'; return; }
   for (const k of ['photo_url', 'audio_url']) if (doc[k] && !/^https?:\/\//.test(doc[k])) { msg.textContent = 'リンクは http(s):// で始まるものだけ。'; return; }
   if (doc.status === '差し戻し' && !doc.review_note) { msg.textContent = '差し戻すときは、直してほしい点を書いてほしい。'; $('#rcNote').focus(); return; }
   if (!old || old.status !== doc.status || old.review_note !== doc.review_note) { if (doc.status !== '未確認') { doc.reviewed_by = P.ctx.email() || ''; doc.reviewed_at = new Date().toISOString(); } }

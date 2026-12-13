@@ -9,7 +9,7 @@ import { openSetupGuide } from './setup_guide.js';
 import { surveyListHtml, openSurveyTake } from './survey_take.js';
 import { activityHtml, esText, aiMarkdown, openPortfolio, demoLog, REFL } from './my_activity.js';
 import { noticeCard, NOTICE_CSS } from '../notice_card.js';
-import { VENUES, INTEREST, INTEREST_HINT, COND, NEXT, CONSENT } from '../meeting.js';
+import { VENUES, INTEREST, INTEREST_HINT, COND, NEXT, CONSENT, hasMeeting } from '../meeting.js';
 const CFG = window.APP_CONFIG || {};
 // ?demo を付けると、本番の設定があっても見本のデータだけで動く（本番のデータには触れない）
 const DEMO = !(CFG.supabaseUrl && CFG.supabaseAnonKey) || new URLSearchParams(location.search).has('demo');
@@ -229,7 +229,15 @@ const api = {
     }
     const rec = toResearchRecord(type, { text, transcript: result?.text || '', respondent: maskContacts(respondent.trim()), taskKind: cur?.kind, meeting });
     const row = { ...rec, project_id: proj.project_id, plan_item_id: planId, student_id: S.me.id, recorded_on: day, country: proj.country || '', city: proj.city || '' };
+    if (type === 'meeting' && store.trim()) row.place = maskContacts(store.trim()).slice(0, 80);
     if (DEMO) { demo.records.unshift({ id: 'rrD' + Date.now(), ...row, status: '未確認', review_note: '', created_at: new Date().toISOString() }); bumpDemo(planId); return { label: LABEL[type] }; }
+    // 打ち合わせに付けた写真は、その記録に付ける（写真の読み取りはしない。運営だけが見る場所に置く）
+    const paths = [];
+    if (type === 'meeting') for (const f of files.slice(0, 3)) {
+      const x = await shrinkPhoto(f); const path = `${S.me.id}/photos/${rnd()}.jpg`;
+      const up = await S.sb.storage.from('student-photos').upload(path, x.blob, { contentType: 'image/jpeg', upsert: false });
+      if (up.error) throw new Error('写真を送れませんでした（' + up.error.message + '）。'); paths.push(path);
+    }
     let audio = '';
     if (result?.blob?.size) {
       audio = `${S.me.id}/records/${rnd()}.${result.ext}`;
@@ -238,7 +246,7 @@ const api = {
     }
     const ins = await S.sb.from('research_records').insert(row).select('id').single();
     if (ins.error) throw new Error(ins.error.message);
-    await this.savePrivate('research_records', ins.data.id, { audio_path: audio, pos });
+    await this.savePrivate('research_records', ins.data.id, { audio_path: audio, photo_paths: paths, pos });
     return { label: LABEL[type] };
   },
   async savePrivate(table, id, { audio_path = '', photo_paths = [], pos = null }) {
@@ -461,7 +469,7 @@ const setGeoPref = (v) => { S.geo = v; try { localStorage.setItem(GEO_KEY, v); }
 function recordHtml() {
   const R = S.rc; const cur = currentTask();
   const text = $('#rText')?.value ?? R.text ?? '';
-  const type = classify({ text, hasAudio: !!R.result?.blob?.size, photoCount: R.files.length, taskKind: currentTask()?.kind });
+  const type = recType(text);
   const recOk = canRecord();
   return `<p class="note">写真・録音・メモ・メールやAIとの会話の貼り付け・リンクを、ここから入れてください。種類はアプリが判定します。${cur && !['learning'].includes(cur.task_key) && !S.forceTask ? `いまの課題（${esc(cur.kind)}）に自動で付きます。` : ''}</p>
     ${S.forceTask && cur ? `<p class="asnow"><b>運営からの課題に付けます：</b>${esc((S.assigns.find((a) => a.plan_item_id === S.forceTask) || {}).title || cur.topic)} <button type="button" class="link" data-asstop>いつもの課題に戻す</button></p>` : ''}
@@ -481,7 +489,7 @@ function recordHtml() {
     ${R.files.length ? `<p class="note">写真 ${R.files.length}枚${R.files.length > 3 ? '（最初の3枚を使います）' : ''} <button type="button" class="link" data-rc="clearphoto">写真を外す</button></p>` : ''}
     ${R.result ? `<p class="note">録音 ${mmss(R.result.seconds)}${R.result.text ? '・文字にした内容は「発言」として保存します' : ''}</p><audio controls src="${esc(R.url || '')}" class="repaudio"></audio>` : ''}
     ${R.cap ? `<p class="live" id="rcLive">${esc(R.live || '') || '<span class="note">話した内容が、ここに文字で出ます。</span>'}</p>` : ''}
-    <p class="judge" id="rJudge">${type === 'empty' ? '' : `判定：<b>${esc(LABEL[type])}</b>`}</p>
+    <p class="judge" id="rJudge">${judgeHtml(type)}</p>
     <button type="button" class="btn primary wide" data-rc="save"${R.busy || R.cap ? ' disabled' : ''}>${R.busy ? '記録しています' : '記録する'}</button>
     <p class="msg ${R.ok ? 'ok' : 'err'}" role="status">${esc(R.msg)}</p>`;
 }
@@ -504,6 +512,9 @@ function readMeeting() {
     conditions: Object.fromEntries(COND.map(([key]) => [key, val('mC_' + key)])), next_step: Object.fromEntries(NEXT.map(([key]) => [key, val('mN_' + key)])),
     consent: Object.fromEntries(CONSENT.map(([key]) => [key, !!$('#mS_' + key)?.checked])) };
 }
+// いま入っているものから種類を決める（画面の「判定」と保存で同じものを使う）
+const recType = (text) => classify({ text, hasAudio: !!S.rc.result?.blob?.size, photoCount: S.rc.files.length, taskKind: currentTask()?.kind, meetingFilled: hasMeeting(S.rc.m) });
+const judgeHtml = (type) => (type === 'empty' ? '' : `判定：<b>${esc(LABEL[type])}</b>${type === 'meeting' && S.rc.files.length ? '（写真もこの記録に付きます）' : ''}`);
 function renderRecord() { const el = $('#recCard'); if (el) el.innerHTML = recordHtml(); }
 function keepRecordInputs() { S.rc.text = $('#rText')?.value ?? S.rc.text; S.rc.resp = $('#rResp')?.value ?? S.rc.resp; S.rc.store = $('#rStore')?.value ?? S.rc.store; S.rc.m = readMeeting(); }
 function resetRecord(msg = '', ok = false) { const u = S.rc.url; S.rc = { cap: null, result: null, files: [], msg, ok, busy: false, sec: 0, text: '', resp: '', store: '', live: '', url: '', m: {} }; if (u) setTimeout(() => URL.revokeObjectURL(u), 3000); }
@@ -532,7 +543,7 @@ async function onRecord(e) {
     R.result = result; R.url = URL.createObjectURL(result.blob); renderRecord(); return;
   }
   if (k === 'save') {
-    const text = R.text || ''; const type = classify({ text, hasAudio: !!R.result?.blob?.size, photoCount: R.files.length, taskKind: currentTask()?.kind });
+    const text = R.text || ''; const type = recType(text);
     if (type === 'empty') { R.msg = '写真・録音・文字のどれかを入れてください。'; R.ok = false; renderRecord(); return; }
     if (type === 'meeting' && R.result?.blob?.size && !R.m?.consent?.recording) { R.msg = '録音を残すときは、相手に確かめて「録音してよい」に印を付けてください（確かめていなければ、録音を外してメモで残します）。'; R.ok = false; renderRecord(); return; }
     R.busy = true; R.msg = ''; renderRecord();
@@ -1125,7 +1136,7 @@ function viewHome() {
   if (rc) {
     renderRecord();
     rc.addEventListener('click', onRecord);
-    rc.addEventListener('input', (e) => { if (e.target.id === 'rStore') { keepRecordInputs(); return; } if (e.target.id !== 'rText' && e.target.id !== 'rResp') return; keepRecordInputs(); const t = classify({ text: S.rc.text, hasAudio: !!S.rc.result?.blob?.size, photoCount: S.rc.files.length, taskKind: currentTask()?.kind }); $('#rJudge').innerHTML = t === 'empty' ? '' : `判定：<b>${esc(LABEL[t])}</b>`; });
+    rc.addEventListener('input', (e) => { if (e.target.id === 'rStore') { keepRecordInputs(); return; } if (e.target.id !== 'rText' && e.target.id !== 'rResp' && !e.target.closest('.meet')) return; keepRecordInputs(); $('#rJudge').innerHTML = judgeHtml(recType(S.rc.text)); });
     rc.addEventListener('change', (e) => { if (e.target.id !== 'rPhoto') return; keepRecordInputs(); S.rc.files = [...S.rc.files, ...e.target.files].slice(0, 6); renderRecord(); });
   }
   $('#taskCard')?.addEventListener('click', async (e) => {

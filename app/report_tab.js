@@ -2,7 +2,8 @@
 // 中身は report_ku.js、PowerPoint は report_ku_pptx.js。人が直した文は report_drafts（調査1件に1つ・v33）に残す
 // 直す・書き出すのは運営（admin）だけ。日本エージェンシー（partner）は見るだけ（設計書9章の1）
 import { esc } from './worldmap.js';
-import { PAGES, MARKS, buildReport, fileNameOf } from './report_ku.js';
+import { hasContact } from './contacts.js';
+import { PAGES, MARKS, buildReport, fileNameOf, statusOf } from './report_ku.js';
 import { renderReport } from './report_ku_pptx.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -45,7 +46,7 @@ function paint(msg = '') {
       <label class="f">${p.id === 'P1' ? '表紙の副題（～ ～ の中）' : '題の「～結論」の1文'}<input class="rkc" maxlength="60" value="${esc(v.conclusion || '')}"${ro}></label>
       ${p.id === 'P1' ? '' : `<label class="f">■ の要点（1行に1つ・2つまで）${p.id === 'P2' ? '　1行目＝結論、2行目＝条件' : ''}<textarea class="rkpt" rows="2" maxlength="300"${ro}>${esc((v.points || []).join('\n'))}</textarea></label>`}</div>`; };
   d.innerHTML = `<div class="dhead"><h2>報告書（新しい型・18枚）</h2><button class="btn" data-rkclose aria-label="閉じる">×</button></div>
-    <p class="dmeta">${esc(R.project.client_name)}｜${esc([R.project.fiscal_year ? R.project.fiscal_year + '年度' : '', R.project.country].filter(Boolean).join('・'))}｜<b>${esc(R.draft.status)}</b>${R.draft.updated_at ? `｜保存 ${esc(R.draft.updated_at.slice(0, 16).replace('T', ' '))}` : ''}</p>
+    <p class="dmeta">${esc(R.project.client_name)}｜${esc([R.project.fiscal_year ? R.project.fiscal_year + '年度' : '', R.project.country].filter(Boolean).join('・'))}｜<b>${esc(m.status)}</b>${R.draft.updated_at ? `｜保存 ${esc(R.draft.updated_at.slice(0, 16).replace('T', ' '))}` : ''}</p>
     ${!R.ready ? '<p class="note">データベースの準備がまだ（<code>supabase/v33_report_materials.sql</code>）。</p>' : ''}
     ${canEdit() ? '' : '<p class="note">見るだけです。文を直す・書き出すのは運営（SBC）が行います。</p>'}
     <h3 class="dsec">1. 材料の確認</h3>
@@ -78,13 +79,13 @@ function readForm() {
   c.checks = [...document.querySelectorAll('#dReportKu .rkk')].map((el) => ({ item: el.querySelector('.rkki').value.trim(), mark: el.querySelector('.rkkm').value, basis: el.querySelector('.rkkb').value.trim() }));
   c.todo = [...document.querySelectorAll('#dReportKu .rkt')].map((el) => ({ who: el.querySelector('.rktw').value.trim(), what: el.querySelector('.rkta').value.trim(), due: el.querySelector('.rktd').value }));
 }
-const PII_RE = /[\w.+-]+@[\w-]+\.[\w.]+|(?:\+?\d[\d\s-]{8,}\d)/;
 async function save(status) {
-  readForm();
+  const want = status || R.draft.status;
+  readForm(); rebuild();
   const c = R.draft.content;
   const texts = [...Object.values(c.pages).flatMap((p) => [p.conclusion, ...(p.points || [])]), ...c.hypotheses.map((h) => h.text), ...c.checks.flatMap((x) => [x.item, x.basis]), ...c.todo.flatMap((x) => [x.who, x.what])];
-  if (texts.some((t) => PII_RE.test(t || ''))) throw new Error('メールアドレスか電話番号のようなものが入っている。人の連絡先は報告書に入れない。');
-  const row = { project_id: R.project.id, content: c, status: status || R.draft.status || '下書き' };
+  if (texts.some((t) => hasContact(t || ''))) throw new Error('メールアドレスか電話番号のようなものが入っている。人の連絡先は報告書に入れない。');
+  const row = { project_id: R.project.id, content: c, status: statusOf(want, R.model.missing) }; // 足りないものがあれば「下書き」に戻る
   if (R.ctx.demo) {
     let all = {}; try { all = JSON.parse(localStorage.getItem(LSK)) || {}; } catch { /* なし */ }
     all[R.project.id] = { ...row, updated_at: new Date().toISOString() };
@@ -118,7 +119,7 @@ async function exportPptx() {
   const Lib = await loadPptx();
   const p8 = R.model.pages.find((p) => p.id === 'P8');
   const images = await photoData((p8.photos || []).map((x) => x.path));
-  const pres = renderReport(Lib, R.model, { draftMark: R.draft.status !== '確認済み', images });
+  const pres = renderReport(Lib, R.model, { draftMark: R.model.status !== '確認済み', images });
   // 名前を確実に付けるため、自分でダウンロードする（営業資料と同じ）
   const blob = await pres.write({ outputType: 'blob' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: fileNameOf(R.project) });
@@ -139,7 +140,7 @@ export async function openReportKu(ctx, project, data) {
     if (e.target.closest('[data-rkphoto]')) { import('./photo_pick.js').then((m) => m.openPhotoPick(R.ctx, R.project, { records: R.data.records.filter((r) => r.project_id === R.project.id), obs: R.data.obs.filter((o) => o.project_id === R.project.id) })); return; }
     // 写真の選択を読み直す（入れた文はそのまま）
     if (e.target.closest('[data-rkreload]')) { readForm(); const keep = R.draft; await load(); R.draft = keep; rebuild(); paint('読み直した（入れた文はそのまま）。'); return; }
-    if (e.target.closest('[data-rksave]')) { try { await save(); rebuild(); paint('下書きを保存した。'); } catch (err) { msg('保存できなかった：' + (err.message || '')); } return; }
+    if (e.target.closest('[data-rksave]')) { const was = R.draft.status; try { await save(); rebuild(); paint(was === '確認済み' && R.model.status !== '確認済み' ? '保存した。足りないものがあるので「下書き」に戻した。' : was === '確認済み' ? '保存した（確認済みのまま）。' : '下書きを保存した。'); } catch (err) { msg('保存できなかった：' + (err.message || '')); } return; }
     if (e.target.closest('[data-rkok]')) {
       readForm(); rebuild();
       if (R.model.missing.length) { paint(); msg(`足りないものがある：${R.model.missing.map((x) => `${x.name}（${x.what}）`).join('、')}`); return; }
