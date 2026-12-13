@@ -84,7 +84,7 @@ async function load() {
   ]);
   if (d.error || c.error) { X.ready = false; return; }
   X.ready = true; X.row = d.data || null; X.uses = u.data || []; X.cphotos = c.data || [];
-  const paths = X.cphotos.map((p) => p.path).filter((p) => !X.urls[p]);
+  const paths = X.cphotos.map((p) => p.path); // 署名つき URL は10分で切れるので、読み直すたびに取り直す
   if (paths.length) { const { data } = await sb.storage.from('company-assets').createSignedUrls(paths, 600); for (const x of data || []) if (x.signedUrl) X.urls[x.path] = x.signedUrl; }
 }
 function v2From(row) {
@@ -93,12 +93,13 @@ function v2From(row) {
 }
 function textsToCheck(v) {
   // 連絡先（会社の窓口）と担当は、取引のために載せてよい。それ以外に人の連絡先は入れない
-  const copy = { ...v, contact: [], cover: { ...v.cover, person: '' }, labels: {} };
+  // 商品の規格は、タイ FDA の登録番号・JAN・HS コードが電話番号と同じ形になるので、メールだけを見る
+  const copy = { ...v, contact: [], cover: { ...v.cover, person: '' }, labels: {}, spec: v.spec.filter(([, x]) => /@/.test(x || '')) };
   return textsOf(copy);
 }
 async function save() {
   readForm();
-  for (const l of ['ja', 'en']) if (textsToCheck(X.v2[l]).some((t) => hasContact(t))) throw new Error(`${l === 'ja' ? '日本語版' : '英語版'}の「お問い合わせ」以外に、メールアドレスか電話番号のようなものが入っている。人の連絡先は入れない。`);
+  for (const l of ['ja', 'en']) { const hit = textsToCheck(X.v2[l]).find((t) => hasContact(t)); if (hit) throw new Error(`${l === 'ja' ? '日本語版' : '英語版'}の「お問い合わせ」以外に、メールアドレスか電話番号のようなものが入っている（「${hit.slice(0, 24)}」）。人の連絡先は入れない。`); }
   const content = { ...(X.row?.content || {}), v2: { ja: X.v2.ja, en: X.v2.en, status: X.v2.status } };
   const brand = readColors();
   const row = { project_id: X.project.id, country: X.project.country || '', product_id: X.row?.product_id || product()?.id || null, content, status: X.row?.status || '下書き', template_version: 'v2', brand_colors: brand };
@@ -253,15 +254,30 @@ function loadPptx() {
   pptxLib = new Promise((ok, ng) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js'; s.onload = () => ok(window.PptxGenJS); s.onerror = () => { pptxLib = null; ng(new Error('PowerPoint の部品を読み込めなかった（通信を確かめる）')); }; document.head.appendChild(s); });
   return pptxLib;
 }
-const toData = async (url) => { const b = await fetch(url).then((r) => r.blob()); return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.readAsDataURL(b); }); };
+// 資料に埋め込む写真：長辺1600pxまでに描き直す。向きがそろい、撮影場所などの埋め込み情報が落ち、PowerPoint で開けない WebP は JPEG、SVG は PNG になる
+export async function embedImage(url, max = 1600) {
+  const blob = await fetch(url).then((r) => { if (!r.ok) throw new Error('写真を読み込めなかった'); return r.blob(); });
+  const u = URL.createObjectURL(blob);
+  try {
+    const im = new Image(); im.src = u; await im.decode();
+    const w0 = im.naturalWidth || 800, h0 = im.naturalHeight || 800; const svg = /svg/.test(blob.type);
+    const k = svg ? max / Math.max(w0, h0) : Math.min(1, max / Math.max(w0, h0));
+    const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w0 * k)); cv.height = Math.max(1, Math.round(h0 * k));
+    const photo = /jpe?g|webp/.test(blob.type); const g = cv.getContext('2d');
+    if (photo) { g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, cv.width, cv.height); } // JPEG は透けないので、地を白にする
+    g.drawImage(im, 0, 0, cv.width, cv.height);
+    return photo ? cv.toDataURL('image/jpeg', 0.85) : cv.toDataURL('image/png');
+  } finally { URL.revokeObjectURL(u); }
+}
 // 写真は署名つき URL から読み、PowerPoint の中に埋め込む（URL は資料に残さない）
 async function photoData() {
   const out = {}; const want = X.model.slides.flatMap((s) => [s.logo, s.photo, ...(s.photos || [])]).filter(Boolean);
-  if (X.ctx.demo) { for (const p of want) if (X.urls[p.path]?.startsWith('data:')) out[p.path] = X.urls[p.path]; return out; }
+  const logos = new Set(X.model.slides.map((s) => s.logo?.path).filter(Boolean)); const sideOf = (path) => (logos.has(path) ? 600 : 1600); // ロゴは全ページに入るので小さめにする
+  if (X.ctx.demo) { for (const p of want) if (X.urls[p.path]?.startsWith('data:')) { try { out[p.path] = await embedImage(X.urls[p.path], sideOf(p.path)); } catch { /* 枠のまま */ } } return out; }
   const byB = {}; for (const p of want) (byB[p.bucket] ||= new Set()).add(p.path);
   for (const [bucket, set] of Object.entries(byB)) {
     const { data } = await X.ctx.sb.storage.from(bucket).createSignedUrls([...set], 300);
-    for (const x of data || []) { if (!x.signedUrl) continue; try { out[x.path] = await toData(x.signedUrl); } catch { /* 読み込めない写真は枠のまま */ } }
+    for (const x of data || []) { if (!x.signedUrl) continue; try { out[x.path] = await embedImage(x.signedUrl, sideOf(x.path)); } catch { /* 読み込めない写真は枠のまま */ } }
   }
   return out;
 }

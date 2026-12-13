@@ -1,7 +1,7 @@
 // 営業資料（新しい型・21枚）を PowerPoint にする（受付表 No.248・段取り4）
 // 中身は sales22.js の buildSales() が作る。ここは見た目だけ。ブラウザ（pptxgenjs の bundle）と node の両方で動く
 // 決まり：まるごと海外事業部の名前・ロゴは入れない（参加企業の資料のため）。色は企業の色（3つまで）。グラフは直せるグラフ。写真は埋め込み、URL は残さない
-import { makeKit, palette, onColor } from './pptx_kit.js';
+import { makeKit, palette, onColor, containOpts } from './pptx_kit.js';
 
 const W = 13.333, MX = 0.6, CW = W - 2 * MX;
 
@@ -15,15 +15,16 @@ export function renderSales(PptxGen, model, { draftMark = true, images = {}, bra
   pres.theme = { headFontFace: FONT, bodyFontFace: FONT };
   pres.title = `${model.project.client} ${t('営業資料', 'Sales deck')}`;
   pres.company = model.project.client.replace(/&/g, '&amp;');
-  const K = makeKit(pres, { font: FONT, C });
+  pres.author = model.project.client; // ファイルの「作成者」（入れないと部品の名前が出る）
+  const K = makeKit(pres, { font: FONT, C, en });
   const { T, rect, card, kpi, chartHead, bars, donut, table, quote, chevrons } = K;
   const S = Object.fromEntries(model.slides.map((s) => [s.id, s]));
   let page = 0;
   const img = (ph) => (ph && images[ph.path]) || null;
   const photo = (s, ph, o) => K.photo(s, { ...o, data: img(ph), empty: t('写真', 'Photo') });
 
-  const logoAt = (s, x, y, w, h, logo) => {
-    if (img(logo)) s.addImage({ data: img(logo), x, y, w, h, sizing: { type: 'contain', w, h }, altText: t('会社のロゴ', 'Company logo') });
+  const logoAt = (s, x, y, w, h, logo, align) => {
+    if (img(logo)) s.addImage({ ...containOpts(img(logo), x, y, w, h, align), altText: t('会社のロゴ', 'Company logo') });
     else if (draftMark) { s.addShape(pres.shapes.RECTANGLE, { x, y, w, h, fill: { color: 'FFFFFF' }, line: { color: '9CA3AF', width: 0.75, dashType: 'dash' } }); T(s, t('会社のロゴ', 'Company logo'), { x, y, w, h, size: 9, color: C.sub, align: 'center', valign: 'middle' }); }
   };
   const draftTag = (s, x = W - MX - 2.75) => { if (draftMark) T(s, t('下書き', 'DRAFT'), { x, y: 0.32, w: 1.0, h: 0.3, size: 10, bold: true, color: 'C00000', align: 'center', valign: 'middle', fill: 'FDECEC' }); };
@@ -39,7 +40,7 @@ export function renderSales(PptxGen, model, { draftMark = true, images = {}, bra
     if (sl.part != null) T(s, `${sl.part + 1}　${model.parts[sl.part]}`, { x: MX, y: 0.3, w: 8, h: 0.26, size: 10.5, bold: true, color: C.main, valign: 'middle' });
     T(s, sl.name, { x: MX, y: 0.56, w: 9.5, h: 0.46, size: 20, bold: true, valign: 'middle' });
     s.addShape(pres.shapes.LINE, { x: MX, y: 1.08, w: CW, h: 0, line: { color: C.text, width: 1 } });
-    logoAt(s, W - MX - 1.45, 0.3, 1.45, 0.66, S.S1.logo);
+    logoAt(s, W - MX - 1.45, 0.3, 1.45, 0.66, S.S1.logo, 'right');
     draftTag(s);
     T(s, sl.msg || t('（結論の1文がまだ）', '(key message missing)'), { x: MX, y: 1.18, w: CW, h: 0.5, size: 16, bold: true, color: sl.msg ? C.text : 'C00000', valign: 'middle' });
     foot(s, src);
@@ -79,7 +80,7 @@ export function renderSales(PptxGen, model, { draftMark = true, images = {}, bra
     photo(s, sl.photo, { x: 8.1, y: 0, w: W - 8.1, h: 7.3, label: t('商品と料理の写真', 'Product with food') });
     [C.main, C.mark, C.hi].forEach((c, i) => rect(s, i * W / 3, 7.3, W / 3, 0.2, c));
     draftTag(s, MX + 2.3);
-    s.addNotes(t('参加企業が自社の商品を現地のディストリビューターに提案する資料。社内ツールのデータから書き出した。', 'Sales deck for distributors, exported from the research data.'));
+    s.addNotes(t('自社の商品を現地のディストリビューターに提案する資料。', 'Sales deck for distributors.'));
   }
   // ===== S2 エグゼクティブサマリー
   { const sl = S.S2; const s = head(sl);
@@ -200,7 +201,7 @@ export function renderSales(PptxGen, model, { draftMark = true, images = {}, bra
     }
   }
   // ===== S13 店頭で撮った競合商品
-  { const sl = S.S13; const s = head(sl, { src: [t('（注）写真は学生が現地で撮影（店の了解あり・人の顔は写さない）。価格は撮影日の店頭の表示', 'Note: photos taken on site by students with store permission and no faces. Prices as displayed on the day.'), sl.src].join(en ? '   ' : '　'), notes: t('社内ツールで運営が「営業資料に使う」を選んだ写真が入る。説明は商品名・価格・店・日付から自動で作る。', 'Photos approved for the deck in the in-house tool.') });
+  { const sl = S.S13; const s = head(sl, { src: [t('（注）写真は学生が現地で撮影（店の了解あり・人の顔は写さない）。価格は撮影日の店頭の表示', 'Note: photos taken on site by students with store permission and no faces. Prices as displayed on the day.'), sl.src].join(en ? '   ' : '　'), notes: t('店の了解があり、人の顔が写っていない写真だけを使っている。価格は撮影した日の表示。', 'Photos taken with store permission, no faces. Prices as displayed on the day.') });
     if (!sl.ok) empty(s, sl);
     else {
       const w = (CW - 0.4) / 3;
@@ -257,7 +258,7 @@ export function renderSales(PptxGen, model, { draftMark = true, images = {}, bra
         const lowI = sl.low ? sl.scales.findIndex((x2) => x2.label === sl.low.label) : -1;
         const h = sl.low ? 5.45 - y : 6.2 - y;
         bars(s, { x, y, w, h, labels: sl.scales.map((x2) => x2.label), values: sl.scales.map((x2) => x2.mean), max: 5.6, fmt: '0.0', colors: sl.scales.map((_, i) => (i === lowI ? C.hi : C.main)) });
-        if (sl.low) { s.addShape(pres.shapes.RECTANGLE, { x, y: 5.6, w, h: 0.55, fill: { color: 'FFFFFF' }, line: { color: C.hi, width: 1.25 } }); T(s, t(`いちばん低いのは「${sl.low.label}」（${sl.low.mean}）→ 手当てを「お取引」のページに書く`, `Lowest: “${sl.low.label}” (${sl.low.mean}) → addressed in our sales support`), { x: x + 0.1, y: 5.6, w: w - 0.2, h: 0.55, size: 11, bold: true, color: C.hi, align: 'center', valign: 'middle' }); }
+        if (sl.low) { s.addShape(pres.shapes.RECTANGLE, { x, y: 5.6, w, h: 0.55, fill: { color: 'FFFFFF' }, line: { color: C.hi, width: 1.25 } }); T(s, t(`いちばん低いのは「${sl.low.label}」（${sl.low.mean}）${S.S20.support.length ? '→ 「お取引の進め方」の販促の支援で補う' : ''}`, `Lowest: “${sl.low.label}” (${sl.low.mean})${S.S20.support.length ? ' → addressed in our sales support' : ''}`), { x: x + 0.1, y: 5.6, w: w - 0.2, h: 0.55, size: 11, bold: true, color: C.hi, align: 'center', valign: 'middle' }); }
       }
     }
   }
@@ -280,7 +281,7 @@ export function renderSales(PptxGen, model, { draftMark = true, images = {}, bra
     }
   }
   // ===== S18 打ち合わせの記録
-  { const sl = S.S18; const s = head(sl, { src: [t('（注）相手の氏名は書かない（役職だけ）。内容は学生の記録を運営が確かめたもの', 'Note: contact names are not recorded (job titles only). Notes checked by the programme team.'), sl.src].join(en ? '   ' : '　'), notes: t('社内ツールの「打ち合わせ」の記録（確認済み）から自動で入る。', 'Filled from confirmed meeting records.') });
+  { const sl = S.S18; const s = head(sl, { src: [t('（注）相手の氏名は書かない（役職だけ）。内容は学生の記録を運営が確かめたもの', 'Note: contact names are not recorded (job titles only). Notes checked by the programme team.'), sl.src + (sl.more ? t(`。ほか${sl.more}件`, `. ${sl.more} more not shown`) : '')].join(en ? '   ' : '　'), notes: t('内容を確かめた打ち合わせの記録だけを使っている。', 'Filled from confirmed meeting records.') });
     if (!sl.ok) empty(s, sl);
     else {
       table(s, [[t('日付', 'Date'), t('売り場', 'Store type'), t('相手', 'Contact'), t('度合い', 'Interest'), t('分かったこと', 'What we learned'), t('次の一歩', 'Next step')], ...sl.rows],
