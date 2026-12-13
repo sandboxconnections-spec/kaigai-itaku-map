@@ -1,10 +1,10 @@
 // 聞き取り票（v22・社内ツール）：企業ごとに作る → AIで現地語に下訳 → 運営が直して「使う」→ 学生のスマホで相手が答える → ここで集計
 // 決まり：相手の氏名・連絡先は聞かない（属性だけ）。下訳は運営が見直す。できれば現地の人に一度読んでもらう
 import { esc } from './worldmap.js';
+import { hasContact } from './contacts.js';
 import { LANGS, TYPES, TEMPLATE, UI, CHARTS, chartOf, langOfCountry, optCount, optLabelJa, summarize, csvRows, toCsv } from './survey_core.js';
 
 const $ = (s, r = document) => r.querySelector(s);
-const PII_RE = /[\w.+-]+@[\w-]+\.[\w.]+|(?:\+?\d[\d\s-]{8,}\d)/;
 const pct = (x) => `${Math.round(x * 100)}%`;
 
 // ---- 集計の箱（企業を選んだ「調査の記録」に出す）----
@@ -89,7 +89,7 @@ export function openSurveyEditor(opts) {
       if (s.thanks_ja && (all || !s.thanks_local)) texts.thanks = s.thanks_ja;
       s.questions.forEach((q, i) => { if (q.ja && (all || !q.local)) texts[`q${i}`] = q.ja; (q.options || []).forEach((o, k) => { if (o.ja && (all || !o.local)) texts[`q${i}.o${k}`] = o.ja; }); });
       if (!Object.keys(texts).length) { $('#svMsg').textContent = '訳す欄がない（日本語が空か、もう訳してある）。'; return; }
-      if (Object.values(texts).some((x) => PII_RE.test(x))) { $('#svMsg').textContent = 'メールアドレスか電話番号のようなものが入っている。外してから訳す。'; return; }
+      if (Object.values(texts).some((x) => hasContact(x))) { $('#svMsg').textContent = 'メールアドレスか電話番号のようなものが入っている。外してから訳す。'; return; }
       tr.disabled = true; $('#svMsg').textContent = `${Object.keys(texts).length}か所を${LANGS[s.lang]}に下訳しています。`;
       try {
         let got;
@@ -116,7 +116,7 @@ export function openSurveyEditor(opts) {
       if (!s.title) { msg.textContent = '票の名前を入れてほしい。'; return; }
       if (s.questions.some((q) => !q.ja)) { msg.textContent = '日本語が空の質問がある。'; return; }
       if (s.questions.some((q) => q.type === 'choice' && (q.options || []).length < 2)) { msg.textContent = '選択肢は2〜6個にしてほしい。'; return; }
-      if ([s.title, s.intro_ja, s.intro_local, ...s.questions.flatMap((q) => [q.ja, q.local, ...(q.options || []).flatMap((o) => [o.ja, o.local])])].some((x) => PII_RE.test(x || ''))) { msg.textContent = 'メールアドレスか電話番号のようなものが入っている。'; return; }
+      if ([s.title, s.intro_ja, s.intro_local, ...s.questions.flatMap((q) => [q.ja, q.local, ...(q.options || []).flatMap((o) => [o.ja, o.local])])].some((x) => hasContact(x || ''))) { msg.textContent = 'メールアドレスか電話番号のようなものが入っている。'; return; }
       if (s.status === '使う') {
         const miss = s.questions.findIndex((q) => !q.local || (q.options || []).some((o) => !o.local));
         if (!s.questions.length) { msg.textContent = '質問が1つもない。'; return; }
