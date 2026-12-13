@@ -2,7 +2,7 @@
 // 見本のデータ（dev-data/projects_sample.json・架空）から中身を作り、pptxgenjs があれば PowerPoint も作る
 import fs from 'fs';
 import { createRequire } from 'module';
-import { buildReport, fileNameOf, PAGES } from '../../app/report_ku.js';
+import { buildReport, fileNameOf, isBuyIntent, PAGES, statusOf } from '../../app/report_ku.js';
 import { renderReport } from '../../app/report_ku_pptx.js';
 const ok = (c, m) => console.log((c ? 'OK ' : 'NG ') + m);
 const d = JSON.parse(fs.readFileSync(new URL('../../dev-data/projects_sample.json', import.meta.url)));
@@ -29,6 +29,19 @@ const draft = { status: '下書き', content: { pages: Object.fromEntries(PAGES.
 const m2 = buildReport({ ...base, draft });
 ok(m2.missing.length === 0, '材料と結論がそろえば足りないものは0：' + m2.missing.map((x) => x.id).join(','));
 ok(fileNameOf(project, '2026-12-13') === 'サンプル食品株式会社（架空）_海外調査報告書_タイ_20261213.pptx', 'ファイル名（手順書と同じ）');
+// 購入意向：「買いたいか」をたずねた質問だけを数える
+const yes = ['この商品を買ってみたいですか？', 'また買いたいと思いますか？', 'この商品が店にあったら買いますか？', '149バーツなら買いますか？', 'この商品を買いますか？', 'いつもの商品の代わりに買いたいですか？', '少し高くても購入しますか？', '購入意向はありますか？', 'Would you like to buy this product?'];
+const no = ['日本に行ったことがありますか？', 'ふだん、みそを買いますか？', '日本のみそを買ったことがありますか？', 'よく買う調味料はありますか？', 'この商品を友人にすすめたいですか？', 'この商品を買わない理由はありますか？', '辛い物は好きですか？', 'Have you ever bought miso?'];
+ok(yes.every(isBuyIntent), '買いたいかの質問を見分ける：' + (yes.filter((t) => !isBuyIntent(t)).join('／') || 'すべて'));
+ok(!no.some(isBuyIntent), '買いたいかではない質問は数えない：' + (no.filter(isBuyIntent).join('／') || 'すべて'));
+const sv = (...qs) => ({ ...base, surveys: [{ id: 'sx', project_id: 'pjs1', status: '使う', questions: qs.map((ja, i) => ({ id: 'q' + i, type: 'yesno', ja })) }], sresp: Array.from({ length: 10 }, (_, i) => ({ survey_id: 'sx', answers: Object.fromEntries(qs.map((_q, j) => ['q' + j, i < (j ? 4 : 9) ? 1 : 2])), created_at: '2026-12-01' })) });
+const big = (b) => { const x = buildReport(b).pages.find((p) => p.id === 'P2').stats[2]; return `${x.big}／${x.small}`; };
+ok(big(sv('日本に行ったことがありますか？')) === '—／購入意向の質問なし', '関係のない質問を「買いたい」と出さない：' + big(sv('日本に行ったことがありますか？')));
+ok(big(sv('日本に行ったことがありますか？', 'この商品を買ってみたいですか？')) === '40%／10名中4名が「買いたい」', '2つあれば買いたいかの質問を使う：' + big(sv('日本に行ったことがありますか？', 'この商品を買ってみたいですか？')));
+// 「確認済み」は、足りないものが0のときだけ
+ok(buildReport({ ...base, draft: { ...draft, status: '確認済み' } }).status === '確認済み', '足りないものが0なら確認済みのまま');
+ok(buildReport({ ...base, draft: { status: '確認済み', content: { ...draft.content, pages: {} } } }).status === '下書き', '確認済みのあとで文を消したら下書きに戻る');
+ok(statusOf('下書き', []) === '下書き' && statusOf(undefined, []) === '下書き', '下書きは自動では確認済みにならない');
 // PowerPoint（pptxgenjs がある環境だけ）
 // 12/13 の見直し（No.257）：調査の方法・回答が少ないときの注意・数字の出し方
 const p4 = m0.pages.find((p) => p.id === 'P4');

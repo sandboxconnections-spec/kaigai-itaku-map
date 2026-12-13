@@ -5,6 +5,7 @@
 // - 企業から受け取った写真は company_photos と非公開の置き場 company-assets（企業ごとのフォルダ）
 // 直す・書き出すのは運営（admin）だけ。日本エージェンシー（partner）は見るだけ（設計書9章の1）
 import { esc } from './worldmap.js';
+import { hasContact } from './contacts.js';
 import { SLIDES, blankV2, normalizeV2, draftV2, buildSales, fileNameOf, textsOf } from './sales22.js';
 import { renderSales } from './sales22_pptx.js';
 
@@ -14,7 +15,6 @@ const LSK_CP = 'kaigai-demo-company-photos';      // 企業の写真（デモ版
 const LSK_PU = 'kaigai-demo-photo-uses';
 const DEF_COLORS = ['#004CA1', '#FFF100', '#DE0816'];
 const KINDS = ['ロゴ', '商品', '工場', '使い方', 'その他'];
-const PII_RE = /[\w.+-]+@[\w-]+\.[\w.]+|(?:\+?\d[\d\s-]{8,}\d)/;
 const X = { ctx: null, project: null, data: null, company: null, products: [], row: null, v2: null, lang: 'ja', uses: [], cphotos: [], urls: {}, model: null, ready: true };
 const canEdit = () => !!(X.ctx.internal && X.ctx.internal());
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
@@ -93,13 +93,12 @@ function v2From(row) {
 }
 function textsToCheck(v) {
   // 連絡先（会社の窓口）と担当は、取引のために載せてよい。それ以外に人の連絡先は入れない
-  // 日付（YYYY-MM-DD）は電話番号に見えるので除く
-  const copy = { ...v, contact: [], cover: { ...v.cover, person: '', date: '' }, labels: {} };
-  return textsOf(copy).filter((t) => !/^\d{4}-\d{2}-\d{2}$/.test(t.trim()));
+  const copy = { ...v, contact: [], cover: { ...v.cover, person: '' }, labels: {} };
+  return textsOf(copy);
 }
 async function save() {
   readForm();
-  for (const l of ['ja', 'en']) if (textsToCheck(X.v2[l]).some((t) => PII_RE.test(t))) throw new Error(`${l === 'ja' ? '日本語版' : '英語版'}の「お問い合わせ」以外に、メールアドレスか電話番号のようなものが入っている。人の連絡先は入れない。`);
+  for (const l of ['ja', 'en']) if (textsToCheck(X.v2[l]).some((t) => hasContact(t))) throw new Error(`${l === 'ja' ? '日本語版' : '英語版'}の「お問い合わせ」以外に、メールアドレスか電話番号のようなものが入っている。人の連絡先は入れない。`);
   const content = { ...(X.row?.content || {}), v2: { ja: X.v2.ja, en: X.v2.en, status: X.v2.status } };
   const brand = readColors();
   const row = { project_id: X.project.id, country: X.project.country || '', product_id: X.row?.product_id || product()?.id || null, content, status: X.row?.status || '下書き', template_version: 'v2', brand_colors: brand };
@@ -160,6 +159,9 @@ async function deletePhoto(id) {
 /* ---------- 中身を作る・画面 ---------- */
 function rebuild() {
   X.model = buildSales({ ...X.data, project: X.project, company: X.company, product: product(), photoUses: X.uses, companyPhotos: X.cphotos, v: X.v2[X.lang], lang: X.lang, status: X.v2.status[X.lang], today: today() });
+  // 「確認済み」は、足りないもの（英語版は日本語のままも）が0のときだけ。あとで材料や文がなくなったら「下書き」に戻す（報告書と同じ決まり）
+  const left = X.model.missing.length + (X.lang === 'en' ? X.model.jaText.length + X.model.jaLeft.length : 0);
+  if (X.v2.status[X.lang] === '確認済み' && left) { X.v2.status[X.lang] = '下書き'; X.model.status = '下書き'; }
 }
 function readColors() {
   // 1つでも選んだら3つとも入れる（選んでいない場所は既定の色。場所＝役割がずれないように）

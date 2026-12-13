@@ -4,6 +4,9 @@
 const URL_ = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
+// 古い service_role（eyJ…）は Authorization にも付ける。新しい secret キー（sb_secret_…）は apikey だけで送る（Authorization に入れると断られる）
+export const keyHeaders = (key) => (key.startsWith('eyJ') ? { apikey: key, Authorization: `Bearer ${key}` } : { apikey: key });
+
 export function need(...names) {
   const miss = names.filter((n) => !process.env[n]);
   if (miss.length) { console.error(`環境変数が足りない: ${miss.join(', ')}`); process.exit(1); }
@@ -13,7 +16,7 @@ export async function rest(path, { method = 'GET', body, prefer } = {}) {
   const res = await fetch(`${URL_}/rest/v1/${path}`, {
     method,
     headers: {
-      apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json',
+      ...keyHeaders(KEY), 'Content-Type': 'application/json',
       ...(prefer ? { Prefer: prefer } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,

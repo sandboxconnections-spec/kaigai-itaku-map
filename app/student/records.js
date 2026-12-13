@@ -1,4 +1,6 @@
 import { cleanMeeting } from '../meeting.js';
+import { maskContacts } from '../contacts.js';
+export { maskContacts }; // 連絡先らしい文字を伏せる（データベースでも同じことをする。ここは画面に出す前の分）
 // C-7「記録する」の振り分けと下ごしらえ（画面を持たない部品。試験しやすいように分けている）
 // 学生に種類を選ばせない：写真・録音・文字・貼り付け・リンクを、ここで判定して入る先を決める
 
@@ -9,9 +11,11 @@ const MAIL_GREET = /(お世話になって(おり|い)ます|ご連絡ありが�
 const URL_ONLY = /^\s*(https?:\/\/\S+\s*)+$/i;
 
 // 種類の判定。戻り値：photo（現地の写真）／material（資料・見本の写真）／interview（聞き取り）／meeting（打ち合わせ）／mail（やり取り）／ai（AIとの会話）／link（リンク）／memo（メモ）
-// 打ち合わせの課題に取り組んでいるときの録音・メモは「打ち合わせ」にする（写真は今までどおり現地の写真）
+// 打ち合わせの課題に取り組んでいるときの録音・メモは「打ち合わせ」にする。写真だけなら現地の写真
+// 写真を付けても、打ち合わせの欄（meetingFilled）か録音があれば「打ち合わせ」にして、写真はその記録に付ける（入れた条件・次の一歩・録音を捨てない）
 // 机上調査の課題に取り組んでいるときの写真は、資料のスクリーンショットや見本の商品なので「資料・見本」にする（現地の写真にしない）
-export function classify({ text = '', hasAudio = false, photoCount = 0, taskKind = '' }) {
+export function classify({ text = '', hasAudio = false, photoCount = 0, taskKind = '', meetingFilled = false }) {
+  if (photoCount > 0 && taskKind === '打ち合わせ' && (meetingFilled || hasAudio)) return 'meeting';
   if (photoCount > 0) return taskKind === '机上調査' ? 'material' : 'photo';
   if (hasAudio) return taskKind === '打ち合わせ' ? 'meeting' : 'interview';
   const t = text.trim();
@@ -23,13 +27,6 @@ export function classify({ text = '', hasAudio = false, photoCount = 0, taskKind
 }
 
 export const LABEL = { photo: '現地の写真', material: '資料・見本（机上調査の写真）', interview: '聞き取り（録音つき）', meeting: '打ち合わせ（小売店・バイヤー）', mail: 'メール（やり取り）', ai: 'AIとの会話の記録', link: 'リンク', memo: 'メモ' };
-
-// 連絡先らしい文字を伏せる（データベースでも同じことをする。ここは画面に出す前の分）
-export function maskContacts(t) {
-  return String(t || '')
-    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/g, '［メール伏せ字］')
-    .replace(/\+?\d[\d\s().-]{8,}\d/g, '［電話伏せ字］');
-}
 
 // 取り込んだメールから、相手の名前・連絡先・署名を落とす
 // - 差出人・宛先・CC の行は消す（名前とアドレスが入るため）。件名と日付は残す

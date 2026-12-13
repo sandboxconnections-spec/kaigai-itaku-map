@@ -8,7 +8,7 @@ export const PAGES = [
   { id: 'P2', name: 'サマリー', need: '下の各ページの数字' },
   { id: 'P3', name: '事前調査（報告①）', need: '確認済みの机上調査・仮説3案' },
   { id: 'P4', name: '仮説と調査の方法（報告②）', need: '決めた仮説・調査計画' },
-  { id: 'P5', name: '購入意向と価格（報告③）', need: '聞き取り票（はい／いいえ・価格）' },
+  { id: 'P5', name: '購入意向と価格（報告③）', need: '聞き取り票（「買ってみたいか」のはい／いいえ・価格）' },
   { id: 'P6', name: '使う場面と評価（報告③）', need: '聞き取り票（場面・5段階）' },
   { id: 'P7', name: '仮説の検証（報告③）', need: '◯△× と根拠' },
   { id: 'P8', name: '店頭の競合商品（報告③）', need: '確認済みの値札・写真' },
@@ -31,12 +31,22 @@ const pct = (x) => `${Math.round(x * 100)}%`;
 function span(dates) { const d = dates.filter(Boolean).sort(); if (!d.length) return ''; const a = ym(d[0]), b = ym(d[d.length - 1]); if (a === b) return a; return d[0].slice(0, 4) === d[d.length - 1].slice(0, 4) ? `${a}〜${Number(d[d.length - 1].slice(5, 7))}月` : `${a}〜${b}`; }
 const srcOf = (what, dates, n) => { const t = [span(dates), n != null ? `n=${n}` : ''].filter(Boolean).join('・'); return `（出所）金沢大学の学生による${what}${t ? `（${t}）` : ''}`; };
 
+// 「買いたいか」をたずねる質問か。ここが違うと、企業に渡すサマリーに「◯名が買いたい」と誤って出るので、はっきり分かるものだけにする
+// ふだんの買い方（ふだん・よく・いつも買いますか）や、経験（買ったことがありますか）は、買いたい人の数に入れない
+const WANT = /(?:買|購入).{0,6}(?:たい|意向|おうと|しようと)|\b(?:would|want|like)\b.{0,24}\b(?:buy|purchase)\b/i;
+const IF = /(?:なら|たら|れば|くても|っても|この\S{1,12}?[をは、]).{0,24}(?:買|購入)/;
+const HABIT = /ふだん|普段|日ごろ|日頃|いつも|よく(?:買|購入)/;
+const NOT = /(?:買|購入).{0,12}(?:ことが|ことは|経験|理由)|買わな|買いたくな|\bever\b|have you (?:bought|purchased)/i;
+export const isBuyIntent = (ja) => { const t = String(ja || ''); return !NOT.test(t) && (WANT.test(t) || (IF.test(t) && !HABIT.test(t))); };
+// 「確認済み」は、足りないものが0のときだけ。確認済みにしたあとで文や材料がなくなったら「下書き」に戻す
+export const statusOf = (status, missing) => (status === '確認済み' && !missing.length ? '確認済み' : '下書き');
+
 // 聞き取り票の質問を、役割（購入意向・価格・場面・評価）で選ぶ
 function pickQuestions(surveys) {
   const qs = surveys.flatMap((s) => (s.questions || []).map((q) => ({ s, q })));
   const by = (re, type) => qs.find(({ q }) => (!type || q.type === type) && re.test(q.ja || ''));
   return {
-    buy: by(/買|購入|buy/i, 'yesno') || qs.find(({ q }) => q.type === 'yesno'),
+    buy: qs.find(({ q }) => q.type === 'yesno' && isBuyIntent(q.ja)),
     price: by(/いくら|価格|値段|円|バーツ|price/i, 'choice'),
     scene: by(/場面|どんな|料理|使い|どこで/i, 'choice'),
     scales: qs.filter(({ q }) => q.type === 'scale5'),
@@ -161,7 +171,7 @@ export function buildReport({ project, records = [], obs = [], plan = [], survey
     },
     smallN: SMALL_N,
   };
-  return { project: pages.P1, pages: out, missing, appendix: app, status: draft?.status || '下書き' };
+  return { project: pages.P1, pages: out, missing, appendix: app, status: statusOf(draft?.status, missing) };
 }
 // 調べ方ごとに、だれに・どこで・何件・いつ・何を確かめたか（報告書の P4 と営業資料の「調査の方法」で同じ数え方）
 export function researchMethods({ project, recs, fobs, resp }) {
