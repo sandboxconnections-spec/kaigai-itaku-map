@@ -57,6 +57,8 @@ export const VENUE_EN = { スーパー: 'Supermarket', 百貨店: 'Department st
 export const INTEREST_EN = { 高: 'High', 中: 'Medium', 低: 'Low' };
 const JP = /[぀-ヿ㐀-鿿！-～]/;
 const first = (t, n = 80) => String(t || '').split(/\r?\n/).map((x) => x.trim()).find(Boolean)?.slice(0, n) || '';
+// 入力欄の数：「1,200」「１２００」も数として読む（読めないものは null。黙って消えると、書いた人が気づけない）
+export const numOf = (x) => { const t = String(x ?? '').normalize('NFKC').replace(/[,\s]/g, ''); return t !== '' && Number.isFinite(Number(t)) ? Number(t) : null; };
 const dayOf = (r) => r.recorded_on || r.captured_at?.slice(0, 10) || r.created_at?.slice(0, 10) || '';
 const fill = (a, n, f) => { const out = [...(a || [])]; while (out.length < n) out.push(f()); return out.slice(0, n); };
 
@@ -166,7 +168,7 @@ export function draftV2({ project, company, product, records = [], obs = [], pla
     const rule = desk.filter((t) => /登録|ラベル|表示|FDA|認証|規制|関税/.test(t));
     v.market[0].bullets = fill(desk.filter((t) => !rule.includes(t)).slice(0, 2), 3, () => '');
     v.market[2].bullets = fill(rule.slice(0, 3), 3, () => '');
-    if (rule.length) { v.market[2].big = `${rule.length}つ`; v.market[2].small = 'そろえれば店頭に並べられる'; }
+    if (rule.length) { v.market[2].big = `${rule.length}件`; v.market[2].small = '調べた輸入・表示の決まり'; }
     if (P.P8.ok) {
       const ps = P.P8.prices.map((x) => x.value);
       v.market[1].big = `${P.P8.stores}店`; v.market[1].small = '店頭で棚を調べた店';
@@ -230,7 +232,7 @@ export function buildSales({ project, company = null, product = null, records = 
   const feats = v.features.filter((f) => (f.title || f.body || '').trim());
   S.S5 = { items: feats, photos: kindPh('商品', 3), ok: feats.length >= 2 };
   // S6 数字で見る特長（自社を1本目にして比べる）
-  const items = v.compare.items.filter((x) => (x.label || '').trim() && x.value !== '' && Number.isFinite(Number(x.value))).map((x) => ({ label: x.label, value: Number(x.value) }));
+  const items = v.compare.items.filter((x) => (x.label || '').trim() && numOf(x.value) != null).map((x) => ({ label: x.label, value: numOf(x.value) }));
   S.S6 = { title: v.compare.title, unit: v.compare.unit, items, big: v.compare.big, bigLabel: v.compare.bigLabel, points: v.compare.points.filter(Boolean), note: v.compare.note, ok: items.length >= 2 };
   // S7 使い方
   const uses = v.uses.filter((u) => (u.title || '').trim());
@@ -248,7 +250,7 @@ export function buildSales({ project, company = null, product = null, records = 
   S.S11 = { cols: mk, conclusion: v.marketConclusion, src: v.marketSrc, ok: mk.filter((m) => m.bullets.length || m.big).length >= 2 };
   // S12 競合の商品との違い：◯△× の表と、店頭の価格（自社の予定の価格を強い色で）
   const vrows = v.versus.rows.filter((r) => (r[0] || '').trim());
-  const own = v.ownPrice !== '' && Number.isFinite(Number(v.ownPrice)) ? Number(v.ownPrice) : null;
+  const own = numOf(v.ownPrice);
   const prices = P.P8.prices.slice(0, own != null ? 5 : 6).map((x) => ({ label: tr(x.label), value: x.value }));
   S.S12 = { names: v.versus.names, rows: vrows, prices: own != null ? [{ label: en ? `${v.versus.names[0] || 'Ours'} (planned)` : `${v.versus.names[0] || '自社'}（予定）`, value: own, own: true }, ...prices] : prices, currency: P.P8.currency, median: P.P8.median, own,
     src: P.P8.ok ? src(en ? 'store checks' : '店頭調査', fobs.map(dayOf), null, en ? `${P.P8.stores} stores` : `${P.P8.stores}店`) : '', ok: vrows.length >= 2 || prices.length >= 2 };
@@ -304,15 +306,20 @@ export function buildSales({ project, company = null, product = null, records = 
   const contact = v.contact.filter(([, x]) => (x || '').trim());
   S.S21 = { rows: contact, logo, ok: contact.length >= 2 };
 
+  // 自動の文に使う数：0のものは書かない。「現地で」は、店頭・消費者・小売店の記録があるときだけ（机上調査は入れない）
+  const nTalk = nCons || cons.length;
+  const field = [nTalk && (en ? `${nTalk} consumers` : `消費者${nTalk}名`), P.P8.stores && (en ? `${P.P8.stores} stores` : `店頭${P.P8.stores}店`), meets.length && (en ? `${meets.length} retailers` : `小売店${meets.length}件`)].filter(Boolean);
+  const fieldDates = [...fobs, ...cons, ...meets].map(dayOf).concat(resp.map((r) => r.created_at?.slice(0, 10)));
+  const nexts = meets.filter((m) => (m.next_step?.what || '').trim()).length;
   // 結論の1文（太字の行）：人が書いたもの。なければデータから作る（auto）
   const autoMsg = {
     S12: S.S12.median != null && own != null ? (en ? `Planned price ${own} ${S.S12.currency} vs. a shelf median of {{${S.S12.median} ${S.S12.currency}}}` : `店頭の競合の価格の中央値は{{${S.S12.median}${S.S12.currency}}}。予定の価格は${own}${S.S12.currency}`) : '',
     S13: S.S13.ok ? (en ? `We checked {{${S.S13.n} products in ${S.S13.stores} stores}} in ${where}` : `${where}の{{${S.S13.stores}店・${S.S13.n}商品}}の棚と価格を調べた`) : '',
-    S14: method.length ? (en ? `We checked the market on the ground: {{${nCons} consumers, ${P.P8.stores} stores and ${meets.length} retailers}}` : `消費者${nCons}名・店頭${P.P8.stores}店・小売店${meets.length}件を、{{${sp(allDates)}に現地で確かめた}}`) : '',
+    S14: field.length ? (en ? `We checked the market on the ground: {{${field.join(', ').replace(/, ([^,]*)$/, ' and $1')}}}` : `${field.join('・')}を、{{${sp(fieldDates)}に現地で確かめた}}`) : '',
     S15: buy ? (en ? `{{${buy.yes} of ${buy.n} (${pct(buy.rate)})}} said they would buy it` : `${buy.n}名のうち{{${buy.yes}名（${pct(buy.rate)}）が「買いたい」}}`) : '',
-    S16: top ? (en ? `The highest score was {{${S.S16.top.label}}} (${top.mean} of 5)` : `評価がいちばん高いのは{{「${S.S16.top.label}」（5段階で${top.mean}）}}`) : '',
+    S16: top && scales.length === 1 ? (en ? `They gave {{${S.S16.top.label}}} ${top.mean} out of 5` : `{{「${S.S16.top.label}」は5段階で${top.mean}}}`) : top ? (en ? `The highest score was {{${S.S16.top.label}}} (${top.mean} of 5)` : `評価がいちばん高いのは{{「${S.S16.top.label}」（5段階で${top.mean}）}}`) : '',
     S17: meets.length ? (en ? `{{${high} of ${meets.length}}} retailers showed high interest` : `打ち合わせ${meets.length}件のうち{{${high}件が「取り扱いたい：高」}}`) : '',
-    S18: meets.length ? (en ? `We met {{${meets.length} retailers}}, with next steps agreed` : `小売店${meets.length}件と打ち合わせ、{{次の一歩も決めた}}`) : '',
+    S18: meets.length ? (en ? `We met {{${meets.length} retailers}}${nexts ? `, with next steps set for ${nexts === meets.length ? 'all of them' : nexts}` : ''}` : `小売店{{${meets.length}件と打ち合わせ}}${nexts ? `、${nexts === meets.length ? 'すべて' : `うち${nexts}件`}で{{次の一歩も決めた}}` : 'をした'}`) : '',
   };
   const out = SLIDES.map((s) => {
     const d = S[s.id] || { ok: true };

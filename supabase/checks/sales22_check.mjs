@@ -2,9 +2,9 @@
 // 見本のデータ（dev-data/projects_sample.json・companies_sample.json・架空）から中身を作り、pptxgenjs があれば PowerPoint も作る
 import fs from 'fs';
 import { createRequire } from 'module';
-import { SLIDES, blankV2, normalizeV2, draftV2, buildSales, fileNameOf, shortQ } from '../../app/sales22.js';
+import { SLIDES, blankV2, normalizeV2, draftV2, buildSales, fileNameOf, shortQ, numOf } from '../../app/sales22.js';
 import { renderSales } from '../../app/sales22_pptx.js';
-import { palette, contrast, onColor } from '../../app/pptx_kit.js';
+import { palette, contrast, onColor, imgSize, coverOpts, containOpts } from '../../app/pptx_kit.js';
 let ng = 0;
 const ok = (c, m) => { if (!c) ng++; console.log((c ? 'OK ' : 'NG ') + m); };
 const d = JSON.parse(fs.readFileSync(new URL('../../dev-data/projects_sample.json', import.meta.url)));
@@ -53,6 +53,25 @@ const ven2 = { ...ven, labels: Object.fromEntries(e1.jaLeft.map((t) => [t, 'EN']
 const e2 = buildSales({ ...data, v: ven2, lang: 'en' });
 ok(e2.jaLeft.length === 0, '辞書に英語を入れると「日本語のまま」は0');
 ok(Object.fromEntries(e2.slides.map((s) => [s.id, s])).S17.shops[0].venue === 'Supermarket', '売り場の種類は英語に置きかえる（スーパー→Supermarket）');
+// 自動の文は、データにあることだけを言う
+const msgOf = (x, id) => buildSales({ ...data, v: vja, ...x }).slides.find((s) => s.id === id).msg;
+const noNext = d.records.map((r) => ({ ...r, next_step: null }));
+ok(/すべてで\{\{次の一歩も決めた/.test(S.S18.msg) && !/次の一歩/.test(msgOf({ records: noNext }, 'S18')), '「次の一歩も決めた」は、次の一歩が記録にあるときだけ：' + msgOf({ records: noNext }, 'S18'));
+const firstMeet = d.records.find((r) => r.project_id === 'pjs1' && r.kind === '打ち合わせ' && r.status === '確認済み');
+ok(/うち1件で/.test(msgOf({ records: d.records.map((r) => (r === firstMeet ? { ...r, next_step: null } : r)) }, 'S18')), '一部だけなら「うち1件で」と書く');
+ok(msgOf({ records: d.records.filter((r) => r.kind === '机上調査'), obs: [], sresp: [] }, 'S14') === '', '机上調査だけのときは「現地で確かめた」と書かない');
+ok(!/0名|0店|0件/.test(msgOf({ obs: [] }, 'S14')), '0のものは書かない：' + msgOf({ obs: [] }, 'S14'));
+ok(!/そろえれば/.test(JSON.stringify(vja.market)), '下書きは「そろえれば店頭に並べられる」と言い切らない：' + vja.market[2].big + vja.market[2].small);
+ok(!/いちばん高い/.test(S.S16.msg) === (S.S16.scales.length === 1), '評価の項目が1つだけなら「いちばん高い」と書かない：' + S.S16.msg);
+// 入力欄の数
+ok(numOf('1,200') === 1200 && numOf('１２００') === 1200 && numOf('') === null && numOf('約100') === null, '「1,200」「１２００」も数として読む');
+ok(Object.fromEntries(buildSales({ ...data, v: { ...vja, ownPrice: '1,200' } }).slides.map((s) => [s.id, s])).S12.own === 1200, '自社の予定の価格「1,200」が消えない');
+// 写真の縦横
+const PNG_2x4 = 'data:image/png;base64,' + Buffer.from('89504e470d0a1a0a0000000d49484452000000020000000408020000', 'hex').toString('base64');
+const JPG_300x500 = 'data:image/jpeg;base64,' + Buffer.from('ffd8ffe000104a46494600010100000100010000ffc0001108' + '01f4' + '012c' + '03012200021101031101', 'hex').toString('base64');
+ok(JSON.stringify(imgSize(PNG_2x4)) === '{"w":2,"h":4}' && JSON.stringify(imgSize(JPG_300x500)) === '{"w":300,"h":500}' && imgSize('x') === null, '写真のもとの縦横を読む（PNG・JPEG）');
+const ct = containOpts(PNG_2x4, 10, 1, 2, 1, 'right');
+ok(ct.w === 0.5 && ct.h === 1 && ct.x === 11.5 && coverOpts(PNG_2x4, 0, 0, 3, 1).w === 0.5, 'ロゴは伸ばさずに枠へ収める・写真はもとの縦横を渡す');
 // 色
 const pl = palette(['#1F6F4A', 'nothex', '#F2C14E']);
 ok(pl.main === '1F6F4A' && pl.mark === 'F2C14E', '企業の色：正しくない色は捨てる');
@@ -69,6 +88,14 @@ if (PptxGen) {
   const xml = (await Promise.all(Object.keys(z.files).filter((f) => /slides\/slide\d+\.xml$/.test(f)).map((f) => z.file(f).async('string')))).join('');
   ok(!/s\/a\.jpg|cs4\/logo|supabase|token=/.test(xml), '資料の中に写真の置き場所・URL がない');
   ok(!/20代男性・学生|見本 太郎|見本 次郎/.test(xml), '資料の中に未確認の記録・人の名前がない');
+  const p2 = await renderSales(PptxGen, buildSales({ ...data, v: vja, photoUses: uses, companyPhotos: cps }), { images: { 's/a.jpg': PNG_2x4, 'cs4/logo.png': PNG_2x4 } }).write({ outputType: 'nodebuffer' });
+  const z2 = await JSZip.loadAsync(p2); const s13 = await z2.file('ppt/slides/slide13.xml').async('string');
+  const rects = (s13.match(/<a:srcRect[^>]*>/g) || []); ok(rects.length === 1 && Number(rects[0].match(/ t="(\d+)"/)[1]) > 30000, '縦長の写真は上下を切って置く（伸ばさない）：' + rects[0]);
+  const pe = await JSZip.loadAsync(await renderSales(PptxGen, buildSales({ ...data, v: { ...ven2, msgs: Object.fromEntries(SLIDES.map((s) => [s.id, 'Key message'])) }, lang: 'en' }), { draftMark: false }).write({ outputType: 'nodebuffer' }));
+  const enText = (await Promise.all(Object.keys(pe.files).filter((f) => /slides\/slide\d+\.xml$/.test(f)).map((f) => pe.file(f).async('string')))).join('').match(/<a:t>[^<]*<\/a:t>/g).join('');
+  ok(!/[（）：・]/.test(enText), '英語の資料に、日本語の記号（（）：・）が残らない');
+  const all2 = (await Promise.all(Object.keys(z2.files).filter((f) => /(notesSlides|slides)\/[a-zA-Z]+\d+\.xml$|docProps\/.*\.xml$/.test(f)).map((f) => z2.file(f).async('string')))).join('');
+  ok(!/社内ツール|in-house tool|PptxGenJS<\/dc:creator>|ページに書く/.test(all2), '発表者ノートと作成者の欄に、社内向けの言葉・部品の名前がない');
   ok(/<c:chart /.test(xml) || Object.keys(z.files).some((f) => /charts\/chart\d+\.xml$/.test(f)), 'グラフは PowerPoint の中で直せるグラフ');
 } else console.log('-- pptxgenjs がないので、PowerPoint の確かめは飛ばした');
 console.log(ng ? `NG ${ng}件` : 'すべて OK');

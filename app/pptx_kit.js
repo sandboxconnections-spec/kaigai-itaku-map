@@ -31,11 +31,36 @@ export function palette(brand = []) {
   };
 }
 
-export function makeKit(pres, { font, C }) {
+// 写真のもとの縦横（PNG・JPEG の頭の部分から読む。分からなければ null）
+export function imgSize(data) {
+  const m = /^data:image\/(png|jpe?g);base64,(.*)$/s.exec(String(data || '')); if (!m) return null;
+  let b; try { b = atob(m[2]); } catch { return null; }
+  const u16 = (i) => (b.charCodeAt(i) << 8) | b.charCodeAt(i + 1);
+  if (m[1] === 'png') { const w = u16(16) * 65536 + u16(18), h = u16(20) * 65536 + u16(22); return w && h ? { w, h } : null; }
+  for (let i = 2; i + 9 < b.length && b.charCodeAt(i) === 0xff;) {
+    const k = b.charCodeAt(i + 1);
+    if (k >= 0xc0 && k <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(k)) { const h = u16(i + 5), w = u16(i + 7); return w && h ? { w, h } : null; }
+    i += 2 + u16(i + 2);
+  }
+  return null;
+}
+// 写真を枠いっぱいに置く（はみ出す分は切る）。pptxgenjs は w・h を「もとの縦横」として計算するので、枠の大きさを渡すと写真が伸びる
+export function coverOpts(data, x, y, w, h) { const z = imgSize(data); return z ? { data, x, y, w: z.w / z.h, h: 1, sizing: { type: 'cover', w, h } } : { data, x, y, w, h }; }
+// ロゴを枠の中に収める（切らない・伸ばさない）。align：'left' | 'right'
+export function containOpts(data, x, y, w, h, align = 'left') {
+  const z = imgSize(data); if (!z) return { data, x, y, w, h };
+  const k = Math.min(w / z.w, h / z.h); const iw = z.w * k, ih = z.h * k;
+  return { data, x: align === 'right' ? x + w - iw : x, y: y + (h - ih) / 2, w: iw, h: ih };
+}
+
+export function makeKit(pres, { font, C, en = false }) {
   const FONT = font;
+  // 英語の資料では、型の中の日本語の記号（（）・：）を半角にする
+  const ascii = (t) => (en ? t.replace(/\s*（/g, ' (').replace(/）/g, ')').replace(/：/g, ': ').replace(/・/g, ', ').trimStart() : t);
   const cf = { catAxisLabelFontFace: FONT, valAxisLabelFontFace: FONT, dataLabelFontFace: FONT, legendFontFace: FONT, titleFontFace: FONT };
   // 文：配列なら1行ずつ。"**太字**" と "{{主の色}}" と "<<強い色>>" を使える
-  function runs(str, base) {
+  function runs(str0, base) {
+    const str = ascii(str0);
     const out = []; const re = /(\*\*[^*]+\*\*|\{\{[^}]+\}\}|<<[^>]+>>)/g; let last = 0, m;
     const push = (t, o) => { if (t) out.push({ text: t, options: { ...base, ...o } }); };
     while ((m = re.exec(str))) {
@@ -129,7 +154,7 @@ export function makeKit(pres, { font, C }) {
   }
   // 写真：data があれば埋め込み、なければ点線の枠（何の写真を入れるか）
   function photo(s, o) {
-    if (o.data) s.addImage({ data: o.data, x: o.x, y: o.y, w: o.w, h: o.h, sizing: { type: 'cover', w: o.w, h: o.h }, altText: o.alt || o.label || '' });
+    if (o.data) s.addImage({ ...coverOpts(o.data, o.x, o.y, o.w, o.h), altText: o.alt || o.label || '' });
     else {
       s.addShape(pres.shapes.RECTANGLE, { x: o.x, y: o.y, w: o.w, h: o.h, fill: { color: C.gray }, line: { color: '9CA3AF', width: 0.75, dashType: 'dash' } });
       T(s, [o.empty || '写真', o.label || ''], { x: o.x + 0.08, y: o.y, w: o.w - 0.16, h: o.h, size: 10, color: C.sub, align: 'center', valign: 'middle', gap: 2 });

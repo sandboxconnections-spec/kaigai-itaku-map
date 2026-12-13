@@ -16,7 +16,7 @@ export function renderReport(PptxGen, model, { draftMark = true, images = {} } =
   pres.layout = 'LAYOUT_WIDE';
   pres.theme = { headFontFace: FONT, bodyFontFace: FONT };
   pres.title = `${model.project.client} 海外調査報告書`;
-  pres.company = 'SandBoxConnections';
+  pres.company = 'SandBoxConnections'; pres.author = 'SandBoxConnections';
   const K = makeKit(pres, { font: FONT, C });
   const { T, rect, card, kpi, chartHead, bars, donut, table, quote, chevrons } = K;
   let page = 0;
