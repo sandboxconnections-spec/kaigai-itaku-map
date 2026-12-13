@@ -27,7 +27,7 @@
 //   - モデルは PASSAGE と同じ claude-haiku-4-5
 //
 //  要る秘密（Edge Functions の Secrets。値はチャットに貼らない）：ANTHROPIC_API_KEY（任意：BRIEF_MONTHLY_LIMIT）
-//  自動で入るもの：SUPABASE_URL・SUPABASE_ANON_KEY
+//  自動で入るもの：SUPABASE_URL・SUPABASE_PUBLISHABLE_KEYS（古い形式の SUPABASE_ANON_KEY でも動く）
 // ============================================================================
 
 const corsHeaders = {
@@ -115,12 +115,20 @@ export class HttpError extends Error {
 type Env = { get(k: string): string | undefined };
 type Fetch = typeof fetch;
 
+// 鍵の読み方：新しい形式（Supabase が自動で入れる、名前つきの JSON）があれば先に使い、無ければ古い形式を使う。どちらの形式でも動く
+const namedKey = (env: Env, name: string): string | undefined => {
+  try { const o = JSON.parse(env.get(name) || "{}") ?? {}; return [o.default, ...Object.values(o)].find((v) => typeof v === "string" && v !== "") as string | undefined; } catch { return undefined; }
+};
+const publicKey = (env: Env) => namedKey(env, "SUPABASE_PUBLISHABLE_KEYS") || env.get("SUPABASE_ANON_KEY");
+// 利用者のログインの印ではなく、公開キーそのものが送られてきたか（新しい形式の鍵は sb_ で始まる）
+const isPublicKey = (env: Env, token: string) => token.startsWith("sb_") || token === env.get("SUPABASE_ANON_KEY");
+
 // ログインしたメンバーか学生かを、本体のデータベースの can_use_ocr() で確かめる（利用者のトークンのまま。強い鍵は使わない）
 export async function requireMember(req: Request, env: Env, f: Fetch) {
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  const url = env.get("SUPABASE_URL"), anon = env.get("SUPABASE_ANON_KEY");
-  if (!url || !anon) throw new HttpError(500, "SUPABASE_URL / SUPABASE_ANON_KEY がありません。");
-  if (!token || token === anon) throw new HttpError(401, "ログインが必要です（公開キー単体では実行できません）。");
+  const url = env.get("SUPABASE_URL"), anon = publicKey(env);
+  if (!url || !anon) throw new HttpError(500, "SUPABASE_URL か、公開キー（SUPABASE_PUBLISHABLE_KEYS / SUPABASE_ANON_KEY）がありません。");
+  if (!token || isPublicKey(env, token)) throw new HttpError(401, "ログインが必要です（公開キー単体では実行できません）。");
   const r = await f(`${url}/rest/v1/rpc/can_use_ocr`, {
     method: "POST",
     headers: { apikey: anon, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -136,7 +144,7 @@ export async function requireMember(req: Request, env: Env, f: Fetch) {
 export async function requireStaff(token: string, env: Env, f: Fetch, what = "営業資料の下訳") {
   const r = await f(`${env.get("SUPABASE_URL")}/rest/v1/rpc/is_member`, {
     method: "POST",
-    headers: { apikey: env.get("SUPABASE_ANON_KEY")!, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    headers: { apikey: publicKey(env)!, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: "{}",
   });
   if (!r.ok || (await r.json()) !== true) throw new HttpError(403, `${what}は、メンバーだけが使えます。`);
@@ -343,7 +351,7 @@ export function assembleBrief(content: Block[], internal: Overview[] = []) {
   }
   return { blocks, sources, queries, errors };
 }
-const rest = (env: Env, token: string, extra: Record<string, string> = {}) => ({ apikey: env.get("SUPABASE_ANON_KEY")!, Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...extra });
+const rest = (env: Env, token: string, extra: Record<string, string> = {}) => ({ apikey: publicKey(env)!, Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...extra });
 async function briefsThisMonth(token: string, env: Env, f: Fetch) {
   const r = await f(`${env.get("SUPABASE_URL")}/rest/v1/rpc/research_briefs_this_month`, { method: "POST", headers: rest(env, token), body: "{}" });
   if (r.status === 404) throw new HttpError(503, "概況ブリーフの表がまだありません。管理者が supabase/v18_research_briefs.sql を流すと使えます。");
@@ -538,7 +546,7 @@ export async function handle(req: Request, env: Env = Deno.env, f: Fetch = fetch
     if (!image && typeof body.storage_path === "string") {
       // 後方互換：本体のバケット product-images から、利用者の権限のまま読む
       const path = body.storage_path.split("/").map(encodeURIComponent).join("/");
-      const r = await f(`${env.get("SUPABASE_URL")}/storage/v1/object/authenticated/product-images/${path}`, { headers: { apikey: env.get("SUPABASE_ANON_KEY")!, Authorization: `Bearer ${token}` } });
+      const r = await f(`${env.get("SUPABASE_URL")}/storage/v1/object/authenticated/product-images/${path}`, { headers: { apikey: publicKey(env)!, Authorization: `Bearer ${token}` } });
       if (!r.ok) throw new HttpError(404, "写真が見つかりません。");
       image = b64(new Uint8Array(await r.arrayBuffer()));
       media = body.storage_path.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";

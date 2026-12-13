@@ -3,6 +3,8 @@
 const CFG = window.APP_CONFIG || {};
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const jdate = (iso) => { if (!iso) return ''; const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number); return `${y}年${m}月${d}日`; };
+// 公開キー：古い形式（eyJ…）は Authorization にも付ける。新しい形式（sb_publishable_…）は apikey だけ（Authorization に入れると断られる）
+const keyHeaders = (k) => (k.startsWith('eyJ') ? { apikey: k, Authorization: `Bearer ${k}` } : { apikey: k });
 const main = document.getElementById('main');
 
 const DEMO = {
@@ -34,7 +36,7 @@ const fail = (t) => { main.innerHTML = `<div class="err"><p><b>${esc(t)}</b></p>
   if (!/^[A-Za-z0-9_-]{30,64}$/.test(token)) { fail('リンクが正しくありません。'); return; }
   if (!CFG.supabaseUrl || !CFG.supabaseAnonKey) { fail('ページの準備ができていません。'); return; }
   try {
-    const r = await fetch(`${CFG.supabaseUrl}/rest/v1/rpc/project_progress`, { method: 'POST', headers: { apikey: CFG.supabaseAnonKey, Authorization: `Bearer ${CFG.supabaseAnonKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: token }) });
+    const r = await fetch(`${CFG.supabaseUrl}/rest/v1/rpc/project_progress`, { method: 'POST', headers: { ...keyHeaders(CFG.supabaseAnonKey), 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: token }) });
     if (!r.ok) throw new Error(String(r.status));
     const d = await r.json();
     if (!d) { fail('このリンクは期限が切れたか、使えなくなっています。'); return; }

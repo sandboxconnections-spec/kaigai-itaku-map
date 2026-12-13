@@ -761,3 +761,10 @@ partner: 卸値を足す = 断られた（row-level security）
 - `scripts/lib.mjs`：鍵が `eyJ` で始まる古い形式なら今までどおり、新しい形式（`sb_secret_`）なら `apikey` だけで送る（`student-accounts`・`migrate_from_passage.mjs` と同じ決まり）。今入っている鍵は古い形式なので、動きは変わらない
 - 確かめ：`node supabase/checks/lib_key_check.mjs` 4項目 OK（にせの鍵と通信）。**本物の新しい鍵ではまだ試していない**
 - 残り（鍵を入れ替える日にまとめてやる）：GitHub の `SUPABASE_SERVICE_ROLE_KEY` を新しい形式へ、画面の公開キー（`app/config.js`）を新しい形式へ、関数3つ（`ocr-extract`・`student-accounts`・`web-push`）が読む `SUPABASE_ANON_KEY`・`SUPABASE_SERVICE_ROLE_KEY` を `SUPABASE_PUBLISHABLE_KEYS`・`SUPABASE_SECRET_KEYS` へ。そのあとで古い形式を止める
+
+## 2026-12-13 関数3つと企業向けページを新しい形式の鍵でも動くように（花田さん側・**12/22 の入れ替えの日に main へ入れる**）
+
+- 関数 `ocr-extract`・`student-accounts`・`web-push`：新しい形式の鍵（`SUPABASE_PUBLISHABLE_KEYS`・`SUPABASE_SECRET_KEYS`。Supabase が自動で入れる、名前つきの JSON）があれば先に使い、無ければ今までの `SUPABASE_ANON_KEY`・`SUPABASE_SERVICE_ROLE_KEY` を使う。公開キーだけでは呼べない決まりは、新しい形式でも同じ
+- 企業向けの進み具合のページ（`app/share.js`）：公開キーを `Authorization` にも付けていたので、公開キーだけを新しくすると開けなくなる所だった → 新しい形式なら `apikey` だけで送る
+- 確かめ：`node --experimental-transform-types supabase/checks/api_keys_check.ts` 29項目 OK（古い形式だけ・新しい形式だけ・両方・新しい方が壊れている）。今までの関数の試験4本は、直す前と後で結果が同じ。**本物の新しい鍵と、本番の関数ではまだ試していない**
+- 本番：まだ（12/22 に関数3つを貼り替えて Deploy → GitHub の鍵 → 画面の公開キーの順）。関数3つをそれまでに直すときは、花田さんに一声かける
