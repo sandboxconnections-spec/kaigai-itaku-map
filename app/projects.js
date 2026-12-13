@@ -5,6 +5,7 @@ import { surveyBoxHtml, openSurveyEditor, downloadCsv } from './surveys.js';
 import { assemble, openReport } from './report.js';
 import { openShares } from './shares.js';
 import { curFY, norm, groupByCompany, surveyLabel, pickerHtml } from './company_pick.js';
+import { VENUES, INTEREST, COND, NEXT, CONSENT, cleanMeeting, meetingSummary } from './meeting.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const LEAD = ['問い合わせ', '個別相談', '提案・見積', '契約'];
@@ -39,7 +40,7 @@ const STD_TASKS = [
 ];
 
 // 調査計画と調査の記録（v8）。記録は3種類だけ：インタビュー／店頭調査／机上調査
-const RKINDS = ['インタビュー', '店頭調査', '机上調査', 'やり取り']; // やり取り＝企業・インポーターとのメール（調査アプリから入る）
+const RKINDS = ['インタビュー', '店頭調査', '机上調査', 'やり取り', '打ち合わせ']; // やり取り＝企業・インポーターとのメール（調査アプリから入る）／打ち合わせ＝小売店・バイヤーとの打ち合わせ（v33）
 const RTARGETS = ['消費者', '小売店・バイヤー', '輸入業者・卸', '飲食店・ホテル', '企業・団体', '行政・公的機関'];
 const DECK = ['国の概況', '使用シーン', 'ペルソナ', 'ターゲット市場', '競合・価格', '販路・取扱条件', '展示会', '規制・法律'];
 const REC_ST = ['未確認', '確認済み', '差し戻し'];
@@ -462,7 +463,7 @@ function recView() {
     <td>${r.recorded_on ? md(r.recorded_on) : '—'}</td>
     ${pid ? '' : `<td><button class="linkish" data-recpid="${esc(r.project_id)}">${esc(pp.client_name || '')}</button>${pp.id ? `<br><small>${esc(surveyLabel(pp, null))}</small>` : ''}</td>`}
     <td>${esc(r.kind)}${r.target ? `<br><small>${esc(r.target)}</small>` : ''}</td>
-    <td>${esc([r.city, r.place].filter(Boolean).join('・') || '—')}${r.respondent ? `<br><small>${esc(r.respondent)}</small>` : ''}</td>
+    <td>${esc([r.city, r.place].filter(Boolean).join('・') || '—')}${r.respondent ? `<br><small>${esc(r.respondent)}</small>` : ''}${r.kind === '打ち合わせ' && meetingSummary(r) ? `<br><small class="mtg">${esc(meetingSummary(r))}</small>` : ''}</td>
     <td class="fnd">${r.product ? `<b>${esc(r.product)}</b>${r.price != null ? ` ${esc(r.price)} ${esc(r.currency)}` : ''}<br>` : ''}${esc((r.findings || '').slice(0, 140))}${(r.findings || '').length > 140 ? '…' : ''}</td>
     <td>${esc(r.deck_section || '—')}${P.riReady && itemOf(r) ? `<br><small class="rmlbl">報告書：${esc((P.ritems.find((x) => x.id === itemOf(r)) || {}).name || '')}${r.report_item_id ? '' : '（推定）'}</small>` : ''}</td>
     <td><span class="tag ${r.source === 'PASSAGE' || r.source === '調査アプリ' ? 'fit3' : ''}">${esc(r.source)}</span></td>
@@ -536,7 +537,7 @@ function openDetail(pid) {
     <div class="row"><button type="button" class="chip" data-dadd="${esc(pid)}">＋ 別の年度・国の調査を足す</button></div>
     <h3 class="dsec">${esc(surveyLabel(p, co))}の調査</h3>
     <p class="dmeta">${[prog, p.industry, p.product_name].filter(Boolean).map(esc).join('｜')}</p>
-    <div class="row dact"><button class="btn primary" data-dedit="${esc(pid)}">編集する</button>${RUN.includes(p.stage) || g.items ? `<button class="btn" data-drec="${esc(pid)}">調査の記録（${g.done}/${g.goal}件）</button>` : ''}${/^https?:\/\//.test(p.report_url || '') ? `<a class="btn" href="${esc(p.report_url)}" target="_blank" rel="noopener">報告書・資料を開く</a>` : ''}${RUN.includes(p.stage) || p.stage === '納品完了' ? `<button class="btn" data-ddeck="${esc(pid)}">営業資料（日・英）</button>` : ''}<button class="btn" data-dbrief="${esc(pid)}">概況ブリーフ（AI）</button></div>
+    <div class="row dact"><button class="btn primary" data-dedit="${esc(pid)}">編集する</button>${RUN.includes(p.stage) || g.items ? `<button class="btn" data-drec="${esc(pid)}">調査の記録（${g.done}/${g.goal}件）</button>` : ''}${/^https?:\/\//.test(p.report_url || '') ? `<a class="btn" href="${esc(p.report_url)}" target="_blank" rel="noopener">報告書・資料を開く</a>` : ''}${RUN.includes(p.stage) || p.stage === '納品完了' ? `<button class="btn" data-ddeck="${esc(pid)}">営業資料（日・英）</button>` : ''}${P.ctx.internal() && (RUN.includes(p.stage) || p.stage === '納品完了') ? `<button class="btn" data-dphoto="${esc(pid)}">写真を選ぶ（報告書・営業資料）</button>` : ''}<button class="btn" data-dbrief="${esc(pid)}">概況ブリーフ（AI）</button></div>
     <div class="dgrid">
       <section class="dmap" aria-label="調査した国"><svg id="dtWorld" class="wmap" preserveAspectRatio="xMidYMid slice" role="img" aria-label="調査した国：${esc(ctys.join('、') || '未記入')}"></svg>
         <p class="legend">調査した国：<b>${esc(ctys.join('、') || '未記入')}</b>${p.city ? `（${esc(p.city)}）` : ''}</p></section>
@@ -569,6 +570,7 @@ function openDetail(pid) {
       const rc = e.target.closest('[data-drec]'); if (rc) { d.close(); P.view = 'rec'; P.recPid = rc.dataset.drec; render(); document.querySelector('.pviews')?.scrollIntoView({ block: 'start' }); return; }
       const og = e.target.closest('[data-ovgo]'); if (og) { d.close(); goOv(og.dataset.ovgo); }
       const bf = e.target.closest('[data-dbrief]'); if (bf) { const pj = proj(bf.dataset.dbrief); d.close(); import('./brief.js').then((m) => m.openBriefs(P.ctx, pj, countriesOf(pj))).catch((err) => alertNote('概況ブリーフを開けなかった：' + err.message)); }
+      const ph = e.target.closest('[data-dphoto]'); if (ph) { const pj = proj(ph.dataset.dphoto); d.close(); import('./photo_pick.js').then((m) => m.openPhotoPick(P.ctx, pj, { records: recsOf(pj.id), obs: P.obs.filter((o) => o.project_id === pj.id) })).catch((err) => alertNote('写真を開けなかった：' + err.message)); return; }
       const dk = e.target.closest('[data-ddeck]'); if (dk) { const pj = proj(dk.dataset.ddeck); d.close(); import('./deck.js').then((m) => m.openDeck(P.ctx, pj, recsOf(pj.id), countriesOf(pj))).catch((err) => alertNote('営業資料を開けなかった：' + err.message)); }
     });
   }
@@ -873,17 +875,18 @@ function openRecord(id, pid, preset = {}) {
     <div class="wide"><label class="f" for="rcPidCo">参加企業（必須・年度と国は右で選ぶ）</label>${pickerHtml({ id: 'rcPid', projects: cands, companies: P.companies, value: r.project_id, required: true })}</div>
     <div class="wide"><label class="f" for="rcPlan">調査計画のどの項目か</label><select id="rcPlan">${planOpts(r.project_id, r.plan_item_id)}</select></div>
     <div><label class="f" for="rcKind">種類</label><select id="rcKind">${opts(RKINDS, r.kind)}</select></div>
-    <div data-show="インタビュー 店頭調査"><label class="f" for="rcTarget">相手</label><select id="rcTarget"><option value="">—</option>${opts(RTARGETS, r.target)}</select></div>
+    <div data-show="インタビュー 店頭調査 打ち合わせ"><label class="f" for="rcTarget">相手</label><select id="rcTarget"><option value="">—</option>${opts(RTARGETS, r.target)}</select></div>
     <div><label class="f" for="rcDate">日付</label><input id="rcDate" type="date" value="${esc(r.recorded_on || '')}"></div>
     <div><label class="f" for="rcCountry">国</label><input id="rcCountry" maxlength="40" value="${esc(r.country || '')}"${r.id ? '' : ` data-auto="${esc(r.country || '')}"`}></div>
     <div><label class="f" for="rcCity">都市</label><input id="rcCity" maxlength="40" value="${esc(r.city || '')}"${r.id ? '' : ` data-auto="${esc(r.city || '')}"`}></div>
-    <div data-show="インタビュー 店頭調査"><label class="f" for="rcPlace">店舗・機関・会場の名前</label><input id="rcPlace" maxlength="120" value="${esc(r.place || '')}" placeholder="例：Tops スクンビット店"></div>
+    <div data-show="インタビュー 店頭調査 打ち合わせ"><label class="f" for="rcPlace">店舗・機関・会場の名前</label><input id="rcPlace" maxlength="120" value="${esc(r.place || '')}" placeholder="例：Tops スクンビット店"></div>
     <div class="wide" data-show="インタビュー"><label class="f" for="rcResp">相手の属性</label><input id="rcResp" maxlength="120" value="${esc(r.respondent || '')}" placeholder="例：30代女性・会社員・週3回自炊"></div>
     <div data-show="店頭調査"><label class="f" for="rcProduct">商品・ブランド</label><input id="rcProduct" maxlength="120" value="${esc(r.product || '')}"></div>
     <div data-show="店頭調査"><label class="f" for="rcPrice">価格</label><input id="rcPrice" type="number" min="0" step="0.01" value="${esc(r.price ?? '')}"></div>
     <div data-show="店頭調査"><label class="f" for="rcCur">通貨</label><select id="rcCur">${opts(['', 'THB', 'VND', 'INR', 'JPY', 'USD'], r.currency || '')}</select></div>
     <div class="wide"><label class="f" for="rcFind">分かったこと（必須）</label><textarea id="rcFind" rows="5" maxlength="4000" placeholder="事実と数字を先に。推測は「〜と考えられる」と分けて書く。">${esc(r.findings || '')}</textarea></div>
-    <div class="wide" data-show="インタビュー"><label class="f" for="rcQuote">印象に残った発言（原文のまま）</label><textarea id="rcQuote" rows="2" maxlength="1000">${esc(r.quotes || '')}</textarea></div>
+    ${meetingForm(r)}
+    <div class="wide" data-show="インタビュー 打ち合わせ"><label class="f" for="rcQuote">印象に残った発言（原文のまま）</label><textarea id="rcQuote" rows="2" maxlength="1000">${esc(r.quotes || '')}</textarea></div>
     <div><label class="f" for="rcDeck">営業資料のどこに使うか</label><select id="rcDeck"><option value="">—</option>${opts(DECK, r.deck_section)}</select></div>
     ${P.riReady ? `<div><label class="f" for="rcItem">報告書のどの項目か</label><select id="rcItem"><option value="">（推定にまかせる${r.id && itemOf(r) && !r.report_item_id ? '：' + esc((P.ritems.find((x) => x.id === itemOf(r)) || {}).name || '') : ''}）</option>${activeItems().map((x) => `<option value="${esc(x.id)}"${x.id === r.report_item_id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>` : ''}
     <div><label class="f" for="rcPhoto">写真のリンク</label><input id="rcPhoto" type="url" value="${esc(r.photo_url || '')}" placeholder="https://"></div>
@@ -916,6 +919,24 @@ function openRecord(id, pid, preset = {}) {
   }
   d.showModal();
   if (preset.status === '差し戻し') $('#rcNote').focus();
+}
+// 打ち合わせ（v33・No.251）の欄：売り場・相手の役職・取り扱いたい度合い・条件・次の一歩・同意
+function meetingForm(r) {
+  const c = r.conditions || {}; const n = r.next_step || {}; const k = r.consent || {};
+  return `<div class="wide" data-show="打ち合わせ"><div class="form meetf">
+      <div><label class="f" for="mtVen">売り場の種類</label><select id="mtVen"><option value="">—</option>${opts(VENUES, r.venue_type || '')}</select></div>
+      <div><label class="f" for="mtRole">相手の役職（氏名は書かない）</label><input id="mtRole" maxlength="60" value="${esc(r.counterpart_role || '')}" placeholder="例：仕入れの担当"></div>
+      <div><label class="f" for="mtInt">取り扱いたい度合い</label><select id="mtInt"><option value="">—</option>${opts(INTEREST, r.interest || '')}</select></div>
+      ${COND.map(([key, lb]) => `<div><label class="f" for="mtC_${key}">条件：${lb}</label><input id="mtC_${key}" maxlength="200" value="${esc(c[key] || '')}"></div>`).join('')}
+      ${NEXT.map(([key, lb]) => `<div><label class="f" for="mtN_${key}">次の一歩：${lb}</label><input id="mtN_${key}" ${key === 'due' ? 'type="date"' : `maxlength="${key === 'who' ? 40 : 200}"`} value="${esc(n[key] || '')}"></div>`).join('')}
+      <div class="wide"><span class="f">相手に確かめたこと</span><div class="chips">${CONSENT.map(([key, lb]) => `<label class="chk"><input type="checkbox" id="mtS_${key}"${k[key] ? ' checked' : ''}> ${lb}</label>`).join('')}</div></div>
+    </div></div>`;
+}
+function readMeetingForm() {
+  const val = (id) => $('#' + id)?.value ?? '';
+  return { venue_type: val('mtVen'), counterpart_role: val('mtRole').trim(), interest: val('mtInt'),
+    conditions: Object.fromEntries(COND.map(([key]) => [key, val('mtC_' + key)])), next_step: Object.fromEntries(NEXT.map(([key]) => [key, val('mtN_' + key)])),
+    consent: Object.fromEntries(CONSENT.map(([key]) => [key, !!$('#mtS_' + key)?.checked])) };
 }
 function kindShow2(d) { const k = $('#rcKind').value; d.querySelectorAll('[data-show]').forEach((el) => { el.hidden = !el.dataset.show.split(' ').includes(k); }); }
 function asLines(pid, itemId) {
@@ -1045,13 +1066,15 @@ async function saveRecord(e) {
   e.preventDefault();
   const d = $('#dRecord'); const msg = $('#rcMsg'); const v = (id) => $('#' + id).value.trim();
   const id = d.dataset.rid; const old = id ? P.records.find((x) => x.id === id) : null;
-  const kind = v('rcKind'); const sh = (k) => ({ インタビュー: ['target', 'place', 'respondent', 'quotes', 'audio_url'], 店頭調査: ['target', 'place', 'product', 'price', 'currency'], 机上調査: [], やり取り: ['target', 'respondent'] }[kind] || []).includes(k);
+  const kind = v('rcKind'); const sh = (k) => ({ インタビュー: ['target', 'place', 'respondent', 'quotes', 'audio_url'], 店頭調査: ['target', 'place', 'product', 'price', 'currency'], 机上調査: [], やり取り: ['target', 'respondent'], 打ち合わせ: ['target', 'place', 'quotes'] }[kind] || []).includes(k);
   const doc = { project_id: v('rcPid'), plan_item_id: v('rcPlan') || null, kind, target: sh('target') ? v('rcTarget') : '', recorded_on: v('rcDate') || null, country: v('rcCountry'), city: v('rcCity'),
     place: sh('place') ? v('rcPlace') : '', respondent: sh('respondent') ? v('rcResp') : '', product: sh('product') ? v('rcProduct') : '', price: sh('price') && v('rcPrice') !== '' ? Number(v('rcPrice')) : null, currency: sh('currency') ? v('rcCur') : '',
     findings: v('rcFind'), quotes: sh('quotes') ? v('rcQuote') : '', deck_section: v('rcDeck'), ...(P.riReady ? { report_item_id: v('rcItem') || null } : {}), photo_url: v('rcPhoto'), audio_url: sh('audio_url') ? v('rcAudio') : '', status: v('rcSt'), review_note: v('rcNote') };
+  // 打ち合わせの欄（v33）。打ち合わせ以外にしたときは空に戻す。v33 の前の記録には送らない
+  if (kind === '打ち合わせ' || old?.kind === '打ち合わせ') Object.assign(doc, cleanMeeting(kind === '打ち合わせ' ? readMeetingForm() : {}));
   if (!doc.project_id) { msg.textContent = '参加企業を選んでほしい。'; return; }
   if (!doc.findings) { msg.textContent = '「分かったこと」は必須。'; return; }
-  if ([doc.place, doc.respondent, doc.findings, doc.quotes, doc.product].some((t) => PII_RE.test(t))) { msg.textContent = 'メールアドレスか電話番号のようなものが入っている。個人の連絡先は記録に入れず、別に管理してほしい。'; return; }
+  if ([doc.place, doc.respondent, doc.findings, doc.quotes, doc.product, doc.counterpart_role || '', ...Object.values(doc.conditions || {}), doc.next_step?.who || '', doc.next_step?.what || ''].some((t) => PII_RE.test(t))) { msg.textContent = 'メールアドレスか電話番号のようなものが入っている。個人の連絡先は記録に入れず、別に管理してほしい。'; return; }
   for (const k of ['photo_url', 'audio_url']) if (doc[k] && !/^https?:\/\//.test(doc[k])) { msg.textContent = 'リンクは http(s):// で始まるものだけ。'; return; }
   if (doc.status === '差し戻し' && !doc.review_note) { msg.textContent = '差し戻すときは、直してほしい点を書いてほしい。'; $('#rcNote').focus(); return; }
   if (!old || old.status !== doc.status || old.review_note !== doc.review_note) { if (doc.status !== '未確認') { doc.reviewed_by = P.ctx.email() || ''; doc.reviewed_at = new Date().toISOString(); } }

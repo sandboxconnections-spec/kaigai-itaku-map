@@ -1,3 +1,4 @@
+import { cleanMeeting } from '../meeting.js';
 // C-7「記録する」の振り分けと下ごしらえ（画面を持たない部品。試験しやすいように分けている）
 // 学生に種類を選ばせない：写真・録音・文字・貼り付け・リンクを、ここで判定して入る先を決める
 
@@ -7,20 +8,21 @@ const MAIL_HEAD = /^\s*(From|To|Cc|Subject|Date|Sent|差出人|宛先|送信者|
 const MAIL_GREET = /(お世話になって(おり|い)ます|ご連絡ありがとうございます|Dear\s+\S+|Thank you for your (email|message)|Kind regards|Best regards|Sincerely)/i;
 const URL_ONLY = /^\s*(https?:\/\/\S+\s*)+$/i;
 
-// 種類の判定。戻り値：photo（現地の写真）／material（資料・見本の写真）／interview（聞き取り）／mail（やり取り）／ai（AIとの会話）／link（リンク）／memo（メモ）
+// 種類の判定。戻り値：photo（現地の写真）／material（資料・見本の写真）／interview（聞き取り）／meeting（打ち合わせ）／mail（やり取り）／ai（AIとの会話）／link（リンク）／memo（メモ）
+// 打ち合わせの課題に取り組んでいるときの録音・メモは「打ち合わせ」にする（写真は今までどおり現地の写真）
 // 机上調査の課題に取り組んでいるときの写真は、資料のスクリーンショットや見本の商品なので「資料・見本」にする（現地の写真にしない）
 export function classify({ text = '', hasAudio = false, photoCount = 0, taskKind = '' }) {
   if (photoCount > 0) return taskKind === '机上調査' ? 'material' : 'photo';
-  if (hasAudio) return 'interview';
+  if (hasAudio) return taskKind === '打ち合わせ' ? 'meeting' : 'interview';
   const t = text.trim();
   if (!t) return 'empty';
   if (AI_LINK.test(t) || AI_TURN.test(t)) return 'ai';
   if (MAIL_HEAD.test(t) || (MAIL_GREET.test(t) && /\n/.test(t))) return 'mail';
   if (URL_ONLY.test(t)) return 'link';
-  return 'memo';
+  return taskKind === '打ち合わせ' ? 'meeting' : 'memo';
 }
 
-export const LABEL = { photo: '現地の写真', material: '資料・見本（机上調査の写真）', interview: '聞き取り（録音つき）', mail: 'メール（やり取り）', ai: 'AIとの会話の記録', link: 'リンク', memo: 'メモ' };
+export const LABEL = { photo: '現地の写真', material: '資料・見本（机上調査の写真）', interview: '聞き取り（録音つき）', meeting: '打ち合わせ（小売店・バイヤー）', mail: 'メール（やり取り）', ai: 'AIとの会話の記録', link: 'リンク', memo: 'メモ' };
 
 // 連絡先らしい文字を伏せる（データベースでも同じことをする。ここは画面に出す前の分）
 export function maskContacts(t) {
@@ -53,8 +55,9 @@ export const MATERIAL_MARK = '【資料・見本の写真】';
 export const AI_NOTE = '【AIとの会話の記録】AIの回答は出典にしません。確かめられたものだけを「事実」とし、ほかは「不明」として扱います。';
 
 // 振り分けた結果を、保存する行の形にする（写真は別。ocr-extract の結果から作る）
-export function toResearchRecord(kind, { text = '', transcript = '', respondent = '', taskKind = '' }) {
+export function toResearchRecord(kind, { text = '', transcript = '', respondent = '', taskKind = '', meeting = null }) {
   const t = text.trim();
+  if (kind === 'meeting') return { kind: '打ち合わせ', respondent: '', quotes: maskContacts(transcript.trim()), findings: maskContacts(t), ...cleanMeeting(meeting || {}) };
   if (kind === 'interview') return { kind: 'インタビュー', respondent, quotes: transcript.trim(), findings: t };
   if (kind === 'mail') return { kind: 'やり取り', respondent, findings: cleanMail(t) };
   if (kind === 'ai') return { kind: '机上調査', respondent: '', findings: `${AI_NOTE}\n${maskContacts(t)}` };

@@ -9,6 +9,7 @@ import { openSetupGuide } from './setup_guide.js';
 import { surveyListHtml, openSurveyTake } from './survey_take.js';
 import { activityHtml, esText, aiMarkdown, openPortfolio, demoLog, REFL } from './my_activity.js';
 import { noticeCard, NOTICE_CSS } from '../notice_card.js';
+import { VENUES, INTEREST, INTEREST_HINT, COND, NEXT, CONSENT } from '../meeting.js';
 const CFG = window.APP_CONFIG || {};
 // ?demo を付けると、本番の設定があっても見本のデータだけで動く（本番のデータには触れない）
 const DEMO = !(CFG.supabaseUrl && CFG.supabaseAnonKey) || new URLSearchParams(location.search).has('demo');
@@ -42,7 +43,8 @@ const demo = {
     { seq: 2, task_key: 'rpD1', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: '机上調査', target: '', topic: '市場の大きさ・規制・競合を、公開の統計とジェトロの情報で確かめる', goal: 3, record_count: 1, status: '取り組み中', review_note: '', is_current: true },
     { seq: 3, task_key: 'rpD3', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: 'インタビュー', target: '消費者', topic: '使う場面・買う理由・払ってよい価格を聞く', goal: 5, record_count: 0, status: '未開放', review_note: '', is_current: false },
     { seq: 4, task_key: 'rpD2', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: '店頭調査', target: '小売店・バイヤー', topic: '同じ分野の日本の商品と現地の商品の、売場・価格・輸入者を記録する', goal: 5, record_count: 0, status: '未開放', review_note: '', is_current: false },
-    { seq: 5, task_key: 'summary:pjD1', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: 'まとめ', target: '', topic: '調べたことを、調査報告書の形にまとめて提出する', goal: 1, record_count: 0, status: '未開放', review_note: '', is_current: false },
+    { seq: 5, task_key: 'rpD4', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: '打ち合わせ', target: '小売店・バイヤー', topic: '小売店の仕入れの担当に見本を見せ、取り扱いの条件と次の一歩を聞く', goal: 3, record_count: 0, status: '未開放', review_note: '', is_current: false },
+    { seq: 6, task_key: 'summary:pjD1', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: 'まとめ', target: '', topic: '調べたことを、調査報告書の形にまとめて提出する', goal: 1, record_count: 0, status: '未開放', review_note: '', is_current: false },
   ],
   records: [{ id: 'rrD1', kind: '机上調査', findings: 'タイのみその輸入は増えている（ジェトロ・事実・A）。', quotes: '', status: '未確認', review_note: '', plan_item_id: 'rpD1', created_at: new Date(Date.now() - 3600e3).toISOString() }],
   photos: [],
@@ -179,7 +181,7 @@ const api = {
     if (error) throw new Error(error.message);
   },
   // C-7：1つの入口から入れる。種類は classify() が決める
-  async saveRecord({ type, text, respondent, store = '', result, files, pos }) {
+  async saveRecord({ type, text, respondent, store = '', result, files, pos, meeting = null }) {
     const cur = currentTask();
     const proj = S.projects.find((p) => p.project_id === cur?.project_id) || S.projects[0];
     if (!proj) throw new Error('担当企業がまだ決まっていません。運営にご連絡ください。');
@@ -225,7 +227,7 @@ const api = {
       await this.savePrivate('research_records', ins.data.id, { photo_paths: paths, pos });
       return { label: LABEL.material };
     }
-    const rec = toResearchRecord(type, { text, transcript: result?.text || '', respondent: maskContacts(respondent.trim()), taskKind: cur?.kind });
+    const rec = toResearchRecord(type, { text, transcript: result?.text || '', respondent: maskContacts(respondent.trim()), taskKind: cur?.kind, meeting });
     const row = { ...rec, project_id: proj.project_id, plan_item_id: planId, student_id: S.me.id, recorded_on: day, country: proj.country || '', city: proj.city || '' };
     if (DEMO) { demo.records.unshift({ id: 'rrD' + Date.now(), ...row, status: '未確認', review_note: '', created_at: new Date().toISOString() }); bumpDemo(planId); return { label: LABEL[type] }; }
     let audio = '';
@@ -467,8 +469,9 @@ function recordHtml() {
       <div class="row"><button type="button" class="btn sm primary" data-geo="yes">位置を付ける</button><button type="button" class="btn sm" data-geo="no">付けない</button></div></div>`}
     <label class="f" for="rText">メモ・貼り付け・リンク</label>
     <textarea id="rText" rows="5" maxlength="8000" placeholder="例：スーパーで日本のみそは3種類だけでした。／ 企業とのメールをそのまま貼り付け ／ AIとの会話の共有リンク">${esc(text)}</textarea>
-    <label class="f" for="rResp">相手の属性（聞き取り・メールのとき。氏名は書かない）</label>
-    <input id="rResp" maxlength="80" placeholder="例：30代女性・会社員／輸入業者の購買担当" value="${esc($('#rResp')?.value ?? R.resp ?? '')}">
+    ${cur?.kind === '打ち合わせ' ? meetingHtml() : `<label class="f" for="rResp">相手の属性（聞き取り・メールのとき。氏名は書かない）</label>
+    <input id="rResp" maxlength="80" placeholder="例：30代女性・会社員／輸入業者の購買担当" value="${esc($('#rResp')?.value ?? R.resp ?? '')}">`}
+    <p class="note pcaution">写真は、<b>人の顔を写さず</b>、お店の中では<b>お店の了解を取ってから</b>撮ってください。値札は商品名・容量・価格が読めるように。</p>
     <div class="row" style="margin-top:10px">
       <label class="btn" for="rPhoto">写真を撮る・選ぶ</label><input type="file" id="rPhoto" accept="image/*" multiple hidden>
       ${recOk ? (R.cap ? `<button type="button" class="btn rec" data-rc="stop" aria-pressed="true">録音を止める（<span id="rcSec">${mmss(R.sec)}</span>）</button>` : `<button type="button" class="btn rec" data-rc="rec">${R.result ? '録り直す' : '聞き取りを録音する'}</button>`) : ''}
@@ -482,9 +485,28 @@ function recordHtml() {
     <button type="button" class="btn primary wide" data-rc="save"${R.busy || R.cap ? ' disabled' : ''}>${R.busy ? '記録しています' : '記録する'}</button>
     <p class="msg ${R.ok ? 'ok' : 'err'}" role="status">${esc(R.msg)}</p>`;
 }
+// 打ち合わせ（小売店・バイヤー）の課題のときだけ出す欄。相手の氏名は書かない（役職だけ）
+function meetingHtml() {
+  const m = S.rc.m || {}; const c = m.conditions || {}; const n = m.next_step || {}; const k = m.consent || {};
+  return `<fieldset class="meet"><legend>打ち合わせの内容（相手の氏名は書かない）</legend>
+    <div class="mgrid"><div><label class="f" for="mVen">売り場の種類</label><select id="mVen"><option value="">—</option>${VENUES.map((v) => `<option${v === m.venue_type ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
+    <div><label class="f" for="mRole">相手の役職</label><input id="mRole" maxlength="60" placeholder="例：仕入れの担当・店長" value="${esc(m.counterpart_role || '')}"></div></div>
+    <span class="f">取り扱いたい度合い</span><div class="mint" role="radiogroup" aria-label="取り扱いたい度合い">${INTEREST.map((v) => `<label><input type="radio" name="mInt" value="${v}"${v === m.interest ? ' checked' : ''}> ${v}<small>${esc(INTEREST_HINT[v])}</small></label>`).join('')}</div>
+    <span class="f">条件（聞けたものだけ）</span><div class="mgrid">${COND.map(([key, lb]) => `<div><label class="f sm" for="mC_${key}">${lb}</label><input id="mC_${key}" maxlength="200" value="${esc(c[key] || '')}"></div>`).join('')}</div>
+    <span class="f">次の一歩</span><div class="mgrid">${NEXT.map(([key, lb]) => `<div><label class="f sm" for="mN_${key}">${lb}</label><input id="mN_${key}" ${key === 'due' ? 'type="date"' : `maxlength="${key === 'who' ? 40 : 200}"`} placeholder="${key === 'who' ? '例：SBC・企業' : key === 'what' ? '例：見本を3本送る' : ''}" value="${esc(n[key] || '')}"></div>`).join('')}</div>
+    <span class="f">相手に確かめたこと</span><div class="mcons">${CONSENT.map(([key, lb]) => `<label><input type="checkbox" id="mS_${key}"${k[key] ? ' checked' : ''}> ${lb}</label>`).join('')}</div>
+    <p class="note">録音するときは、先に相手に確かめて「録音してよい」に印を付けてください。</p></fieldset>`;
+}
+function readMeeting() {
+  if (!$('#mVen')) return S.rc.m || {};
+  const val = (id) => $('#' + id)?.value ?? '';
+  return { venue_type: val('mVen'), counterpart_role: val('mRole'), interest: document.querySelector('input[name="mInt"]:checked')?.value || '',
+    conditions: Object.fromEntries(COND.map(([key]) => [key, val('mC_' + key)])), next_step: Object.fromEntries(NEXT.map(([key]) => [key, val('mN_' + key)])),
+    consent: Object.fromEntries(CONSENT.map(([key]) => [key, !!$('#mS_' + key)?.checked])) };
+}
 function renderRecord() { const el = $('#recCard'); if (el) el.innerHTML = recordHtml(); }
-function keepRecordInputs() { S.rc.text = $('#rText')?.value ?? S.rc.text; S.rc.resp = $('#rResp')?.value ?? S.rc.resp; S.rc.store = $('#rStore')?.value ?? S.rc.store; }
-function resetRecord(msg = '', ok = false) { const u = S.rc.url; S.rc = { cap: null, result: null, files: [], msg, ok, busy: false, sec: 0, text: '', resp: '', store: '', live: '', url: '' }; if (u) setTimeout(() => URL.revokeObjectURL(u), 3000); }
+function keepRecordInputs() { S.rc.text = $('#rText')?.value ?? S.rc.text; S.rc.resp = $('#rResp')?.value ?? S.rc.resp; S.rc.store = $('#rStore')?.value ?? S.rc.store; S.rc.m = readMeeting(); }
+function resetRecord(msg = '', ok = false) { const u = S.rc.url; S.rc = { cap: null, result: null, files: [], msg, ok, busy: false, sec: 0, text: '', resp: '', store: '', live: '', url: '', m: {} }; if (u) setTimeout(() => URL.revokeObjectURL(u), 3000); }
 
 async function onRecord(e) {
   const b = e.target.closest('[data-rc],[data-geo]'); if (!b) return;
@@ -512,10 +534,11 @@ async function onRecord(e) {
   if (k === 'save') {
     const text = R.text || ''; const type = classify({ text, hasAudio: !!R.result?.blob?.size, photoCount: R.files.length, taskKind: currentTask()?.kind });
     if (type === 'empty') { R.msg = '写真・録音・文字のどれかを入れてください。'; R.ok = false; renderRecord(); return; }
+    if (type === 'meeting' && R.result?.blob?.size && !R.m?.consent?.recording) { R.msg = '録音を残すときは、相手に確かめて「録音してよい」に印を付けてください（確かめていなければ、録音を外してメモで残します）。'; R.ok = false; renderRecord(); return; }
     R.busy = true; R.msg = ''; renderRecord();
     try {
       const pos = geoPref() === 'yes' ? await currentPosition() : null;
-      const r = await api.saveRecord({ type, text, respondent: R.resp || '', store: R.store || '', result: R.result, files: R.files, pos });
+      const r = await api.saveRecord({ type, text, respondent: R.resp || '', store: R.store || '', result: R.result, files: R.files, pos, meeting: type === 'meeting' ? R.m : null });
       resetRecord();
       await api.load(); viewHome();
       toast(`記録しました（判定：${r.label}）。${r.readErr ? '写真の読み取りはできませんでしたが、写真は届いています。' : ''}${geoPref() === 'yes' && !pos ? '位置は取れませんでした。' : ''}`);

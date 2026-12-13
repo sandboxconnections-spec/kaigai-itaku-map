@@ -318,3 +318,20 @@ html[data-fontsize="l"] body{zoom:1.12}html[data-fontsize="xl"] body{zoom:1.25}
 .card.set input,.card.set select{width:100%}
 .card.notices h2{display:flex;align-items:center;gap:8px}.nt-row{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 8px;scroll-snap-type:x mandatory}
 .nt-row .nt-card{flex:0 0 82%;scroll-snap-align:start}@media (min-width:700px){.nt-row .nt-card{flex-basis:46%}}
+
+/* 打ち合わせ（小売店・バイヤー）の欄（v33・No.251）と、写真を撮るときの注意（No.253） */
+.meet { border: 1px solid var(--line, #d8dde3); border-radius: 10px; padding: 10px 12px; margin: 12px 0 4px; }
+.meet legend { font-weight: 700; padding: 0 4px; }
+.mgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px 10px; }
+.mgrid input, .mgrid select { width: 100%; box-sizing: border-box; }
+.f.sm { font-size: .85em; }
+.mint { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
+.mint label { display: flex; flex-direction: column; border: 1px solid var(--line, #d8dde3); border-radius: 8px; padding: 6px 10px; min-width: 88px; }
+.mint label:has(input:checked) { border-color: #004CA1; background: #eef4fb; }
+.mint small { font-size: .78em; color: #5f6368; }
+.mcons { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 2px 0 4px; }
+.pcaution { margin: 10px 0 0; padding: 6px 10px; border-left: 3px solid #DE0816; background: #fff6f6; }
+.mint input[type=radio], .mcons input[type=checkbox] { width: 18px; height: 18px; min-height: 0; margin: 0; flex: none; }
+.mint label { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.mint small { flex-basis: 100%; }
+.mcons label { display: flex; align-items: center; gap: 6px; font-weight: 400; }
