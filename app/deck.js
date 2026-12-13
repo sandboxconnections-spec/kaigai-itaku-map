@@ -382,7 +382,7 @@ function paint() {
   $('#dkInfo').textContent = `${D.lang === 'ja' ? '日本語版' : '英語版'}｜出典 ${nrefs}件｜確認済みの記録 ${ok.length}件｜${D.deck.status}${D.deck.updated_at ? `｜保存 ${D.deck.updated_at.slice(0, 16).replace('T', ' ')}` : ''}${D.lang === 'en' ? `｜日本語のまま ${left.length}か所${left.length ? '（黄色の枠）' : ''}` : ''}`;
   if (sy) $('#dkForm').closest('dialog').scrollTop = sy;
   d.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === D.lang)));
-  $('#dkCopy').hidden = D.lang !== 'en'; $('#dkAi').hidden = D.lang !== 'en';
+  if ($('#dkCopy')) { $('#dkCopy').hidden = D.lang !== 'en'; $('#dkAi').hidden = D.lang !== 'en'; }
 }
 function readForm() { const c = D.deck.content[D.lang]; $('#dkForm').querySelectorAll('[data-p]').forEach((el) => setP(c, el.dataset.p, el.value)); }
 function insertAt(el, text) { const s = el.selectionStart ?? el.value.length; const e = el.selectionEnd ?? s; el.value = el.value.slice(0, s) + text + el.value.slice(e); el.focus(); el.selectionStart = el.selectionEnd = s + text.length; }
@@ -420,6 +420,8 @@ export async function openDeck(ctx, project, records, countries) {
   const [list, maker] = await Promise.all([store.load(project.id).catch((e) => { d.innerHTML = `<p class="note">営業資料を読み込めなかった：${esc(e.message)}。管理者が <code>supabase/v16_sales_decks.sql</code> を流すと使える。</p><button class="btn" data-dkclose>閉じる</button>`; throw e; }), loadMaker(project)]);
   D.company = maker.company; D.products = maker.products;
   D.list = list; pickDeck();
+  // 直す・保存・書き出しは運営（admin）だけ。日本エージェンシー（partner）は見るだけ（v33・設計書9章の1）
+  const canEdit = !!(D.ctx.internal && D.ctx.internal());
   d.innerHTML = `<div class="dhead"><h2>営業資料（インポーター向け）</h2><button class="btn" data-dkclose aria-label="閉じる">×</button></div>
     <p class="dmeta">${esc(project.client_name)}｜型：表紙・ご提案サマリー・商品概要・消費者の声・小売店の声・お取引のご相談・製造元・出典</p>
     <div class="row dact">
@@ -428,14 +430,14 @@ export async function openDeck(ctx, project, records, countries) {
       <span class="seg" role="group" aria-label="言語"><button class="chip" data-lang="ja">日本語版</button><button class="chip" data-lang="en">English</button></span>
       <label class="dsel"><input type="checkbox" id="dkRefs" checked> 出典の注を載せる</label>
     </div>
-    <div class="row dact">
+    ${canEdit ? `<div class="row dact">
       <button class="btn" id="dkDraft">確認済みの記録から下書きを作る</button>
       <button class="btn" id="dkCopy" hidden>日本語の文を英語の欄へ写す</button>
       <button class="btn" id="dkAi" hidden>AIで英語の下訳</button>
       <button class="btn primary" id="dkSave">保存する</button>
       <button class="btn" id="dkOk">確認済みにする</button>
     </div>
-    <div class="row dact"><button class="btn" id="dkPdf">開いて印刷・PDF（いまの言語）</button><button class="btn" id="dkPptx">PowerPointを書き出す（いまの言語）</button></div>
+    <div class="row dact"><button class="btn" id="dkPdf">開いて印刷・PDF（いまの言語）</button><button class="btn" id="dkPptx">PowerPointを書き出す（いまの言語）</button></div>` : '<p class="note">見るだけです。直す・保存・書き出しは運営（SBC）が行います。</p>'}
     <p class="note" id="dkInfo"></p><p class="note" id="dkMsg" role="status"></p>
     <div class="dkgrid"><div id="dkForm" class="dkform"></div><aside class="dkside"><h3>確認済みの記録</h3><p class="note">入れたい欄を押してから選ぶ。文の後ろに出典（[#記録ID]）が付き、資料の注と最後の「出典」に出る。</p><div id="dkRecs"></div></aside></div>`;
   paint();
