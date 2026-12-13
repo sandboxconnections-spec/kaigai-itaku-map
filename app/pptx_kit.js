@@ -152,7 +152,7 @@ export function makeKit(pres, { font, C }) {
     steps.forEach((t, i) => {
       const fill = o.hiIndex === i ? C.hi : C.main;
       s.addShape(pres.shapes.CHEVRON, { x: o.x + i * w, y: o.y, w: w - 0.04, h: o.h, fill: { color: fill }, line: { color: 'FFFFFF', width: 0 } });
-      T(s, `${i + 1}. ${t}`, { x: o.x + i * w + 0.3, y: o.y, w: w - 0.64, h: o.h, size: o.size || 12, bold: true, color: onColor(fill), align: 'center', valign: 'middle' });
+      T(s, o.numbered === false ? t : `${i + 1}. ${t}`, { x: o.x + i * w + 0.3, y: o.y, w: w - 0.64, h: o.h, size: o.size || 12, bold: true, color: onColor(fill), align: 'center', valign: 'middle' });
     });
   }
   return { FONT, cf, runs, T, rect, card, kpi, chartHead, bars, donut, table, photo, empty, quote, chevrons };
