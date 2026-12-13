@@ -1,0 +1,40 @@
+// 報告書（新しい型・18枚）の確かめ：node supabase/checks/report_ku_check.mjs（「NG」が1つでもあれば失敗）
+// 見本のデータ（dev-data/projects_sample.json・架空）から中身を作り、pptxgenjs があれば PowerPoint も作る
+import fs from 'fs';
+import { createRequire } from 'module';
+import { buildReport, fileNameOf, PAGES } from '../../app/report_ku.js';
+import { renderReport } from '../../app/report_ku_pptx.js';
+const ok = (c, m) => console.log((c ? 'OK ' : 'NG ') + m);
+const d = JSON.parse(fs.readFileSync(new URL('../../dev-data/projects_sample.json', import.meta.url)));
+const project = d.projects.find((p) => p.id === 'pjs1');
+const base = { project, records: d.records, obs: d.obs, surveys: d.surveys, sresp: d.sresp, today: '2026-12-13' };
+const m0 = buildReport(base);
+ok(m0.pages.length === 10 && PAGES.length === 10, '本編は10ページ');
+ok(m0.missing.some((x) => x.id === 'P7' && /材料/.test(x.what)), '◯△× がないと「仮説の検証」は材料がない');
+ok(m0.missing.filter((x) => x.what === '結論の1文がない').length >= 5, '結論の1文がないページを数える');
+const p5 = m0.pages.find((p) => p.id === 'P5');
+ok(p5.buy && p5.buy.n === 12 && p5.buy.yes === 10 && p5.buy.chart === 'donut', `購入意向：12名中10名・ドーナツ（${p5.buy && p5.buy.yes}）`);
+ok(/n=12/.test(p5.src) && /2026年9月/.test(p5.src), '出所に母数と年月：' + p5.src);
+const p8 = m0.pages.find((p) => p.id === 'P8');
+ok(p8.median === 169 && p8.currency === 'THB' && p8.stores === 3, `店頭：確認済みだけ・中央値 169 THB・3店（${p8.median}）`);
+const p9 = m0.pages.find((p) => p.id === 'P9');
+ok(p9.shops.length === 2 && p9.conds.length === 4, '小売店：確認済みの打ち合わせ2件・条件4つ');
+ok(!JSON.stringify(m0).includes('20代男性・学生'), '未確認の記録は入らない');
+// 写真：印がそろったものだけ
+const uses = [{ project_id: 'pjs1', photo_path: 's1/a.jpg', use_report: true, no_faces: true, store_ok: true, caption: '棚' }, { project_id: 'pjs1', photo_path: 's1/b.jpg', use_report: true, no_faces: true, store_ok: false }];
+const m1 = buildReport({ ...base, photoUses: uses });
+ok(m1.pages.find((p) => p.id === 'P8').photos.map((x) => x.path).join() === 's1/a.jpg', '写真は2つの印がそろったものだけ');
+// 人が直す文
+const draft = { status: '下書き', content: { pages: Object.fromEntries(PAGES.map((p) => [p.id, { conclusion: '結論' }])), checks: [{ item: 'ねらう人', mark: '◯', basis: '10/12' }], hypotheses: [{ text: 'A', chosen: true }] } };
+const m2 = buildReport({ ...base, draft });
+ok(m2.missing.length === 0, '材料と結論がそろえば足りないものは0：' + m2.missing.map((x) => x.id).join(','));
+ok(fileNameOf(project, '2026-12-13') === 'サンプル食品株式会社（架空）_海外調査報告書_タイ_20261213.pptx', 'ファイル名（手順書と同じ）');
+// PowerPoint（pptxgenjs がある環境だけ）
+let PptxGen = null;
+for (const at of [import.meta.url, '/opt/npm-tools/node_modules/']) { try { PptxGen = createRequire(at)('pptxgenjs'); break; } catch { /* 次へ */ } }
+if (!PptxGen) console.log('-- pptxgenjs が無いので、PowerPoint の試験は飛ばした');
+else {
+  const pres = renderReport(PptxGen, m2, { draftMark: true });
+  ok(pres.slides.length === 18, `PowerPoint は18枚（${pres.slides.length}）`);
+  const out = process.env.OUT || '/tmp/report_ku_check.pptx'; await pres.writeFile({ fileName: out }); console.log('-- 書き出した：' + out);
+}
