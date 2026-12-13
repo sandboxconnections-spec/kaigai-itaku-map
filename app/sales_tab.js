@@ -8,6 +8,7 @@ import { esc } from './worldmap.js';
 import { hasContact } from './contacts.js';
 import { SLIDES, blankV2, normalizeV2, draftV2, buildSales, fileNameOf, textsOf } from './sales22.js';
 import { renderSales } from './sales22_pptx.js';
+import { pptxBlob } from './zip_clean.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const LSK = 'itaku:decks';                       // 今の営業資料（deck.js）と同じ置き場（デモ版）
@@ -270,7 +271,7 @@ async function exportPptx() {
   const Lib = await loadPptx();
   const images = await photoData();
   const pres = renderSales(Lib, X.model, { draftMark: X.v2.status[X.lang] !== '確認済み', images, brandColors: X.row?.brand_colors || [] });
-  const blob = await pres.write({ outputType: 'blob' });
+  const blob = await pptxBlob(pres); // 共同編集（OneDrive など）でも開けるよう、フォルダの項目を外す
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: fileNameOf(X.project, X.lang, today()) });
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
