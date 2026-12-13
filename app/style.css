@@ -617,3 +617,13 @@ dialog.deckdlg{max-width:1180px;width:96vw}
 label.chk { display: inline-flex; gap: 4px; align-items: center; margin-right: 12px; }
 .ppk label, label.chk { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; }
 .ppk input[type=checkbox], label.chk input[type=checkbox] { width: 18px; height: 18px; min-height: 0; margin: 0; flex: none; }
+
+/* 報告書（新しい型）（v33・No.247） */
+.rk-tbl .rk-ng td { background: #fff1f1; }
+.ng { color: #C00000; }
+.rkgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.rkp { border: 1px solid #d8dde3; border-radius: 8px; padding: 8px 10px; }
+.rkp input, .rkp textarea { width: 100%; box-sizing: border-box; }
+.rkh, .rkk, .rkt { gap: 6px; margin: 4px 0; flex-wrap: wrap; }
+.rkh .rkht, .rkt .rkta, .rkk .rkkb { flex: 1 1 260px; }
+.rkk .rkki, .rkt .rktw { flex: 0 1 180px; }
