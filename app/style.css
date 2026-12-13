@@ -627,3 +627,17 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; margin-right: 1
 .rkh, .rkk, .rkt { gap: 6px; margin: 4px 0; flex-wrap: wrap; }
 .rkh .rkht, .rkt .rkta, .rkk .rkkb { flex: 1 1 260px; }
 .rkk .rkki, .rkt .rktw { flex: 0 1 180px; }
+/* 営業資料（新しい型・21枚）：段取り4 */
+.s22grid .s22ph img { aspect-ratio: 4 / 3; object-fit: contain; background: #f3f4f6; }
+.s22grid .s22ph.off { opacity: .75; border-style: dashed; }
+.s22grid .s22ph .f { display: flex; flex-direction: column; gap: 2px; font-size: .9em; }
+.s22grid .s22ph select, .s22grid .s22ph input:not([type=checkbox]) { font: inherit; padding: 4px 6px; border: 1.5px solid var(--line); border-radius: 6px; }
+.s22col { align-items: center; gap: 12px; flex-wrap: wrap; }
+.s22col input[type=color] { width: 44px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 6px; vertical-align: middle; }
+.s22col input[type=color][data-on="0"] { opacity: .45; }
+.s22up { align-items: center; gap: 10px; }
+.s22dict { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 4px 12px; }
+.s22dict input { width: 100%; font: inherit; padding: 6px 8px; border: 1.5px solid var(--line); border-radius: 8px; }
+.s22f { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 12px; }
+.s22f .wide, .s22f .dkv { grid-column: 1 / -1; }
+.s22f .df { margin: 4px 0; }
