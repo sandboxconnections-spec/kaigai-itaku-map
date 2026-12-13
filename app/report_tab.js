@@ -45,7 +45,7 @@ function paint(msg = '') {
     return `<div class="rkp" data-pg="${p.id}"><b>${esc(p.name)}</b>
       <label class="f">${p.id === 'P1' ? '表紙の副題（～ ～ の中）' : '題の「～結論」の1文'}<input class="rkc" maxlength="60" value="${esc(v.conclusion || '')}"${ro}></label>
       ${p.id === 'P1' ? '' : `<label class="f">■ の要点（1行に1つ・2つまで）${p.id === 'P2' ? '　1行目＝結論、2行目＝条件' : ''}<textarea class="rkpt" rows="2" maxlength="300"${ro}>${esc((v.points || []).join('\n'))}</textarea></label>`}</div>`; };
-  d.innerHTML = `<div class="dhead"><h2>報告書（新しい型・18枚）</h2><button class="btn" data-rkclose aria-label="閉じる">×</button></div>
+  d.innerHTML = `<div class="dhead"><h2>報告書（新しい型・19枚）</h2><button class="btn" data-rkclose aria-label="閉じる">×</button></div>
     <p class="dmeta">${esc(R.project.client_name)}｜${esc([R.project.fiscal_year ? R.project.fiscal_year + '年度' : '', R.project.country].filter(Boolean).join('・'))}｜<b>${esc(m.status)}</b>${R.draft.updated_at ? `｜保存 ${esc(R.draft.updated_at.slice(0, 16).replace('T', ' '))}` : ''}</p>
     ${!R.ready ? '<p class="note">データベースの準備がまだ（<code>supabase/v33_report_materials.sql</code>）。</p>' : ''}
     ${canEdit() ? '' : '<p class="note">見るだけです。文を直す・書き出すのは運営（SBC）が行います。</p>'}

@@ -1,4 +1,4 @@
-// 報告書（新しい型・18枚）の確かめ：node supabase/checks/report_ku_check.mjs（「NG」が1つでもあれば失敗）
+// 報告書（新しい型・19枚）の確かめ：node supabase/checks/report_ku_check.mjs（「NG」が1つでもあれば失敗）
 // 見本のデータ（dev-data/projects_sample.json・架空）から中身を作り、pptxgenjs があれば PowerPoint も作る
 import fs from 'fs';
 import { createRequire } from 'module';
@@ -43,11 +43,16 @@ ok(buildReport({ ...base, draft: { ...draft, status: '確認済み' } }).status 
 ok(buildReport({ ...base, draft: { status: '確認済み', content: { ...draft.content, pages: {} } } }).status === '下書き', '確認済みのあとで文を消したら下書きに戻る');
 ok(statusOf('下書き', []) === '下書き' && statusOf(undefined, []) === '下書き', '下書きは自動では確認済みにならない');
 // PowerPoint（pptxgenjs がある環境だけ）
+// 12/13 の見直し（No.257）：調査の方法・回答が少ないときの注意・数字の出し方
+const p4 = m0.pages.find((p) => p.id === 'P4');
+ok(p4.name === '仮説と調査の方法（報告②）' && p4.methods.length === 4 && p4.methods[2].n === '12名＋聞き取り3件', 'P4 に調べ方ごとの だれに・何件・いつ（確認済みだけ）：' + p4.methods.map((m) => `${m.how} ${m.n}`).join('・'));
+ok(p5.small && /30名未満のため、傾向をみる参考値/.test(p5.src), '回答が30名未満なら「参考値」と出所に書く');
+ok(m0.appendix.analysis.length === 6 && m0.appendix.excluded.records === 1 && m0.appendix.excluded.obs === 2, 'A8 数字の出し方：6つの数字の出し方と、除いた記録（未確認の記録1件・値札2件）');
 let PptxGen = null;
 for (const at of [import.meta.url, '/opt/npm-tools/node_modules/']) { try { PptxGen = createRequire(at)('pptxgenjs'); break; } catch { /* 次へ */ } }
 if (!PptxGen) console.log('-- pptxgenjs が無いので、PowerPoint の試験は飛ばした');
 else {
   const pres = renderReport(PptxGen, m2, { draftMark: true });
-  ok(pres.slides.length === 18, `PowerPoint は18枚（${pres.slides.length}）`);
+  ok(pres.slides.length === 19, `PowerPoint は19枚（本編10・扉1・A1〜A8）（${pres.slides.length}）`);
   const out = process.env.OUT || '/tmp/report_ku_check.pptx'; await pres.writeFile({ fileName: out }); console.log('-- 書き出した：' + out);
 }

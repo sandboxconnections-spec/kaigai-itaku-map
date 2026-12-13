@@ -2,7 +2,7 @@
 // 画面も PowerPoint も持たない部品（試験しやすいように分けている）。書き出しは sales22_pptx.js、画面は sales_tab.js
 // 決まり（設計書7章）：確認済みの記録だけ／学生の名前・相手の氏名・写真の URL は入れない／数字のあるページには母数と出所
 // 12/13 の見直し：「調査の方法」のページ（S14）を置き、だれに・何件・いつ・どう調べたかを1枚で示す
-import { buildReport, median } from './report_ku.js';
+import { buildReport, median, shortQ } from './report_ku.js';
 
 export const PARTS = {
   ja: ['作り手と商品', '市場の機会', '現地で確かめた根拠', 'お取引の進め方'],
@@ -56,8 +56,6 @@ export const CITY_EN = { バンコク: 'Bangkok', チェンマイ: 'Chiang Mai',
 export const VENUE_EN = { スーパー: 'Supermarket', 百貨店: 'Department store', 専門店: 'Specialty store', コンビニ: 'Convenience store', EC: 'Online store', '卸・商社': 'Wholesaler', 飲食店: 'Restaurant', その他: 'Other' };
 export const INTEREST_EN = { 高: 'High', 中: 'Medium', 低: 'Low' };
 const JP = /[぀-ヿ㐀-鿿！-～]/;
-// 質問の文を、グラフの項目名に短くする（「味はどうですか？」→「味」）
-export const shortQ = (q) => String(q || '').replace(/[?？]\s*$/, '').replace(/(は|が)?(どうですか|いかがですか|どうでしたか|どう思いますか)$/, '').trim() || String(q || '');
 const first = (t, n = 80) => String(t || '').split(/\r?\n/).map((x) => x.trim()).find(Boolean)?.slice(0, n) || '';
 const dayOf = (r) => r.recorded_on || r.captured_at?.slice(0, 10) || r.created_at?.slice(0, 10) || '';
 const fill = (a, n, f) => { const out = [...(a || [])]; while (out.length < n) out.push(f()); return out.slice(0, n); };
@@ -346,4 +344,4 @@ export function fileNameOf(project, lang, today = new Date().toISOString().slice
   const safe = (t) => String(t || '').replace(/[\\/:*?"<>|\s]+/g, '').slice(0, 40);
   return `${safe(project.client_name)}_営業資料_${safe(project.country)}_${lang === 'en' ? 'English' : '日本語版'}_${today.replace(/-/g, '')}.pptx`;
 }
-export { median };
+export { median, shortQ };

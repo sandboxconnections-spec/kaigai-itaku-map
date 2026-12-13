@@ -7,7 +7,7 @@ export const PAGES = [
   { id: 'P1', name: '表紙', auto: true },
   { id: 'P2', name: 'サマリー', need: '下の各ページの数字' },
   { id: 'P3', name: '事前調査（報告①）', need: '確認済みの机上調査・仮説3案' },
-  { id: 'P4', name: '仮説と調査計画（報告②）', need: '決めた仮説・調査計画' },
+  { id: 'P4', name: '仮説と調査の方法（報告②）', need: '決めた仮説・調査計画' },
   { id: 'P5', name: '購入意向と価格（報告③）', need: '聞き取り票（「買ってみたいか」のはい／いいえ・価格）' },
   { id: 'P6', name: '使う場面と評価（報告③）', need: '聞き取り票（場面・5段階）' },
   { id: 'P7', name: '仮説の検証（報告③）', need: '◯△× と根拠' },
@@ -15,16 +15,20 @@ export const PAGES = [
   { id: 'P9', name: '小売店の声（報告④）', need: '確認済みの打ち合わせの記録' },
   { id: 'P10', name: '次のステップ（報告⑤）', need: '次の一歩・確認事項' },
 ];
-export const APPENDIX = ['A1 調査の全体の日程', 'A2 仮説3案の比較', 'A3 調査計画', 'A4 質問票と回答者', 'A5 店ごとの声', 'A6 取り扱う条件', 'A7 営業資料の構成'];
+export const APPENDIX = ['A1 調査の全体の日程', 'A2 仮説3案の比較', 'A3 調査計画', 'A4 質問票と回答者', 'A5 店ごとの声', 'A6 取り扱う条件', 'A7 営業資料の構成', 'A8 数字の出し方（分析の方法）'];
+// 回答がこの数より少ないときは、数字を「参考値」と書く（傾向をみるための数字で、全体を代表しない）
+export const SMALL_N = 30;
 export const MARKS = ['◯', '△', '×'];
 
+// 質問の文を、グラフの項目名に短くする（「味はどうですか？」→「味」）
+export const shortQ = (q) => String(q || '').replace(/[?？]\s*$/, '').replace(/(は|が)?(どうですか|いかがですか|どうでしたか|どう思いますか)$/, '').trim() || String(q || '');
 const first = (t, n = 80) => String(t || '').split(/\r?\n/).map((x) => x.trim()).find(Boolean)?.slice(0, n) || '';
 const ym = (d) => (d ? `${d.slice(0, 4)}年${Number(d.slice(5, 7))}月` : '');
 const dayOf = (r) => r.recorded_on || r.captured_at?.slice(0, 10) || r.created_at?.slice(0, 10) || '';
 export function median(nums) { const a = nums.filter((x) => Number.isFinite(x)).sort((x, y) => x - y); if (!a.length) return null; const m = Math.floor(a.length / 2); return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; }
 const pct = (x) => `${Math.round(x * 100)}%`;
 // 期間（いちばん早い月〜遅い月）
-function span(dates) { const d = dates.filter(Boolean).sort(); if (!d.length) return ''; const a = ym(d[0]), b = ym(d[d.length - 1]); return a === b ? a : `${a}〜${b}`; }
+function span(dates) { const d = dates.filter(Boolean).sort(); if (!d.length) return ''; const a = ym(d[0]), b = ym(d[d.length - 1]); if (a === b) return a; return d[0].slice(0, 4) === d[d.length - 1].slice(0, 4) ? `${a}〜${Number(d[d.length - 1].slice(5, 7))}月` : `${a}〜${b}`; }
 const srcOf = (what, dates, n) => { const t = [span(dates), n != null ? `n=${n}` : ''].filter(Boolean).join('・'); return `（出所）金沢大学の学生による${what}${t ? `（${t}）` : ''}`; };
 
 // 「買いたいか」をたずねる質問か。ここが違うと、企業に渡すサマリーに「◯名が買いたい」と誤って出るので、はっきり分かるものだけにする
@@ -75,20 +79,23 @@ export function buildReport({ project, records = [], obs = [], plan = [], survey
   const kinds = ['机上調査', '店頭調査', 'インタビュー', '打ち合わせ'];
   const items = plan.filter((p) => p.project_id === project.id);
   const plan4 = kinds.map((k) => ({ kind: k, goal: items.filter((p) => p.kind === k).reduce((a, p) => a + (p.goal || 0), 0), done: recs.filter((r) => r.kind === k).length + (k === '店頭調査' ? fobs.length : 0) })).filter((x) => x.goal || x.done);
-  pages.P4 = { hypothesis: project.hypothesis || (hyps.find((h) => h.chosen) || {}).text || '', plan: plan4, respondents: resp.length, ok: !!(project.hypothesis || hyps.some((h) => h.chosen)) && plan4.length > 0 };
+  const goalOf = (k) => items.filter((p) => p.kind === k).reduce((a, p) => a + (p.goal || 0), 0);
+  pages.P4 = { hypothesis: project.hypothesis || (hyps.find((h) => h.chosen) || {}).text || '', plan: plan4, respondents: resp.length,
+    methods: researchMethods({ project, recs, fobs, resp }).map((m) => ({ ...m, goal: goalOf(m.kind) })), ok: !!(project.hypothesis || hyps.some((h) => h.chosen)) && plan4.length > 0 };
 
   // P5 購入意向と価格
   const buy = sumOf(Q.buy); const price = sumOf(Q.price);
   pages.P5 = {
     buy: buy && buy.n ? { q: buy.q.ja, n: buy.n, yes: buy.dist[0], no: buy.dist[1], rate: buy.yes, chart: chartOf(buy.q) } : null,
     price: price && price.n ? { q: price.q.ja, n: price.n, labels: price.dist.map((_, i) => optLabelJa(price.q, i + 1)), values: price.dist, chart: chartOf(price.q) } : null,
-    src: srcOf('現地調査（聞き取り票）', resp.map((r) => r.created_at?.slice(0, 10)), resp.length || null),
+    src: srcOf('現地調査（聞き取り票）', resp.map((r) => r.created_at?.slice(0, 10)), resp.length || null) + (resp.length && resp.length < SMALL_N ? `。回答が${SMALL_N}名未満のため、傾向をみる参考値` : ''),
+    small: resp.length > 0 && resp.length < SMALL_N,
   };
   pages.P5.ok = !!(pages.P5.buy || pages.P5.price);
 
   // P6 使う場面と評価（5段階の平均。いちばん低い項目に注意）
   const scene = sumOf(Q.scene);
-  const scales = Q.scales.map((x) => sumOf(x)).filter((x) => x && x.n).map((x) => ({ label: x.q.ja.replace(/[?？]$/, ''), mean: Math.round(x.mean * 10) / 10, n: x.n, chart: chartOf(x.q) })).filter((x) => x.chart !== 'none');
+  const scales = Q.scales.map((x) => sumOf(x)).filter((x) => x && x.n).map((x) => ({ label: shortQ(x.q.ja), mean: Math.round(x.mean * 10) / 10, n: x.n, chart: chartOf(x.q) })).filter((x) => x.chart !== 'none');
   const low = scales.length > 1 ? scales.reduce((a, b) => (b.mean < a.mean ? b : a)) : null;
   pages.P6 = { scene: scene && scene.n ? { q: scene.q.ja, n: scene.n, labels: scene.dist.map((_, i) => optLabelJa(scene.q, i + 1)), values: scene.dist } : null, scales, low, src: pages.P5.src };
   pages.P6.ok = !!(pages.P6.scene || scales.length);
@@ -149,8 +156,38 @@ export function buildReport({ project, records = [], obs = [], plan = [], survey
     questions: Q.all.map(({ q }) => ({ ja: q.ja, type: q.type })), respondents: tally(resp.map((r) => r.respondent).filter(Boolean)), n: resp.length,
     shops: meets.map((m) => ({ venue: m.venue_type || '—', role: m.counterpart_role || '', interest: m.interest || '—', cond: condKeys.map(([k]) => (m.conditions || {})[k]).filter(Boolean).join('／') })),
     conds, hypotheses: hyps,
+    // A8 数字の出し方：どう数えたか・何を除いたか・どこまで言えるか
+    analysis: [
+      ['買いたい人の割合', '「はい」と答えた人数 ÷ その質問に答えた人数（n）', '答えのない人は n に入れない'],
+      ['価格の上限', '選んだ価格の帯ごとの人数（分布）', 'いちばん多い帯を強い色で示す'],
+      ['使う場面', '選んだ人数（複数回答）', '割合を足すと100%を超える'],
+      ['5段階の評価', '1〜5 の平均（小数1けた）', 'いちばん低い項目を、次の条件につなげる'],
+      ['店頭の価格', '確認済みの値札の価格の中央値（いちばん多い通貨だけ）', '平均は高い商品に引っぱられるため中央値を使う'],
+      ['小売店の度合い', '打ち合わせごとの「高・中・低」の件数', '相手の氏名は持たない（売り場と役職だけ）'],
+    ],
+    excluded: {
+      records: records.filter((r) => r.project_id === project.id && r.status !== '確認済み').length,
+      obs: obs.filter((o) => o.project_id === project.id && o.review_status !== '確認済み').length,
+    },
+    smallN: SMALL_N,
   };
   return { project: pages.P1, pages: out, missing, appendix: app, status: statusOf(draft?.status, missing) };
+}
+// 調べ方ごとに、だれに・どこで・何件・いつ・何を確かめたか（報告書の P4 と営業資料の「調査の方法」で同じ数え方）
+export function researchMethods({ project, recs, fobs, resp }) {
+  const where = project.city || project.country || '';
+  const desk = recs.filter((r) => r.kind === '机上調査');
+  const cons = recs.filter((r) => r.kind === 'インタビュー' && r.target === '消費者');
+  const meets = recs.filter((r) => r.kind === '打ち合わせ');
+  const stores = new Set(fobs.map((o) => (o.store || '').trim()).filter(Boolean)).size;
+  const ages = tally(resp.map((r) => r.respondent).filter(Boolean)).filter((x) => x.label !== 'その他').slice(0, 3).map((x) => x.label);
+  const venues = [...new Set(meets.map((m) => m.venue_type).filter(Boolean))];
+  return [
+    desk.length && { kind: '机上調査', how: '机上調査', who: '公的な統計・業界の資料・輸入の決まり', done: desk.length, n: `${desk.length}件`, when: span(desk.map(dayOf)), what: '市場の大きさ・流れ・入るための決まり' },
+    fobs.length && { kind: '店頭調査', how: '店頭調査', who: `${where}の${stores}店（棚と値札の写真）`, done: fobs.length, n: `${fobs.length}商品`, when: span(fobs.map(dayOf)), what: '棚に並ぶ商品と価格' },
+    (resp.length || cons.length) && { kind: 'インタビュー', how: '消費者の試食と聞き取り', who: `${where}の消費者${ages.length ? `（${ages.join('・')}など）` : ''}`, done: resp.length + cons.length, n: `${resp.length}名${cons.length ? `＋聞き取り${cons.length}件` : ''}`, when: span([...resp.map((r) => r.created_at?.slice(0, 10)), ...cons.map(dayOf)]), what: '買いたいか・価格・使う場面・評価' },
+    meets.length && { kind: '打ち合わせ', how: '小売店との打ち合わせ', who: `仕入れの担当・店長（${venues.join('・')}）`, done: meets.length, n: `${meets.length}件`, when: span(meets.map(dayOf)), what: '取り扱いたい度合い・条件・次の一歩' },
+  ].filter(Boolean);
 }
 // 相手の属性を、年代・性別の区分で数える（「30代女性・会社員」→「30代女性」）
 function tally(list) {
