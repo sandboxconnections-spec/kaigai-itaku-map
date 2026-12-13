@@ -754,4 +754,10 @@ partner: 卸値を足す = 断られた（row-level security）
   - `contacts_check.mjs` 27項目・`report_ku_check.mjs` 19項目（7つ足した）・`report_materials_check.mjs` 21項目すべて OK。`records_classify_check.mjs` も今までどおり
   - DB：schema.sql と v2〜v33 → v34 を2回。`v34_check.sql` 16項目すべて OK（流す前は7つ NG）。表57・決まり109・関数102と権限は前後で同じ。学生の権限で「打ち合わせ＋写真2枚＋録音」が1件で入る。聞き取り票の回答・ふりかえりも、日付は残り、電話とメールは伏せる（範囲の外の答え・無い票・学生でない人は今までどおり断る）。`v33_check.sql` も33項目 OK
   - 画面（デモ）：学生（幅375）＝写真だけ→現地の写真、条件を入れると判定が「打ち合わせ」に変わって記録できる。運営＝確認済み→文を消して保存→下書きに戻る、日付は保存できて電話番号は止まる。partner は見るだけ。エラー 0
-- 本番：まだ（main に入れて公開・`v34_mask_dates.sql` を SQL エディタで1回）
+- 本番：12/13 夕方に main へ入れて公開（PR #4・`d9cdbdf`）。`v34_mask_dates.sql` も SQL エディタで1回流した。流したあと `v34_check.sql` 16項目すべて OK。決まり109・表57・関数65、調査80・企業62・記録8・課題53・学生22は前後で同じ。3つの関数の権限も同じで、中身は手元で試したものと一致。公開された画面＝学生（デモ）と運営で開く・エラー0（本番での保存と PowerPoint の書き出し、本物のスマホは試していない）
+
+## 2026-12-13 自動処理を新しい形式の鍵でも動くように（花田さん側）
+
+- `scripts/lib.mjs`：鍵が `eyJ` で始まる古い形式なら今までどおり、新しい形式（`sb_secret_`）なら `apikey` だけで送る（`student-accounts`・`migrate_from_passage.mjs` と同じ決まり）。今入っている鍵は古い形式なので、動きは変わらない
+- 確かめ：`node supabase/checks/lib_key_check.mjs` 4項目 OK（にせの鍵と通信）。**本物の新しい鍵ではまだ試していない**
+- 残り（鍵を入れ替える日にまとめてやる）：GitHub の `SUPABASE_SERVICE_ROLE_KEY` を新しい形式へ、画面の公開キー（`app/config.js`）を新しい形式へ、関数3つ（`ocr-extract`・`student-accounts`・`web-push`）が読む `SUPABASE_ANON_KEY`・`SUPABASE_SERVICE_ROLE_KEY` を `SUPABASE_PUBLISHABLE_KEYS`・`SUPABASE_SECRET_KEYS` へ。そのあとで古い形式を止める
