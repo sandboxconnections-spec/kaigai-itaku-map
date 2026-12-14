@@ -5,6 +5,7 @@ import { esc } from './worldmap.js';
 import { hasContact } from './contacts.js';
 import { PAGES, MARKS, buildReport, fileNameOf, statusOf } from './report_ku.js';
 import { renderReport } from './report_ku_pptx.js';
+import { pptxBlob } from './zip_clean.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const LSK = 'kaigai-demo-report-drafts';
@@ -121,7 +122,7 @@ async function exportPptx() {
   const images = await photoData((p8.photos || []).map((x) => x.path));
   const pres = renderReport(Lib, R.model, { draftMark: R.model.status !== '確認済み', images });
   // 名前を確実に付けるため、自分でダウンロードする（営業資料と同じ）
-  const blob = await pres.write({ outputType: 'blob' });
+  const blob = await pptxBlob(pres); // 共同編集（OneDrive など）でも開けるよう、フォルダの項目を外す
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: fileNameOf(R.project) });
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
