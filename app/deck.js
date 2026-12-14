@@ -3,6 +3,7 @@
 // ＋ 出典（文の中の [#記録ID] を、ページの注と最後の「出典」に出す。確認済みの記録だけを使う）
 // 書き出し：画面で開いて印刷（PDF）と、PowerPoint（.pptx）
 import { esc } from './worldmap.js';
+import { pptxBlob } from './zip_clean.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const REF_RE = /\[#([A-Za-z0-9_-]+)\]/g;
@@ -244,7 +245,8 @@ export async function deckPptx(c, { lang, records = [], showRefs = true, fileNam
     s.addText(String(n), { x: 12.4, y: 7.05, w: 0.5, h: 0.25, fontFace: F, fontSize: 9, color: '4A4F5C', align: 'right', margin: 0 });
     if (showRefs && part) { const ids = refsIn(part).filter((id) => num.has(id)); if (ids.length) s.addText(T.srcNote + (lang === 'en' ? ': ' : '：') + ids.map((id) => `[${num.get(id)}] ${id}${recBy.has(id) ? ` ${srcMeta(recBy.get(id), lang)}` : ''}`).join('　'), { x: 0.45, y: 6.72, w: 12.4, h: 0.3, fontFace: F, fontSize: 8, color: '4A4F5C', margin: 0 }); }
   };
-  const table = (s, rows, x, y, w, kw) => s.addTable(rows.map(([k, v]) => [{ text: k, options: { bold: true, fill: { color: LB } } }, { text: txt(v) }]), { x, y, w, colW: [kw, w - kw], fontFace: F, fontSize: 11, color: INK, border: { type: 'solid', pt: 0.75, color: INK }, margin: 0.08, valign: 'middle' });
+  // 行が1つもない表は描かない（空の配列を渡すと pptxgenjs が「Array expected」で止まり、書き出し全体が失敗していた）
+  const table = (s, rows, x, y, w, kw) => rows.length && s.addTable(rows.map(([k, v]) => [{ text: k, options: { bold: true, fill: { color: LB } } }, { text: txt(v) }]), { x, y, w, colW: [kw, w - kw], fontFace: F, fontSize: 11, color: INK, border: { type: 'solid', pt: 0.75, color: INK }, margin: 0.08, valign: 'middle' });
   // 1 表紙
   let s = pres.addSlide();
   if (c.cover.addressee) s.addText(`${c.cover.addressee}${T.to ? ' ' + T.to : ''}`, { x: 0.45, y: 0.7, w: 9, h: 0.45, fontFace: F, fontSize: 18, bold: true, color: INK, margin: 0 });
@@ -302,7 +304,7 @@ export async function deckPptx(c, { lang, records = [], showRefs = true, fileNam
     foot(s, 8);
   }
   if (save) { // 名前を確実に付けるため、自分でダウンロードする
-    const blob = await pres.write({ outputType: 'blob' });
+    const blob = await pptxBlob(pres); // 共同編集（OneDrive など）でも開けるよう、フォルダの項目を外す
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: fileName });
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
