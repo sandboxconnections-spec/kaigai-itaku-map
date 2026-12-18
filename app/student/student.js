@@ -908,7 +908,7 @@ function homeHtml() {
     <div class="tile t-blue">${icon('plane', 'tic')}<p class="tv">${ret == null ? '—' : ret >= 0 ? `${ret}<small>日</small>` : '<small>帰国済み</small>'}</p><p class="tl">帰国まで</p><p class="ts">${S.me.return_date ? esc(jdate(S.me.return_date)) : '運営が登録します'}</p></div>
     <div class="tile t-amber">${icon('flag', 'tic')}<p class="tv">${next ? `${daysTo(next.due_on)}<small>日</small>` : '—'}</p><p class="tl">次の締切</p><p class="ts">${next ? esc(next.title) : '運営が登録します'}</p></div>
     <div class="tile t-rose">${icon('flame', 'tic')}<p class="tv">${st.n}<small>日</small></p><p class="tl">続けて報告</p><p class="ts">毎朝1分の報告</p></div>
-    <div class="tile t-green">${icon('doc')}<p class="tv">${recCount}<small>件</small></p><p class="tl">入れた記録</p><p class="ts">「記録する」から</p></div>
+    <div class="tile t-green">${icon('doc', 'tic')}<p class="tv">${recCount}<small>件</small></p><p class="tl">入れた記録</p><p class="ts">「記録する」から</p></div>
   </div>
   <section class="card week" aria-label="直近7日の報告">
     <h2>この7日の報告</h2>

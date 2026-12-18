@@ -223,8 +223,13 @@ function setTab(t) {
   if (!S.member) { showGate(); return; }
   // 日本エージェンシーなどのパートナーは、新着候補・学生・メンバーを見ない。国内自治体案件は見るだけ（2026-12-09・v30）
   const allowed = S.internal ? ['projects', 'intel', 'map', 'inbox', 'fairs', 'importers', 'companies', 'students', 'members'] : ['projects', 'intel', 'map', 'fairs', 'importers', 'companies'];
+  const prev = S.tab;
   S.tab = allowed.includes(t) ? t : 'projects';
   $('#viewGate').hidden = true;
+  // タブを替えたら上から開く（前のタブでスクロールした位置のまま開かないように・受付表 No.30）
+  if (prev !== S.tab) window.scrollTo(0, 0);
+  // 下の注記（出典・0件の県・相性）は国内自治体案件のタブのものなので、そのタブだけに出す（受付表 No.31）
+  document.querySelectorAll('.mapOnly').forEach((el) => { el.hidden = S.tab !== 'map'; });
   $('#viewMap').hidden = S.tab !== 'map'; $('#viewInbox').hidden = S.tab !== 'inbox'; $('#viewFairs').hidden = S.tab !== 'fairs'; $('#viewImporters').hidden = S.tab !== 'importers'; $('#viewProjects').hidden = S.tab !== 'projects'; $('#viewCompanies').hidden = S.tab !== 'companies'; $('#viewStudents').hidden = S.tab !== 'students'; $('#viewIntel').hidden = S.tab !== 'intel'; $('#viewMembers').hidden = S.tab !== 'members';
   const ctx = ctxOf();
   if (S.tab === 'fairs') import('./fairs.js').then((m) => m.show(ctx)).catch((err) => state('展示会データを読み込めなかった：' + (err.message || '')));
