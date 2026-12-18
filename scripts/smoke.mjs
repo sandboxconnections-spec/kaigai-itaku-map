@@ -1,0 +1,119 @@
+// 画面を開く確かめ（デモ版）：cd scripts && npm ci && node smoke.mjs
+// app/ を一時フォルダに写し、config.js を空にして（＝デモモード。本番の Supabase には一切つながない）、
+// dev-data の見本を data/ に置き、手元のサーバーで開く。
+//   ④ 社内ツール（admin と partner の見え方）：上のタブをすべて押す
+//   ③ 学生アプリ：見本の学生でログインし、下のタブとアカウントの画面をすべて開く
+// 次のどれかが出たら失敗にする：画面の中の例外・コンソールのエラー・手元のファイルの 400 以上
+// 外のサイト（フォント・地図の部品など）には出ない。空の返事で代える。
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { extname, join, normalize } from "node:path";
+import { chromium } from "playwright-core";
+
+const ROOT = new URL("..", import.meta.url).pathname;
+const site = mkdtempSync(join(tmpdir(), "kim-smoke-"));
+cpSync(join(ROOT, "app"), site, { recursive: true });
+writeFileSync(join(site, "config.js"), "// 確かめ用：空＝デモモード\nwindow.APP_CONFIG = {};\n");
+for (const f of readdirSync(join(ROOT, "dev-data"))) cpSync(join(ROOT, "dev-data", f), join(site, "data", f));
+
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon" };
+const server = createServer((req, res) => {
+  let p = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^(\.\.[/\\])+/, "");
+  let file = join(site, p);
+  if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
+  if (!file.startsWith(site) || !existsSync(file)) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream" });
+  res.end(readFileSync(file));
+});
+await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+const BASE = `http://127.0.0.1:${server.address().port}`;
+
+function findChrome() {
+  const list = [process.env.CHROME_PATH, "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"];
+  const hit = list.find((p) => p && existsSync(p));
+  if (!hit) throw new Error("Chrome が見つかりません。CHROME_PATH に場所を入れてください");
+  return hit;
+}
+
+const problems = [];
+let opened = 0;
+const browser = await chromium.launch({ executablePath: findChrome(), args: ["--no-sandbox"], env: { ...process.env, LANG: "C.UTF-8", LC_ALL: "C.UTF-8" } });
+
+async function newPage(viewport) {
+  const ctx = await browser.newContext({ viewport });
+  const page = await ctx.newPage();
+  page.here = "";
+  await page.route((url) => !url.href.startsWith(BASE), (route) => route.fulfill({ status: 200, body: "" }));
+  page.on("pageerror", (e) => problems.push(`${page.here}：画面の中の例外：${e.message}`));
+  page.on("console", (m) => {
+    if (m.type() !== "error") return;
+    const at = m.location().url || "";
+    problems.push(`${page.here}：コンソールのエラー：${m.text()}${at ? `（${at.replace(BASE, "")}）` : ""}`);
+  });
+  page.on("response", (r) => { if (r.url().startsWith(BASE) && r.status() >= 400) problems.push(`${page.here}：${r.status()} ${r.url().replace(BASE, "")}`); });
+  return page;
+}
+const settle = (page, ms = 700) => page.waitForTimeout(ms);
+
+// ④ 社内ツール：admin と partner の見え方で、見えているタブを全部押す
+for (const role of ["admin", "partner"]) {
+  const page = await newPage({ width: 1366, height: 900 });
+  page.here = `④ ${role}`;
+  await page.goto(`${BASE}/index.html?demo=${role}`, { waitUntil: "networkidle" });
+  await settle(page, 1500);
+  const tabs = await page.$$eval("[data-tab]", (els) => [...new Set(els.filter((e) => e.offsetParent !== null).map((e) => e.dataset.tab))]);
+  if (tabs.length < 3) problems.push(`④ ${role}：タブが ${tabs.length} 個しか見えない`);
+  for (const t of tabs) {
+    page.here = `④ ${role} › ${t}`;
+    await page.locator(`[data-tab="${t}"]:visible`).first().click();
+    await settle(page);
+    opened++;
+  }
+  await page.context().close();
+}
+
+// ③ 学生アプリ：見本の学生（ログイン番号 2400001）で入り、タブを全部開く
+{
+  const page = await newPage({ width: 390, height: 844 });
+  page.here = "③ ログイン";
+  await page.goto(`${BASE}/student/index.html?demo`, { waitUntil: "networkidle" });
+  await settle(page, 1000);
+  await page.fill("#lNo", "2400001");
+  await page.fill("#lPw", "demo-only-pass");
+  await page.press("#lPw", "Enter");
+  await settle(page, 1200);
+  if (await page.locator("#p1").count()) {
+    page.here = "③ はじめのパスワード";
+    await page.fill("#p1", "demo-only-pass-2");
+    await page.fill("#p2", "demo-only-pass-2");
+    await page.press("#p2", "Enter");
+    await settle(page, 1200);
+  }
+  const tabs = await page.$$eval("#tabbar [data-tab]", (els) => els.map((e) => e.dataset.tab));
+  if (tabs.length < 5) problems.push(`③：下のタブが ${tabs.length} 個しか見えない（ログインできていない？）`);
+  for (const t of tabs) {
+    page.here = `③ ${t}`;
+    await page.click(`#tabbar [data-tab="${t}"]`);
+    await settle(page);
+    opened++;
+  }
+  page.here = "③ アカウント";
+  await page.click("#acct");
+  await settle(page);
+  opened++;
+  await page.context().close();
+}
+
+await browser.close();
+server.close();
+rmSync(site, { recursive: true, force: true });
+
+const unique = [...new Set(problems)];
+console.log(`開いた画面：${opened}`);
+if (unique.length) {
+  console.log(`問題：${unique.length} 件`);
+  for (const p of unique) console.log("  - " + p);
+  process.exit(1);
+}
+console.log("問題なし");
