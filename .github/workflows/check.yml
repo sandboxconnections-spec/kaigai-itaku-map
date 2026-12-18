@@ -1,0 +1,41 @@
+# 画面の確認：作業ブランチへの push とプルリクエストで、③学生アプリと④社内ツールを確かめる
+# - JS の文法（app/ と scripts/ のすべて）
+# - デモ版で画面を開く（scripts/smoke.mjs）：config.js を空にして動かすので、本番の Supabase にはつながない
+# 公開（pages.yml）はしない。鍵も使わない
+name: 画面の確認
+
+on:
+  push:
+    branches-ignore: [main]
+    paths: ["app/**", "dev-data/**", "scripts/smoke.mjs", "scripts/package*.json", ".github/workflows/check.yml"]
+  pull_request:
+    paths: ["app/**", "dev-data/**", "scripts/smoke.mjs", "scripts/package*.json", ".github/workflows/check.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: scripts/package-lock.json
+      - name: JS の文法
+        run: |
+          n=0
+          for f in $(git ls-files 'app/*.js' 'app/*.mjs' 'scripts/*.mjs' 'scripts/**/*.mjs'); do
+            node --input-type=module --check < "$f" || { echo "::error file=$f::文法の誤り"; exit 1; }
+            n=$((n+1))
+          done
+          echo "文法 OK：$n ファイル"
+      - run: npm ci
+        working-directory: scripts
+      - name: デモ版で画面を開く（Chrome は ubuntu に入っているもの）
+        run: node smoke.mjs
+        working-directory: scripts
