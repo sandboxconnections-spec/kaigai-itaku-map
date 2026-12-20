@@ -165,6 +165,17 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
   - v10 が流れるまでは、古い項目だけで動く（区分・荷姿・素材・写真は出さない）
   - 削除と写真の追加は admin だけ
 
+## v35：EC の部屋（HAKKOU JAPAN・段階1と2）
+
+- `supabase/v35_ec.sql` を v34 のあとに一度実行する（何度流しても同じ結果）。表は3つで、見る・直すのは運営（admin）だけ。日本エージェンシー（partner）・学生・ログインなしは何も見えない
+  - `ec_items`：商品ごとの5行（だれが・どこで・どうやって・なぜこの値段か・選んだ理由。日本語と英語・1行300字まで）、作り手の了解（名前・写真・製法・日付・どうやって）、仕入れの形（委託・買い取り）と預かった数
+  - `ec_copies`：文言の案（商品ページ・SNS・バイヤーへのメール・展示会）。用途・売り場・言葉ごとに「使う」は1つだけ
+  - `ec_fields`：売り場（Lazada・Shopee）の出品項目13個。状態は AI・推測・空欄・確認済み。HS コードは「AI が入れた」にできない。確かめた人と時刻は DB が入れる
+  - 文言と出品項目にメールアドレス・電話番号は入れられない（v34 の `mask_contacts` と同じ決まり）。買った人の名前・住所・電話を入れる所は作らない
+- 画面：上のタブ「EC」（admin だけ）。`app/ec.js`。「商品と5行」「AI 文言作成」「記入代行（出品項目）」の3つ。商品は「関連企業・商品」の `products` を使う。出品用の CSV は13項目すべてを「確認済み」にしたときだけ書き出せる
+- AI：`ocr-extract` に `mode: "ec_copy"`（案を3つ）と `mode: "ec_fill"`（13項目の下書き）を足した。運営だけ（`is_internal()` で確かめる）。AI に渡すのは決まった項目だけで、作り手の名前と製法は了解の印があるときだけ。効き目をうたう言葉（抗菌など）は案に注意を出し、出品項目では「推測」にする。Secrets の `ANTHROPIC_API_KEY` は今までのものを使う（新しい鍵は要らない）
+- 試験：`supabase/checks/v35_check.sql`（手元の DB で22項目）、`supabase/checks/ocr_ec_check.ts`（偽物の AI で11本）、`scripts/smoke.mjs`（デモで EC の3画面・文言の案・下書きを押す）
+
 ## v4：案件ボード・見込み客（日本エージェンシーと共同）
 
 - `supabase/v4_projects.sql` を v3 のあとに一度実行する。
@@ -173,7 +184,7 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
 - 報告書（新しい型・19枚）：参加企業の詳細の「報告書（新しい型）」。中身は `app/report_ku.js`（確認済みの記録・値札・聞き取り票・打ち合わせ・選んだ写真から組み立てる）、PowerPoint は `app/report_ku_pptx.js`（金沢大学の紺・ロゴは使わない・グラフは直せるグラフ・図表は営業資料と同じ部品 `app/pptx_kit.js`）、画面は `app/report_tab.js`。人が直す文は `report_drafts`。直す・書き出すのは運営だけ（partner は見るだけ）。PDF は書き出した PowerPoint から保存する
 - 連絡先の伏せ字（v34）：メールと電話番号らしい文字を伏せる・止める決まりは、画面が `app/contacts.js`、データベースが `mask_contacts`（`supabase/v34_mask_dates.sql`）。「2027-08-01」の形の日付は残す。直すときは両方を直し、`contacts_check.mjs` と `v34_check.sql` を同じ例で流す
 - 営業資料（新しい型・21枚）：参加企業の詳細の「営業資料（新しい型）」。中身は `app/sales22.js`、PowerPoint は `app/sales22_pptx.js`（共通の部品 `app/pptx_kit.js`・企業の色・まるごと海外事業部の名前とロゴは入れない）、画面は `app/sales_tab.js`。人が直す文は `sales_decks.content.v2`（日本語・英語）、企業の写真は `company_photos` と非公開の置き場 `company-assets`。直す・写真を入れる・書き出すのは運営だけ（partner は見るだけ）。今の7ページは「前の型」として残す
-- `members.role`：`admin`＝SandBoxConnections（全タブ）、`partner`＝日本エージェンシーなど（案件・海外展示会・海外インポーター・関連企業。国内自治体案件は見るだけ〈社内の状況と担当まで・メモは見えない・v30〉。新着候補・学生・メンバーは見えない）。既存のメンバーは admin。
+- `members.role`：`admin`＝SandBoxConnections（全タブ）、`partner`＝日本エージェンシーなど（案件・海外展示会・海外インポーター・関連企業。国内自治体案件は見るだけ〈社内の状況と担当まで・メモは見えない・v30〉。新着候補・EC・学生・メンバーは見えない）。既存のメンバーは admin。
 - パートナーの追加：`insert into public.members (email, name, org, role) values ('…', '氏名', '日本エージェンシー', 'partner');`
 - 「案件」タブ：見込み客（問い合わせ→個別相談→提案・見積→契約）、進行中の案件（STEP1〜5。色は報告書と同じ）、確認事項（全案件の期限順）、納品完了・保留・失注。
 - 標準の日程（20・11・45・31・30日）と標準の確認事項は、報告書サンプルに合わせた。

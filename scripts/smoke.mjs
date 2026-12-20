@@ -70,6 +70,22 @@ for (const role of ["admin", "partner"]) {
     await settle(page);
     opened++;
   }
+  // EC（admin だけ）：3つの表示と、デモの AI（文言の案・出品項目の下書き）を押す
+  if (role === "admin") {
+    page.here = "④ admin › EC";
+    await page.locator('[data-tab="ec"]:visible').first().click(); await settle(page);
+    for (const v of ["items", "copy", "fill"]) { page.here = `④ admin › EC › ${v}`; await page.click(`[data-ecv="${v}"]`); await settle(page, 400); opened++; }
+    page.here = "④ admin › EC › 5行を保存";
+    await page.click('[data-ecv="items"]'); await page.click('#ecItem button[type="submit"]'); await settle(page, 400);
+    page.here = "④ admin › EC › 文言の案";
+    await page.click('[data-ecv="copy"]'); await page.click('#ecCopyF button[type="submit"]'); await settle(page, 1200);
+    await page.click('[data-ec="use"][data-i="0"]'); await settle(page, 400);
+    page.here = "④ admin › EC › 記入代行";
+    await page.click('[data-ecv="fill"]'); await page.click('[data-ec="draft"]'); await settle(page, 1200);
+    const n = await page.locator(".ecFill tbody tr").count();
+    if (n !== 13) problems.push(`④ admin › EC：出品項目が ${n} 行（13 のはず）`);
+    if (!(await page.locator('[data-ec="csv"]').isDisabled())) problems.push("④ admin › EC：確かめる前なのに書き出せる");
+  } else if (await page.locator('[data-tab="ec"]:visible').count()) problems.push("④ partner：EC のタブが見えている");
   await page.context().close();
 }
 

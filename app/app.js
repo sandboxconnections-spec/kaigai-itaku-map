@@ -221,17 +221,18 @@ function pick(c) { S.sel = c; render(); }
 function ctxOf() { return { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo', internal: () => !!S.internal, refreshBadge }; }
 function setTab(t) {
   if (!S.member) { showGate(); return; }
-  // 日本エージェンシーなどのパートナーは、新着候補・学生・メンバーを見ない。国内自治体案件は見るだけ（2026-12-09・v30）
-  const allowed = S.internal ? ['projects', 'intel', 'map', 'inbox', 'fairs', 'importers', 'companies', 'students', 'members'] : ['projects', 'intel', 'map', 'fairs', 'importers', 'companies'];
+  // 日本エージェンシーなどのパートナーは、新着候補・EC・学生・メンバーを見ない。国内自治体案件は見るだけ（2026-12-09・v30）
+  const allowed = S.internal ? ['projects', 'intel', 'map', 'inbox', 'fairs', 'importers', 'companies', 'ec', 'students', 'members'] : ['projects', 'intel', 'map', 'fairs', 'importers', 'companies'];
   S.tab = allowed.includes(t) ? t : 'projects';
   $('#viewGate').hidden = true;
-  $('#viewMap').hidden = S.tab !== 'map'; $('#viewInbox').hidden = S.tab !== 'inbox'; $('#viewFairs').hidden = S.tab !== 'fairs'; $('#viewImporters').hidden = S.tab !== 'importers'; $('#viewProjects').hidden = S.tab !== 'projects'; $('#viewCompanies').hidden = S.tab !== 'companies'; $('#viewStudents').hidden = S.tab !== 'students'; $('#viewIntel').hidden = S.tab !== 'intel'; $('#viewMembers').hidden = S.tab !== 'members';
+  $('#viewMap').hidden = S.tab !== 'map'; $('#viewInbox').hidden = S.tab !== 'inbox'; $('#viewFairs').hidden = S.tab !== 'fairs'; $('#viewImporters').hidden = S.tab !== 'importers'; $('#viewProjects').hidden = S.tab !== 'projects'; $('#viewCompanies').hidden = S.tab !== 'companies'; $('#viewStudents').hidden = S.tab !== 'students'; $('#viewIntel').hidden = S.tab !== 'intel'; $('#viewMembers').hidden = S.tab !== 'members'; $('#viewEc').hidden = S.tab !== 'ec';
   const ctx = ctxOf();
   if (S.tab === 'fairs') import('./fairs.js').then((m) => m.show(ctx)).catch((err) => state('展示会データを読み込めなかった：' + (err.message || '')));
   if (S.tab === 'projects') import('./projects.js').then((m) => m.show(ctx)).catch((err) => state('参加企業を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'companies') import('./companies.js').then((m) => m.show(ctx)).catch((err) => state('関連企業を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'students') import('./students_admin.js').then((m) => m.show(ctx)).catch((err) => state('学生の画面を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'intel') import('./intel.js').then((m) => m.show(ctx)).catch((err) => state('メニュー・インテリジェンスを読み込めなかった：' + (err.message || '')));
+  if (S.tab === 'ec') import('./ec.js').then((m) => m.show(ctx)).catch((err) => state('EC の画面を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'members') import('./members_admin.js').then((m) => m.show(ctx)).catch((err) => state('メンバーの画面を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'importers') import('./importers.js').then((m) => m.show(ctx)).catch((err) => state('インポーターを読み込めなかった：' + (err.message || '')));
   document.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === S.tab ? 'page' : 'false'));
@@ -405,7 +406,7 @@ function askPasswordIfLinkLogin() {
 
 // 社内ツールなので、メンバー以外には入口だけを見せる
 async function showGate() {
-  ['#viewMap', '#viewInbox', '#viewFairs', '#viewImporters', '#viewCompanies', '#viewProjects', '#viewIntel', '#viewStudents', '#viewMembers'].forEach((v) => { $(v).hidden = true; });
+  ['#viewMap', '#viewInbox', '#viewFairs', '#viewImporters', '#viewCompanies', '#viewProjects', '#viewIntel', '#viewStudents', '#viewMembers', '#viewEc'].forEach((v) => { $(v).hidden = true; });
   $('#viewGate').hidden = false;
   const box = $('#gateReq'); box.hidden = true; box.innerHTML = '';
   $('#gateSignup').hidden = !!S.user;

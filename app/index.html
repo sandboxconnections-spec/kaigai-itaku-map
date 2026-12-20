@@ -30,6 +30,7 @@
   <button class="tab" data-tab="fairs" hidden>海外展示会</button>
   <button class="tab" data-tab="importers" hidden>海外インポーター</button>
   <button class="tab" data-tab="companies" hidden>関連企業・商品</button>
+  <button class="tab" data-tab="ec" data-internal hidden>EC</button>
   <button class="tab" data-tab="students" data-internal hidden>学生</button>
   <button class="tab" data-tab="members" id="tabMembers" data-internal hidden>メンバー<span class="badge" id="mbN" hidden></span></button>
   <button class="tab" data-tab="inbox" id="tabInbox" data-internal hidden>新着候補<span class="badge" id="inboxN" hidden></span></button>
@@ -348,6 +349,23 @@
   </details>
  </div>
 </main>
+</div>
+
+<div id="viewEc" hidden>
+<header class="band top">
+ <div class="wrap">
+  <p class="kicker">HAKKOU JAPAN（越境EC）</p>
+  <h1>EC</h1>
+  <p class="lead">商品ページの5行と作り手の了解・預かりを記録し、AI で文言の案と売り場の出品項目の下書きを作る。最後は人が1行ずつ確かめる。</p>
+  <p class="meta">商品そのもの（名前・写真・素材）は「関連企業・商品」のものを使う。買った人の名前・住所・電話は持たない。この画面は SandBoxConnections だけが見る。</p>
+ </div>
+</header>
+<nav class="pviews" aria-label="EC の表示の切り替え"><div class="wrap">
+  <button type="button" class="chip" data-ecv="items" aria-pressed="true">商品と5行</button>
+  <button type="button" class="chip" data-ecv="copy" aria-pressed="false">AI 文言作成</button>
+  <button type="button" class="chip" data-ecv="fill" aria-pressed="false">記入代行（出品項目）</button>
+</div></nav>
+<main class="band"><div class="wrap" id="ecRoot"></div></main>
 </div>
 
 <div id="viewMembers" hidden>

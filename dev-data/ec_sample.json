@@ -1,0 +1,182 @@
+{
+ "note": "EC タブのデモ用の見本。会社・商品・文言はすべて架空。実在の工房・人の名前は入れない",
+ "companies": [
+  {
+   "id": "ce1",
+   "name": "見本漆器工房（架空）",
+   "prefecture": "石川県"
+  },
+  {
+   "id": "ce2",
+   "name": "見本金箔店（架空）",
+   "prefecture": "石川県"
+  },
+  {
+   "id": "ce3",
+   "name": "見本木工所（架空）",
+   "prefecture": "石川県"
+  }
+ ],
+ "products": [
+  {
+   "id": "pe1",
+   "company_id": "ce3",
+   "name_ja": "ヒバのまな板（見本）",
+   "name_en": "Hiba Wood Cutting Board (sample)",
+   "category": "台所用品",
+   "retail_price": 13800,
+   "currency": "JPY",
+   "image_urls": []
+  },
+  {
+   "id": "pe2",
+   "company_id": "ce2",
+   "name_ja": "金箔のピアス（見本）",
+   "name_en": "Gold Leaf Earrings (sample)",
+   "category": "装身具",
+   "retail_price": 5500,
+   "currency": "JPY",
+   "image_urls": []
+  },
+  {
+   "id": "pe3",
+   "company_id": "ce1",
+   "name_ja": "漆のカードケース（見本）",
+   "name_en": "Urushi Card Case (sample)",
+   "category": "小物",
+   "retail_price": 3000,
+   "currency": "JPY",
+   "image_urls": []
+  }
+ ],
+ "materials": {
+  "pe1": [
+   "本体 ヒバ"
+  ],
+  "pe2": [
+   "金具 ステンレス",
+   "飾り 金箔"
+  ],
+  "pe3": [
+   "本体 木",
+   "仕上げ 漆"
+  ]
+ },
+ "ec_items": [
+  {
+   "product_id": "pe1",
+   "lines": {
+    "who": {
+     "ja": "小さな木工所の職人",
+     "en": "A craftsperson at a small woodshop"
+    },
+    "where": {
+     "ja": "石川県の山あいの町",
+     "en": "A mountain town in Ishikawa, Japan"
+    },
+    "how": {
+     "ja": "一枚板から削り出す",
+     "en": "Carved from a single board"
+    },
+    "price": {
+     "ja": "一枚ずつ手で仕上げるため",
+     "en": "Each board is finished by hand"
+    },
+    "pick": {
+     "ja": "毎日の台所で長く使えるから",
+     "en": "Made to last in an everyday kitchen"
+    }
+   },
+   "consent_name": true,
+   "consent_photo": true,
+   "consent_method": true,
+   "consent_on": "2026-12-10",
+   "consent_note": "訪問して口頭で",
+   "supply": "委託",
+   "consigned_qty": 5,
+   "updated_by": "demo-admin@example.invalid",
+   "updated_at": "2026-12-18T10:00:00+09:00"
+  },
+  {
+   "product_id": "pe2",
+   "lines": {
+    "where": {
+     "ja": "金沢",
+     "en": "Kanazawa, Japan"
+    },
+    "pick": {
+     "ja": "軽くて普段使いできるから",
+     "en": "Light enough for every day"
+    }
+   },
+   "consent_name": false,
+   "consent_photo": true,
+   "consent_method": false,
+   "consent_on": null,
+   "consent_note": "",
+   "supply": "買い取り",
+   "consigned_qty": 0,
+   "updated_by": "demo-admin@example.invalid",
+   "updated_at": "2026-12-17T15:00:00+09:00"
+  }
+ ],
+ "ec_copies": [
+  {
+   "id": "ecD1",
+   "product_id": "pe1",
+   "use": "商品ページ",
+   "channel": "lazada",
+   "lang": "en",
+   "tone": "soft",
+   "title": "Hiba Wood Cutting Board",
+   "body": "Carved from a single board in a mountain town in Ishikawa, Japan. Made to last in an everyday kitchen.",
+   "chosen": true,
+   "made_by": "AI",
+   "model": "",
+   "created_by": "demo-admin@example.invalid",
+   "created_at": "2026-12-18T10:30:00+09:00"
+  }
+ ],
+ "ec_fields": [
+  {
+   "product_id": "pe1",
+   "channel": "lazada",
+   "key": "title",
+   "value": "Hiba Wood Cutting Board",
+   "source": "商品名",
+   "state": "確認済み",
+   "checked_by": "demo-admin@example.invalid",
+   "checked_at": "2026-12-18T11:00:00+09:00"
+  },
+  {
+   "product_id": "pe1",
+   "channel": "lazada",
+   "key": "brand",
+   "value": "HAKKOU JAPAN",
+   "source": "決まり",
+   "state": "確認済み",
+   "checked_by": "demo-admin@example.invalid",
+   "checked_at": "2026-12-18T11:00:00+09:00"
+  },
+  {
+   "product_id": "pe1",
+   "channel": "lazada",
+   "key": "hs_code",
+   "value": "4419.90",
+   "source": "AI が選んだ",
+   "state": "推測",
+   "checked_by": "",
+   "checked_at": null
+  },
+  {
+   "product_id": "pe1",
+   "channel": "lazada",
+   "key": "weight",
+   "value": "",
+   "source": "情報が無い",
+   "state": "空欄",
+   "checked_by": "",
+   "checked_at": null
+  }
+ ]
+}

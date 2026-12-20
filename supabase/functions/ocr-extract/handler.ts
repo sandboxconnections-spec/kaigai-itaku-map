@@ -21,6 +21,13 @@
 //      返す：{ id, …, body: { blocks: [{ text, cites: [番号] }], sources: [{ n, url, title, cited_text }] }, queries, searches }
 //      月の上限（Secrets の BRIEF_MONTHLY_LIMIT。無ければ 60 件）を超えると断る
 //
+//   5) EC の文言の案（運営だけ。v35 が要る）
+//      { mode: "ec_copy", use: "商品ページ"|"SNS"|"バイヤーへのメール"|"展示会", channel: ""|"lazada"|"shopee"|"alibaba", lang: "en"|"ja", tone: "soft"|"formal", facts }
+//      返す：{ options: [{ title, body, warn: [] }]（2〜3案）, model }。facts（5行・商品名・作り手・素材・値段）に無いことは書かせない
+//   6) EC の出品項目の記入代行（運営だけ。v35 が要る）
+//      { mode: "ec_fill", channel: "lazada"|"shopee", facts }
+//      返す：{ fields: [{ key, value, source, state: "AI"|"推測"|"空欄" }], model }。HS コードは「推測」まで。事実が無い欄は空欄
+//
 //  見えない決まり（PASSAGE と同じにする）
 //   - 画像は送る前に長辺1600px・品質70に縮める（画面側）。ここでは base64 で 7,000,000字を超えたら断る
 //   - Anthropic が混んでいるとき（429・5xx）は最大3回やり直す
@@ -408,6 +415,116 @@ export async function runBrief(body: Record<string, unknown>, token: string, api
   return Array.isArray(saved) ? saved[0] : saved;
 }
 
+// ---- EC の部屋（v35）：文言の案と、出品項目の記入代行 ---------------------------------------
+// 運営（admin）だけ。本体の is_internal() で確かめる
+export async function requireInternal(token: string, env: Env, f: Fetch, what = "EC の部屋") {
+  const r = await f(`${env.get("SUPABASE_URL")}/rest/v1/rpc/is_internal`, {
+    method: "POST",
+    headers: { apikey: env.get("SUPABASE_ANON_KEY")!, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: "{}",
+  });
+  if (!r.ok || (await r.json()) !== true) throw new HttpError(403, `${what}は、運営（SandBoxConnections）だけが使えます。`);
+}
+
+export const EC_USES = ["商品ページ", "SNS", "バイヤーへのメール", "展示会"] as const;
+export const EC_FILL_KEYS = ["title", "category", "brand", "material", "size", "weight", "origin", "price", "stock", "care", "ship_days", "hs_code", "description"] as const;
+export const MAX_EC_FACTS = 8000;
+// メールと電話番号（9桁以上）だけを消す。改行は残す（メールの下書きの段落を保つ）
+export const ecClean = (t: string) => t.replace(MAIL, "").replace(PHONE, (m) => (m.replace(/\D/g, "").length >= 9 ? "" : m)).replace(/[ \t]{2,}/g, " ").trim();
+// 効き目をうたう言葉（健康・抗菌など）。案に入っていたら warn に出し、人に直してもらう
+const CLAIMS = /(anti-?bacterial|antimicrobial|kills? (?:germs|bacteria)|cures?|heals?|health benefits?|detox|抗菌|殺菌|除菌|効く|効果|治る|健康に良い|体に良い)/i;
+
+// facts：画面が今の値から作る。決まった項目だけを受け取り、長さをそろえる
+export function checkFacts(raw: unknown) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new HttpError(400, "商品の情報（facts）を送ってください。");
+  const s = JSON.stringify(raw);
+  if (s.length > MAX_EC_FACTS) throw new HttpError(413, "商品の情報が長すぎます。");
+  const r = raw as Record<string, unknown>;
+  const str = (v: unknown, n = 300) => (typeof v === "string" ? ecClean(v).slice(0, n) : "");
+  const lines: Record<string, { en: string; ja: string }> = {};
+  const L = (r.lines ?? {}) as Record<string, Record<string, unknown>>;
+  for (const k of ["who", "where", "how", "price", "pick"]) lines[k] = { en: str(L[k]?.en), ja: str(L[k]?.ja) };
+  const facts = {
+    name_ja: str(r.name_ja, 120), name_en: str(r.name_en, 160), maker: str(r.maker, 120), region: str(r.region, 120),
+    materials: str(r.materials, 300), size_text: str(r.size_text, 200), weight_text: str(r.weight_text, 100),
+    price_yen: typeof r.price_yen === "number" && r.price_yen >= 0 ? Math.round(r.price_yen) : null,
+    stock: typeof r.stock === "number" && r.stock >= 0 ? Math.round(r.stock) : null,
+    chosen_title: str(r.chosen_title, 255), chosen_body: str(r.chosen_body, 1500), lines,
+  };
+  if (!facts.name_ja && !facts.name_en) throw new HttpError(400, "商品名がありません。");
+  if (!Object.values(lines).some((l) => l.en || l.ja)) throw new HttpError(400, "商品ページの5行が空です。5行を入れてから使ってください。");
+  return facts;
+}
+
+const COPY_SCHEMA = {
+  type: "object", additionalProperties: false,
+  properties: { options: { type: "array", items: { type: "object", additionalProperties: false, properties: { title: { type: "string" }, body: { type: "string" } }, required: ["title", "body"] } } },
+  required: ["options"],
+};
+const USE_GUIDE: Record<string, string> = {
+  "商品ページ": "A marketplace product page. title: the product title (max 120 characters, no emoji, no ALL CAPS). body: 2-3 short sentences.",
+  "SNS": "An Instagram/Facebook post. title: empty string. body: 2-3 short sentences, then 3-5 relevant hashtags on the last line.",
+  "バイヤーへのメール": "A first email to an overseas importer or shop buyer, as a draft for a staff member to send. title: the email subject. body: greeting, 2-4 short sentences, an offer to send a product sheet or sample, and a sign-off 'HAKKOU JAPAN (SandBox Connections)'. Never invent prices, quantities, delivery terms or contact details.",
+  "展示会": "A short product introduction for a trade fair booth card. title: empty string. body: 1-2 sentences.",
+};
+export const copySystem = (use: string, lang: string, tone: string, channel: string) =>
+  "You write copy for HAKKOU JAPAN, a shop that sells everyday craft made by small workshops in Hokuriku, Japan, to Southeast Asia. " +
+  `Write in ${lang === "ja" ? "natural Japanese" : "natural, simple English"}, in a ${tone === "formal" ? "polite, businesslike" : "warm, plain"} tone. ` +
+  `${USE_GUIDE[use]}${channel ? ` The marketplace is ${channel}.` : ""} ` +
+  "Use ONLY the facts given in the JSON (the five lines: who made it, where, how, why this price, why we chose it; the name, maker, region, materials, price). " +
+  "Never add facts that are not given: no awards, history, ages, numbers, dimensions, certifications or ingredients that are not in the facts. " +
+  "Never claim health, antibacterial or medical effects. Never include email addresses, phone numbers or URLs. " +
+  "Return 3 options that differ in angle: one led by the maker's story, one by everyday use, one as a gift.";
+
+const FILL_SCHEMA = {
+  type: "object", additionalProperties: false,
+  properties: { fields: { type: "array", items: { type: "object", additionalProperties: false, properties: {
+    key: { type: "string", enum: [...EC_FILL_KEYS] }, value: { type: "string" }, source: { type: "string" }, state: { type: "string", enum: ["AI", "推測", "空欄"] },
+  }, required: ["key", "value", "source", "state"] } } },
+  required: ["fields"],
+};
+export const fillSystem = (channel: string) =>
+  `You fill in the listing form of the ${channel === "shopee" ? "Shopee" : "Lazada"} marketplace for a Japanese craft product, from the facts in the JSON only. ` +
+  "Return one item for each key: title, category, brand (use HAKKOU JAPAN), material, size, weight, origin, price, stock, care, ship_days, hs_code, description. " +
+  "Values are in English except price (write the yen amount, e.g. '13800 JPY'). " +
+  "state = 'AI' when the value is taken directly from the facts. state = '推測' when you had to choose or infer it (category path, care instructions, HS code, ship_days). " +
+  "state = '空欄' with an empty value when the facts do not contain it (for example weight or size when not given). Never invent measurements. " +
+  "hs_code is always '推測' or '空欄'. source: a short Japanese note of where the value came from (例：5行（どこで）・商品名・値付け・預かりの数・AI が選んだ). " +
+  "Never claim health or antibacterial effects. Never include email addresses, phone numbers or URLs.";
+
+export function normalizeCopy(e: Record<string, unknown>) {
+  const out: { title: string; body: string; warn: string[] }[] = [];
+  for (const o of Array.isArray(e.options) ? e.options as Record<string, unknown>[] : []) {
+    const title = typeof o.title === "string" ? ecClean(o.title).slice(0, 255) : "";
+    const body = typeof o.body === "string" ? ecClean(o.body).slice(0, 3000) : "";
+    if (!body) continue;
+    const warn: string[] = [];
+    const m = (title + " " + body).match(CLAIMS);
+    if (m) warn.push(`効き目をうたう言葉「${m[0]}」があります。消すか、言い換えてください。`);
+    out.push({ title, body, warn });
+    if (out.length === 3) break;
+  }
+  if (!out.length) throw new HttpError(502, "文言の案を受け取れませんでした。もう一度お試しください。");
+  return { options: out };
+}
+
+export function normalizeFill(e: Record<string, unknown>) {
+  const got = new Map<string, Record<string, unknown>>();
+  for (const it of Array.isArray(e.fields) ? e.fields as Record<string, unknown>[] : []) if (typeof it.key === "string") got.set(it.key, it);
+  const fields = EC_FILL_KEYS.map((key) => {
+    const it = got.get(key) ?? {};
+    let value = typeof it.value === "string" ? ecClean(it.value).slice(0, 3000) : "";
+    let state = ["AI", "推測", "空欄"].includes(it.state as string) ? it.state as string : "推測";
+    const source = typeof it.source === "string" ? it.source.slice(0, 100) : "";
+    if (!value) state = "空欄";
+    if (state === "空欄") value = "";
+    if (key === "hs_code" && state === "AI") state = "推測";      // HS コードは人が確かめるまで「推測」
+    if (state === "AI" && CLAIMS.test(value)) state = "推測";      // 効き目をうたう言葉は人に見てもらう
+    return { key, value, source: state === "空欄" && !source ? "情報が無い" : source, state };
+  });
+  return { fields };
+}
+
 function checkImage(b64: unknown, media: unknown) {
   if (typeof b64 !== "string" || !b64) throw new HttpError(400, "画像がありません。");
   if (b64.length > MAX_IMAGE_B64) throw new HttpError(413, "画像サイズが大きすぎます。縮小して再度お試しください。");
@@ -518,6 +635,36 @@ export async function handle(req: Request, env: Env = Deno.env, f: Fetch = fetch
     }
 
     if (body.mode === "brief") return json(await runBrief(body, token, apiKey, env, f));
+
+    if (body.mode === "ec_copy") {
+      await requireInternal(token, env, f, "EC の文言の案");
+      const use = String(body.use ?? "");
+      if (!(EC_USES as readonly string[]).includes(use)) throw new HttpError(400, "use は 商品ページ・SNS・バイヤーへのメール・展示会 のどれかです。");
+      const channel = use === "商品ページ" && ["lazada", "shopee", "alibaba"].includes(String(body.channel)) ? String(body.channel) : "";
+      const lang = body.lang === "ja" ? "ja" : "en", tone = body.tone === "formal" ? "formal" : "soft";
+      const facts = checkFacts(body.facts);
+      const model = modelOf(env);
+      const data = await callAnthropic(apiKey, JSON.stringify({
+        model, max_tokens: 3000, system: copySystem(use, lang, tone, channel),
+        output_config: { format: { type: "json_schema", schema: COPY_SCHEMA } },
+        messages: [{ role: "user", content: [{ type: "text", text: JSON.stringify(facts) }] }],
+      }), f, 3, 600, { label: "文言の案づくり" });
+      return json({ ...normalizeCopy(parseModel(data)), model });
+    }
+
+    if (body.mode === "ec_fill") {
+      await requireInternal(token, env, f, "出品項目の記入代行");
+      const channel = body.channel === "shopee" ? "shopee" : body.channel === "lazada" ? "lazada" : "";
+      if (!channel) throw new HttpError(400, "channel は lazada か shopee です。");
+      const facts = checkFacts(body.facts);
+      const model = modelOf(env);
+      const data = await callAnthropic(apiKey, JSON.stringify({
+        model, max_tokens: 3000, system: fillSystem(channel),
+        output_config: { format: { type: "json_schema", schema: FILL_SCHEMA } },
+        messages: [{ role: "user", content: [{ type: "text", text: JSON.stringify(facts) }] }],
+      }), f, 3, 600, { label: "出品項目の記入代行" });
+      return json({ ...normalizeFill(parseModel(data)), model });
+    }
 
     if (body.mode === "field_survey") {
       const imgs = Array.isArray(body.images) ? body.images as Record<string, unknown>[] : [];
