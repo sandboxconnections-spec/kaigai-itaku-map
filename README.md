@@ -174,6 +174,13 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
   - 文言と出品項目にメールアドレス・電話番号は入れられない（v34 の `mask_contacts` と同じ決まり）。買った人の名前・住所・電話を入れる所は作らない
 - 画面：上のタブ「EC」（admin だけ）。`app/ec.js`。「商品と5行」「AI 文言作成」「記入代行（出品項目）」の3つ。商品は「関連企業・商品」の `products` を使う。出品用の CSV は13項目すべてを「確認済み」にしたときだけ書き出せる
 - AI：`ocr-extract` に `mode: "ec_copy"`（案を3つ）と `mode: "ec_fill"`（13項目の下書き）を足した。運営だけ（`is_internal()` で確かめる）。AI に渡すのは決まった項目だけで、作り手の名前と製法は了解の印があるときだけ。効き目をうたう言葉（抗菌など）は案に注意を出し、出品項目では「推測」にする。Secrets の `ANTHROPIC_API_KEY` は今までのものを使う（新しい鍵は要らない）
+- 本番に流す手順（中村さんが承認してから・この順で）
+  1. SQL エディタで `supabase/checks/v35_prod_status.sql`（読むだけ）→ 1・2 が「ある」、3 が「ない」を確かめる
+  2. SQL エディタで `supabase/v35_ec.sql` を実行
+  3. もう一度 `v35_prod_status.sql` → 表3つが「ある・RLS on」、決まり 3、authenticated に DELETE,INSERT,SELECT,UPDATE、anon は なし、行は 0・0・0
+  4. Edge Functions → `ocr-extract` → Code で `handler.ts` を貼り替えて「Deploy updates」（`index.ts` は変えない・Verify JWT は OFF のまま・Secrets は触らない）
+  5. 公開の画面（GitHub Pages）が新しくなったら、運営のアカウントで「EC」を開き、5行を1つ保存 → 文言の案を1回 → 記入代行を1回。日本エージェンシーのアカウントで「EC」のタブが出ないことも見る
+  - 戻すとき：Edge Function は前の版を貼り直す。表は中身が空のうちなら `drop table public.ec_fields, public.ec_copies, public.ec_items;`（中身があるときは消さずに相談）
 - 試験：`supabase/checks/v35_check.sql`（手元の DB で22項目）、`supabase/checks/ocr_ec_check.ts`（偽物の AI で11本）、`scripts/smoke.mjs`（デモで EC の3画面・文言の案・下書きを押す）
 
 ## v4：案件ボード・見込み客（日本エージェンシーと共同）
