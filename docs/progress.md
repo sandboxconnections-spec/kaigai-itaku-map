@@ -814,7 +814,7 @@ partner: 卸値を足す = 断られた（row-level security）
 - 試験：`supabase/checks/zip_clean_check.mjs` 6項目 OK（報告書・営業資料とも、フォルダの項目 19 → 0、ファイル 104・112 個の名前と中身が元と同じ、2回かけても同じ）。画面（デモ）で報告書・営業資料（日本語・英語）・前の型を書き出し、どれもフォルダの項目 0・形式の検査 OK・エラー 0
 - 12/14：PR #10 の直しが入った main と合わせて確かめ直した。zip_clean 6・sales22 43・report_ku 22・report_materials 21・contacts 27 すべて OK。画面（デモ）で報告書19枚・営業資料21枚（日本語・英語）・前の型7枚を書き出し、フォルダの項目 0・XML はすべて読める・エラー 0。まだ：本物の PowerPoint と OneDrive の共同編集で開いた見え方
 
-## 2026-12-20 v35：EC の部屋（段階1：表・段階2：EC のタブと AI・本番は未反映）
+## 2026-12-20 v35：EC の部屋（段階1：表・段階2：EC のタブと AI・本番の DB と AI は反映済み・画面はマージ待ち）
 - 事業計画 v4・岡本さんの v29 の「商品と出品→注文と発送→売上と精算」の最初の段。社内ツールの見た目（デモの12画面）に合わせ、まず「商品と5行」「AI 文言作成」「記入代行（出品項目）」の3つを本物にした
 - データベース：`supabase/v35_ec.sql`（`ec_items`・`ec_copies`・`ec_fields`。admin だけ・`grant` と RLS つき・足すだけ）
 - AI：`ocr-extract` に `ec_copy`・`ec_fill`。運営だけ。渡すのは決まった項目だけ（作り手の名前・製法は了解があるときだけ）。メール・電話番号は返す前に消す。HS コードは「推測」まで
@@ -822,4 +822,10 @@ partner: 卸値を足す = 断られた（row-level security）
 - 試験（手元）：v35 を2回流して同じ結果・`v35_check.sql` 22項目 OK（partner は0行・書けない／ログインなしは読めない／「使う」は1つだけ／HS コードを AI にできない／確かめた人は書き換えられない ほか）・v34_check も前と同じ・`ocr_ec_check.ts` 11本 OK・前からある AI の試験3本は直す前と出力が同じ・`smoke.mjs` 25画面 問題なし
 - 本番に流すもの（中村さんが承認してから）：① SQL エディタで `v35_ec.sql` ② Edge Function `ocr-extract` を貼り替えて Deploy（Verify JWT は OFF のまま・Secrets は今のまま）
 - まだ：注文と発送・売上と精算（段階3〜）、写真を売り場に合わせて書き出す所、Shopee の項目名の細かい違い（いまは Lazada と同じ13項目）
+- 本番に流した（2026-12-20・中村さんの承認で Claude が Chrome から）
+  - 流す前の `v35_prod_status.sql`：v34・is_internal は「ある」、EC の表は「ない」
+  - `v35_ec.sql`（GitHub の 668faf4 と同じ中身を SHA-256 で確かめてから）→ Success
+  - 流した後：表3つ「ある・RLS on」、決まり 3、anon は なし、行は 0・0・0。authenticated には DELETE・INSERT・SELECT・UPDATE のほか REFERENCES・TRIGGER・TRUNCATE も付いた（この本番の既定。products・companies など前からの表も同じ。PostgREST からは TRUNCATE はできない。外すなら全部の表をまとめて別に検討）
+  - Edge Function `ocr-extract`：前に動いていた handler.ts は main（764f8aa）と同じだった＝戻すときは main の版を貼る。新しい handler.ts（668faf4）を貼って Deploy。ログインなしで `ec_copy` を呼ぶと 401（関数は起動している）
+  - 画面（EC のタブ）は、この PR をマージして GitHub Pages に出したあとに出る。そのあと README の手順5（運営で5行の保存・文言の案・下書き／日本エージェンシーでタブが出ない）を確かめる
 
