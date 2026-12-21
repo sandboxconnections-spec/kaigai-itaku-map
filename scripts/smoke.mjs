@@ -62,18 +62,38 @@ for (const role of ["admin", "partner"]) {
   page.here = `④ ${role}`;
   await page.goto(`${BASE}/index.html?demo=${role}`, { waitUntil: "networkidle" });
   await settle(page, 1500);
-  const tabs = await page.$$eval("[data-tab]", (els) => [...new Set(els.filter((e) => e.offsetParent !== null).map((e) => e.dataset.tab))]);
-  if (tabs.length < 3) problems.push(`④ ${role}：タブが ${tabs.length} 個しか見えない`);
-  for (const t of tabs) {
-    page.here = `④ ${role} › ${t}`;
-    await page.locator(`[data-tab="${t}"]:visible`).first().click();
+  // 最初はホーム。「今日やること」が出る
+  page.here = `④ ${role} › ホーム`;
+  if (!(await page.locator("#viewHome:not([hidden]) #hTodo").count())) problems.push(`④ ${role}：はじめにホームが開かない`);
+  opened++;
+  // 上のまとまりを順に押し、下に出る画面を全部開く
+  const groups = await page.$$eval(".nav [data-group]", (els) => els.filter((e) => !e.hidden).map((e) => e.dataset.group));
+  if (groups.length < 3) problems.push(`④ ${role}：メニューのまとまりが ${groups.length} 個しか見えない`);
+  const seen = new Set();
+  for (const g of groups) {
+    page.here = `④ ${role} › ${g}`;
+    await page.click(`.nav [data-group="${g}"]`);
     await settle(page);
-    opened++;
+    const tabs = await page.$$eval(".nav [data-tab]", (els) => els.filter((e) => e.offsetParent !== null).map((e) => e.dataset.tab));
+    for (const t of tabs.length ? tabs : []) {
+      if (seen.has(t)) continue; seen.add(t);
+      page.here = `④ ${role} › ${g} › ${t}`;
+      await page.click(`.nav [data-tab="${t}"]`);
+      await settle(page);
+      opened++;
+    }
+    if (!tabs.length) opened++;
   }
+  // ホームのカードを押すと、その画面が開く
+  page.here = `④ ${role} › ホームのカード`;
+  await page.click('.nav [data-group="home"]'); await settle(page, 800);
+  const hc = page.locator("#homeRoot [data-hgo]").first();
+  if (await hc.count()) { const to = await hc.getAttribute("data-hgo"); await hc.click(); await settle(page); if (!(await page.locator(`#view${to === "map" ? "Map" : to === "inbox" ? "Inbox" : to[0].toUpperCase() + to.slice(1)}:not([hidden])`).count())) problems.push(`④ ${role}：ホームのカードから ${to} が開かない`); }
+  const goTab = async (g, t) => { await page.click(`.nav [data-group="${g}"]`); await settle(page, 300); const b = page.locator(`.nav [data-tab="${t}"]:visible`); if (await b.count()) await b.first().click(); await settle(page); };
   // EC（admin だけ）：3つの表示と、デモの AI（文言の案・出品項目の下書き）を押す
   if (role === "admin") {
     page.here = "④ admin › EC";
-    await page.locator('[data-tab="ec"]:visible').first().click(); await settle(page);
+    await goTab("goods", "ec");
     for (const v of ["items", "copy", "fill"]) { page.here = `④ admin › EC › ${v}`; await page.click(`[data-ecv="${v}"]`); await settle(page, 400); opened++; }
     page.here = "④ admin › EC › 5行を保存";
     await page.click('[data-ecv="items"]'); await page.click('#ecItem button[type="submit"]'); await settle(page, 400);
@@ -85,7 +105,11 @@ for (const role of ["admin", "partner"]) {
     const n = await page.locator(".ecFill tbody tr").count();
     if (n !== 13) problems.push(`④ admin › EC：出品項目が ${n} 行（13 のはず）`);
     if (!(await page.locator('[data-ec="csv"]').isDisabled())) problems.push("④ admin › EC：確かめる前なのに書き出せる");
-  } else if (await page.locator('[data-tab="ec"]:visible').count()) problems.push("④ partner：EC のタブが見えている");
+  } else {
+    await page.click('.nav [data-group="goods"]'); await settle(page, 300);
+    if (await page.locator('.nav [data-tab="ec"]:visible').count()) problems.push("④ partner：EC のタブが見えている");
+    if (await page.locator('.nav [data-group="admin"]:visible, .nav [data-group="stu"]:visible').count()) problems.push("④ partner：学生・設定のまとまりが見えている");
+  }
   await page.context().close();
 }
 

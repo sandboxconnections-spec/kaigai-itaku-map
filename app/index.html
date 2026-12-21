@@ -23,20 +23,29 @@
 <body>
 <nav class="nav" aria-label="メニュー">
  <div class="wrap">
-  <a class="brand" href="#map" aria-label="まるごと海外事業部社内ツール トップへ"><img src="img/logo.png" alt="まるごと海外事業部" width="1000" height="350"><span class="tool">まるごと海外事業部<small>社内ツール</small></span></a>
+  <a class="brand" href="#home" aria-label="まるごと海外事業部社内ツール ホームへ"><img src="img/logo.png" alt="まるごと海外事業部" width="1000" height="350"><span class="tool">まるごと海外事業部<small>社内ツール</small></span></a>
+  <div class="groups">
+   <button class="gtab" data-group="home" hidden>ホーム</button>
+   <button class="gtab" data-group="cases" hidden>案件<span class="badge" id="gbCases" hidden></span></button>
+   <button class="gtab" data-group="goods" hidden>商品と販売</button>
+   <button class="gtab" data-group="stu" hidden>学生</button>
+   <button class="gtab" data-group="admin" hidden>設定<span class="badge" id="gbAdmin" hidden></span></button>
+  </div>
+  <span class="who" id="who"></span>
+  <button class="btn" id="bLogin">ログイン</button>
+ </div>
+ <div class="subnav" id="subnav" hidden><div class="wrap">
   <button class="tab" data-tab="projects" hidden>参加企業</button>
-  <button class="tab" data-tab="intel" hidden>メニュー・インテリジェンス</button>
   <button class="tab" data-tab="map" aria-current="page" hidden>国内自治体案件</button>
+  <button class="tab" data-tab="inbox" id="tabInbox" data-internal hidden>新着候補<span class="badge" id="inboxN" hidden></span></button>
   <button class="tab" data-tab="fairs" hidden>海外展示会</button>
   <button class="tab" data-tab="importers" hidden>海外インポーター</button>
   <button class="tab" data-tab="companies" hidden>関連企業・商品</button>
   <button class="tab" data-tab="ec" data-internal hidden>EC</button>
+  <button class="tab" data-tab="intel" hidden>メニュー・インテリジェンス</button>
   <button class="tab" data-tab="students" data-internal hidden>学生</button>
   <button class="tab" data-tab="members" id="tabMembers" data-internal hidden>メンバー<span class="badge" id="mbN" hidden></span></button>
-  <button class="tab" data-tab="inbox" id="tabInbox" data-internal hidden>新着候補<span class="badge" id="inboxN" hidden></span></button>
-  <span class="who" id="who"></span>
-  <button class="btn" id="bLogin">ログイン</button>
- </div>
+ </div></div>
 </nav>
 <div class="demo" id="demo" hidden>デモモードで動いています。状況やメモはこの端末にだけ保存されます（config.js に Supabase を設定すると共有されます）。</div>
 
@@ -52,6 +61,17 @@
    <p class="meta">国内自治体の委託案件、ジェトロの海外展示会・商談会、海外インポーターをまとめて管理する、まるごと海外事業部の社内ツール。</p>
   </div>
  </header>
+</div>
+
+<div id="viewHome" hidden>
+<header class="band top home">
+ <div class="wrap">
+  <p class="kicker" id="hmDate"></p>
+  <h1>ホーム</h1>
+  <p class="lead">今日やることと、締切が近いものだけを集めました。押すとその画面が開きます。</p>
+ </div>
+</header>
+<main class="band"><div class="wrap" id="homeRoot"></div></main>
 </div>
 
 <div id="viewMap" hidden>

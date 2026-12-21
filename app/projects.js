@@ -481,8 +481,8 @@ function recView() {
     <p class="fsum">${rows.length}件</p>
     ${rows.length ? `<div class="mxwrap"><table class="stack recs"><thead><tr><th>日付</th>${pid ? '' : '<th>参加企業</th>'}<th>種類・相手</th><th>場所・相手の属性</th><th>分かったこと</th><th>営業資料</th><th>入力元</th><th>確認</th><th></th></tr></thead><tbody>${rows.map(recRow).join('')}</tbody></table></div>` : '<div class="empty">記録はまだない。学生は CrossBorder for Student の「記録する」から入れる。社内では「記録を追加」から入れられる。</div>'}`;
 }
-// 今日の確認：押しつけず、気づけるように。0件の項目は出さない
-function nudge() {
+// 今日の確認：押しつけず、気づけるように。0件の項目は出さない（ホームでも同じものを出す）
+function nudgeItems() {
   const runIds = new Set(P.projects.filter((p) => RUN.includes(p.stage)).map((p) => p.id));
   const unchecked = P.records.filter((r) => r.status === '未確認' && runIds.has(r.project_id)).length;
   const back = P.records.filter((r) => r.status === '差し戻し' && runIds.has(r.project_id)).length;
@@ -492,20 +492,38 @@ function nudge() {
   const noplan = P.projects.filter((p) => ['STEP2', 'STEP3', 'STEP4'].includes(p.stage) && !planOf(p.id).length);
   const asLateN = P.asReady ? P.assigns.filter(asLate) : [];
   const rgap = P.riReady ? P.projects.filter((p) => ['STEP3', 'STEP4'].includes(p.stage) && planOf(p.id).length && meterOf(p.id).some((x) => x.state === 'empty' && !x.task)) : [];
-  const items = [
-    unchecked && `<button class="nd" data-nd="unchecked"><b>${unchecked}</b>件<span>確認待ちの記録</span></button>`,
-    back && `<button class="nd" data-nd="back"><b>${back}</b>件<span>差し戻し中（学生が修正中）</span></button>`,
-    late && `<button class="nd warn" data-nd="late"><b>${late}</b>件<span>期限切れの確認事項</span></button>`,
-    quiet.length && `<button class="nd" data-nd="quiet" title="${esc(quiet.map((p) => p.client_name).join('、'))}"><b>${nCo(quiet)}</b>社<span>この7日間 記録がない（現地調査中）</span></button>`,
-    P.rready && noplan.length && `<button class="nd" data-nd="noplan"><b>${nCo(noplan)}</b>社<span>調査計画がまだ</span></button>`,
-    asLateN.length && `<button class="nd warn" data-nd="aslate" data-ndpid="${esc(asLateN[0].project_id)}" title="${esc([...new Set(asLateN.map((a) => studName(a.student_id)))].join('、'))}"><b>${asLateN.length}</b>件<span>学生に出した課題が期限切れ（記録なし）</span></button>`,
-    rgap.length && `<button class="nd warn" data-nd="rgap" data-ndpid="${esc(rgap[0].id)}" title="${esc(rgap.map((p) => p.client_name).join('、'))}"><b>${nCo(rgap)}</b>社<span>報告書に空の項目がある（現地調査中）</span></button>`,
-    P.ctx.internal() && P.gapStu && `<button class="nd warn" data-tab="students"><b>${P.gapStu}</b>人<span>2日以上 報告がない学生（安否を確かめる）</span></button>`,
-    P.ctx.internal() && P.unrep && `<button class="nd" data-tab="students"><b>${P.unrep}</b>人<span>本日の活動報告がまだの学生</span></button>`,
-    P.ctx.internal() && P.lateStu && `<button class="nd warn" data-tab="students"><b>${P.lateStu}</b>人<span>調査課題が遅れている学生</span></button>`,
-    P.ctx.internal() && P.tripPending && `<button class="nd" data-tab="students"><b>${P.tripPending}</b>件<span>出張申請の確認待ち</span></button>`,
+  const inn = P.ctx.internal();
+  return [
+    unchecked && { nd: 'unchecked', n: unchecked, unit: '件', label: '確認待ちの記録' },
+    back && { nd: 'back', n: back, unit: '件', label: '差し戻し中（学生が修正中）' },
+    late && { nd: 'late', n: late, unit: '件', label: '期限切れの確認事項', warn: 1 },
+    quiet.length && { nd: 'quiet', n: nCo(quiet), unit: '社', label: 'この7日間 記録がない（現地調査中）', title: quiet.map((p) => p.client_name).join('、') },
+    P.rready && noplan.length && { nd: 'noplan', n: nCo(noplan), unit: '社', label: '調査計画がまだ' },
+    asLateN.length && { nd: 'aslate', pid: asLateN[0].project_id, n: asLateN.length, unit: '件', label: '学生に出した課題が期限切れ（記録なし）', warn: 1, title: [...new Set(asLateN.map((a) => studName(a.student_id)))].join('、') },
+    rgap.length && { nd: 'rgap', pid: rgap[0].id, n: nCo(rgap), unit: '社', label: '報告書に空の項目がある（現地調査中）', warn: 1, title: rgap.map((p) => p.client_name).join('、') },
+    inn && P.gapStu && { tab: 'students', n: P.gapStu, unit: '人', label: '2日以上 報告がない学生（安否を確かめる）', warn: 1 },
+    inn && P.unrep && { tab: 'students', n: P.unrep, unit: '人', label: '本日の活動報告がまだの学生' },
+    inn && P.lateStu && { tab: 'students', n: P.lateStu, unit: '人', label: '調査課題が遅れている学生', warn: 1 },
+    inn && P.tripPending && { tab: 'students', n: P.tripPending, unit: '件', label: '出張申請の確認待ち' },
   ].filter(Boolean);
+}
+const nudgeBtn = (x) => `<button class="nd${x.warn ? ' warn' : ''}" ${x.tab ? `data-tab="${x.tab}"` : `data-nd="${x.nd}"`}${x.pid ? ` data-ndpid="${esc(x.pid)}"` : ''}${x.title ? ` title="${esc(x.title)}"` : ''}><b>${x.n}</b>${x.unit}<span>${esc(x.label)}</span></button>`;
+function nudge() {
+  const items = nudgeItems().map(nudgeBtn);
   return items.length ? `<section class="nudge" aria-label="今日の確認"><h2>今日の確認</h2><div>${items.join('')}</div></section>` : '';
+}
+// ホームから：データを読み、今日の確認を返す
+export async function todayItems(ctx) {
+  P.ctx = ctx;
+  if (!P.loaded) { await db.load(); P.loaded = true; }
+  return nudgeItems();
+}
+// ホームから押したとき：参加企業の画面を、その確認に合った表示で開く
+export function preset(k, pid) {
+  if (k === 'unchecked' || k === 'back') { P.view = 'rec'; P.recPid = ''; P.recKind = 'すべて'; P.recSt = k === 'back' ? '差し戻し' : '未確認'; }
+  else if (k === 'rgap' || k === 'aslate') { P.view = 'rec'; P.recPid = pid || ''; P.recKind = 'すべて'; P.recSt = 'すべて'; }
+  else if (k === 'late') P.view = 'tasks';
+  else { P.view = 'steps'; P.yr = '進行中'; }
 }
 // 概況の小さなカード（要点を先に、本文は開いたときだけ）
 function ovMini(o) {
