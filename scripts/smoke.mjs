@@ -142,6 +142,27 @@ for (const role of ["admin", "partner"]) {
   await page.click("#acct");
   await settle(page);
   opened++;
+  // 記録の下書き：メモを入れて開き直しても消えない。送ると消える
+  const login = async () => {
+    await page.goto(`${BASE}/student/index.html?demo`, { waitUntil: "networkidle" }); await settle(page, 800);
+    if (await page.locator("#lNo").count()) { await page.fill("#lNo", "2400001"); await page.fill("#lPw", "demo-only-pass"); await page.press("#lPw", "Enter"); await settle(page, 1200); }
+    if (await page.locator("#p1").count()) { await page.fill("#p1", "demo-only-pass-2"); await page.fill("#p2", "demo-only-pass-2"); await page.press("#p2", "Enter"); await settle(page, 1200); }
+  };
+  page.here = "③ ホームの「すぐ記録する」";
+  await page.click('#tabbar [data-tab="home"]'); await settle(page, 500);
+  await page.click('[data-quick="memo"]'); await settle(page, 500);
+  if (!(await page.locator("#rText").count())) problems.push("③：ホームの「メモ」から記録の画面が開かない");
+  page.here = "③ 記録の下書き";
+  await page.fill("#rText", "見本：スーパーで日本のみそは3種類だけでした。");
+  await page.waitForTimeout(1200);
+  await login();
+  if (!(await page.locator("#draftNote .draftnote").count())) problems.push("③：開き直したとき、ホームに下書きの知らせが出ない");
+  await page.click('#tabbar [data-tab="record"]'); await settle(page, 800);
+  if ((await page.inputValue("#rText")) !== "見本：スーパーで日本のみそは3種類だけでした。") problems.push("③：開き直したとき、記録の下書きが戻らない");
+  await page.click('[data-rc="save"]'); await settle(page, 1500);
+  await login();
+  if (await page.locator("#draftNote .draftnote").count()) problems.push("③：送ったあとも下書きの知らせが残る");
+  opened++;
   await page.context().close();
 }
 
