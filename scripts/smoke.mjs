@@ -78,9 +78,17 @@ for (const role of ["admin", "partner"]) {
     for (const t of tabs.length ? tabs : []) {
       if (seen.has(t)) continue; seen.add(t);
       page.here = `④ ${role} › ${g} › ${t}`;
+      const same = (await page.getAttribute(`.nav [data-tab="${t}"]`, "aria-current")) === "page";
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await page.click(`.nav [data-tab="${t}"]`);
       await settle(page);
       opened++;
+      // 画面を替えたら上から開く（受付表 No.30）・出典と0件の県の注記は国内自治体案件だけ（No.31）
+      if (!same && (await page.evaluate(() => window.scrollY)) > 0) problems.push(`④ ${role} › ${t}：上から開かない`);
+      const memo = await page.locator(".mapOnly:visible").count();
+      if (memo !== (t === "map" ? 2 : 0)) problems.push(`④ ${role} › ${t}：自治体案件の注記が ${memo} 個出ている`);
+      // 報告していない学生が0人なら赤い枠にしない（No.32）
+      if (t === "students" && (await page.$$eval(".rt.ng", (els) => els.map((e) => e.innerText))).some((x) => /報告していない\s*0人/.test(x))) problems.push("④ 学生：報告していない学生が0人なのに赤い枠");
     }
     if (!tabs.length) opened++;
   }
