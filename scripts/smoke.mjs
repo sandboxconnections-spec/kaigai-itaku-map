@@ -105,10 +105,50 @@ for (const role of ["admin", "partner"]) {
     const n = await page.locator(".ecFill tbody tr").count();
     if (n !== 13) problems.push(`④ admin › EC：出品項目が ${n} 行（13 のはず）`);
     if (!(await page.locator('[data-ec="csv"]').isDisabled())) problems.push("④ admin › EC：確かめる前なのに書き出せる");
+    // 長い画面を分けた所：切り替えを全部押し、1つだけ出ることと、打ちかけの文字が残ることを見る
+    page.here = "④ admin › 学生の切り替え";
+    await goTab("stu", "students");
+    for (const v of ["who", "learn", "notice", "day"]) {
+      await page.click(`[data-stview="${v}"]`); await settle(page, 300); opened++;
+      const on = await page.$$eval("#stRoot [data-stv]", (els) => els.filter((e) => !e.hidden).map((e) => e.dataset.stv));
+      if (on.join() !== v) problems.push(`④ admin › 学生：「${v}」を押したのに ${on.join("・")} が出ている`);
+      if (v === "who") await page.fill("#stNo", "KAKIKAKE1");
+    }
+    if ((await page.inputValue("#stNo")) !== "KAKIKAKE1") problems.push("④ admin › 学生：切り替えると、打ちかけの文字が消える");
   } else {
     await page.click('.nav [data-group="goods"]'); await settle(page, 300);
     if (await page.locator('.nav [data-tab="ec"]:visible').count()) problems.push("④ partner：EC のタブが見えている");
     if (await page.locator('.nav [data-group="admin"]:visible, .nav [data-group="stu"]:visible').count()) problems.push("④ partner：学生・設定のまとまりが見えている");
+  }
+  // 国内自治体案件：4つの切り替え（追加は admin だけ）。カレンダーの月を押すと一覧に移る
+  page.here = `④ ${role} › 国内自治体案件の切り替え`;
+  await goTab("cases", "map");
+  const mviews = await page.$$eval("[data-mview]", (els) => els.filter((e) => !e.hidden).map((e) => e.dataset.mview));
+  if (mviews.join() !== (role === "admin" ? "map,table,cal,add" : "map,table,cal")) problems.push(`④ ${role} › 国内自治体案件：切り替えが ${mviews.join("・")}`);
+  for (const v of mviews) { await page.click(`[data-mview="${v}"]`); await settle(page, 300); opened++; }
+  await page.click('[data-mview="cal"]'); await page.click('#cal [data-m="1"]'); await settle(page, 300);
+  if (!(await page.locator('[data-mv="table"]:not([hidden]) #tbody tr').count())) problems.push(`④ ${role} › 公募カレンダー：月を押しても一覧に出ない`);
+  await page.click("#monClear"); await page.click('[data-mview="map"]'); await settle(page, 400);
+  if (!(await page.locator("#bubs .bub").count())) problems.push(`④ ${role} › 国内自治体案件：地図に戻すと件数の丸が出ない`);
+  // さがす：「/」で開く・種類ごとに出る・押すとその1件が開く
+  page.here = `④ ${role} › さがす`;
+  const find = async (q) => { if (!(await page.locator("#dFind[open]").count())) { await page.keyboard.press("Escape"); await page.click("#bFind"); } await page.waitForFunction(() => !/読み込み中/.test(document.querySelector("#fdOut").textContent)); await page.fill("#fdQ", q); await settle(page, 500); return page.$$eval("#fdOut section h3", (els) => els.map((e) => e.firstChild.textContent)); };
+  await page.locator("body").press("/"); await settle(page, 300);
+  if (!(await page.locator("#dFind[open]").count())) problems.push(`④ ${role} › さがす：「/」で開かない`);
+  await find("サンプル");
+  if (/読み込めなかった/.test(await page.innerText("#fdOut"))) problems.push(`④ ${role} › さがす：読み込めない種類がある`);
+  if (!(await find("さんぷる")).includes("参加企業")) problems.push(`④ ${role} › さがす：ひらがなで参加企業が見つからない`);
+  if ((await find("学生")).includes("学生") !== (role === "admin")) problems.push(`④ ${role} › さがす：学生の出しかたが違う`);
+  if ((await find("ぜったいにないことば")).length) problems.push(`④ ${role} › さがす：無いはずの言葉で何か出る`);
+  for (const [q, kind, seen] of [["サンプル", "参加企業", "#dDetail[open], #dProject[open]"], ["サンプル", "関連企業", "#viewCompanies:not([hidden]) #cList article"], ["ヘルスケア産業国際展開", "国内自治体案件", "#viewMap:not([hidden]) #list article"], ["タイ", "海外展示会", "#viewFairs:not([hidden]) #fList article"], ["タイ", "海外インポーター", "#viewImporters:not([hidden]) #iList article"]]) {
+    page.here = `④ ${role} › さがす › ${kind}`;
+    await find(q);
+    const sec = page.locator("#fdOut section", { has: page.locator("h3", { hasText: kind }) }).first();
+    if (!(await sec.count())) { problems.push(`${page.here}：「${q}」で見つからない`); continue; }
+    await sec.locator("[data-fd]").first().click(); await settle(page, 1200); opened++;
+    const n = await page.locator(seen).count();
+    if (!n || (kind !== "関連企業" && n !== 1)) problems.push(`${page.here}：押したあと ${n} 件（1件のはず）`);
+    await page.keyboard.press("Escape"); await settle(page, 200);
   }
   await page.context().close();
 }

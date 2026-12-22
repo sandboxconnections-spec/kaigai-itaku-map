@@ -14,7 +14,7 @@ TODAY.setHours(0, 0, 0, 0);
 
 const S = {
   prefs: [], cases: [], map: null, tracking: {}, members: [], candidates: [],
-  sel: null, cat: 'all', fit: 0, st: 'all', q: '', mon: null, sort: 'fit', dir: -1,
+  sel: null, cat: 'all', fit: 0, st: 'all', q: '', mon: null, sort: 'fit', dir: -1, mv: 'map',
   tab: 'projects', inboxState: 'new', sb: null, user: null, member: false, internal: false, demo: false,
 };
 
@@ -156,7 +156,7 @@ function memberBlock(c) {
 function list() {
   const v = view().sort((a, b) => (b.fit - a.fit) || ((a.month ?? 13) - (b.month ?? 13)));
   $('#selName').textContent = S.sel ? pname(S.sel) : '全国';
-  $('#selCount').textContent = `${v.length}件` + (S.mon ? `（${S.mon}月に公募）` : '');
+  $('#selCount').textContent = `${v.length}件` + (S.mon ? `（${S.mon}月に公募）` : ''); $('#monClear').hidden = !S.mon;
   const open = new Set([...document.querySelectorAll('#list details.edit[open]')].map((d) => d.dataset.id));
   $('#list').innerHTML = v.length ? v.map((c) => `<article class="case${c.fit === 3 ? ' hi' : ''}">
   <div class="org">${esc(pname(c.pref))}｜${esc(c.org)}</div>
@@ -199,6 +199,9 @@ function chips() {
   $('#fits').innerHTML = FITS.map(([v, t]) => `<button class="chip" data-fit="${v}" aria-pressed="${S.fit === v}">${t}</button>`).join('');
   $('#stWrap').hidden = !S.member;
   $('#sts').innerHTML = [['all', 'すべて'], ...ST.map((s) => [s, s])].map(([v, t]) => `<button class="chip" data-stf="${esc(v)}" aria-pressed="${S.st === v}">${esc(t)}</button>`).join('');
+  // たたんだままでも、何で絞り込んでいるか分かるようにする
+  const on = [S.cat === 'all' ? '' : S.cat, S.fit ? `相性：${FITS.find(([v]) => v === S.fit)[1]}` : '', S.st === 'all' ? '' : S.st].filter(Boolean);
+  $('#mOn').textContent = on.length ? `：${on.join('・')}` : '';
   $('#bNat').setAttribute('aria-pressed', S.sel === '00'); $('#bAll').setAttribute('aria-pressed', !S.sel);
 }
 function inbox() {
@@ -213,17 +216,30 @@ function inbox() {
       : '<div class="empty">この区分の候補はない。</div>';
 }
 function render() {
-  if (S.tab === 'map') { chips(); paint(); list(); table(); cal(); kpis(); soon(); }
+  if (S.tab === 'map') { mapView(); chips(); paint(); list(); table(); cal(); kpis(); soon(); }
   inbox();
   $('#addSec').hidden = !S.internal;
 }
+// 国内自治体案件は、地図・一覧・公募カレンダー・追加の4つを切り替えて見る。絞り込みは3つで共通
+function mapView() {
+  if (S.mv === 'add' && !S.internal) S.mv = 'map';
+  $('#mvAdd').hidden = !S.internal;
+  document.querySelectorAll('[data-mv]').forEach((d) => { d.hidden = d.dataset.mv !== S.mv; });
+  document.querySelectorAll('[data-mview]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mview === S.mv));
+  $('#mFil').hidden = S.mv === 'add';
+}
 function pick(c) { S.sel = c; render(); }
-function ctxOf() { return { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo', internal: () => !!S.internal, refreshBadge, go: (t) => setTab(t), soonCases, inboxNew: () => S.candidates.filter((c) => c.state === 'new').length }; }
+function ctxOf() { return { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo', internal: () => !!S.internal, refreshBadge, go: (t) => setTab(t), can: canOpen, caseRows, soonCases, inboxNew: () => S.candidates.filter((c) => c.state === 'new').length }; }
 // ホーム：締切が30日以内の、検討中・応募予定の自治体案件（国内自治体案件の「締切が近い案件」と同じ決まり）
 function soonCases() {
   return all().filter((c) => ['検討中', '応募予定'].includes(stOf(c)) && c.deadline && daysLeft(c.deadline) >= 0 && daysLeft(c.deadline) <= 30)
     .sort((a, b) => daysLeft(a.deadline) - daysLeft(b.deadline))
     .map((c) => ({ title: c.title, place: pname(c.pref), status: stOf(c), owner: S.tracking[c.id]?.owner_name || '未定', due: dlText(c.deadline), days: daysLeft(c.deadline) }));
+}
+// さがす（find.js）：自治体案件。押すと、その案件だけを一覧に出す
+function caseRows() {
+  return all().map((c) => ({ kind: '国内自治体案件', tab: 'map', title: c.title, sub: [pname(c.pref), c.org === pname(c.pref) ? '' : c.org, c.mkt, c.month ? `例年${c.month}月ごろ` : '', stOf(c) === '未検討' ? '' : stOf(c)].filter(Boolean).join('・'), text: [c.cat, c.mkt, c.note, c.winner].join(' '),
+    pick: () => { Object.assign(S, { sel: null, cat: 'all', fit: 0, st: 'all', mon: null, q: c.title.toLowerCase(), mv: 'map' }); $('#q').value = c.title; } }));
 }
 /* ---------- メニュー：上に5つのまとまり、下にそのまとまりの画面 ---------- */
 const GROUPS = { home: ['home'], cases: ['projects', 'map', 'inbox', 'fairs', 'importers'], goods: ['companies', 'ec', 'intel'], stu: ['students'], admin: ['members'] };
@@ -250,11 +266,15 @@ function goGroup(g) {
   const t = [lastIn[g], ...GROUPS[g]].find((x) => x && GROUPS[g].includes(x) && tabOn(x));
   if (t) setTab(t);
 }
+// 日本エージェンシーなどのパートナーは、新着候補・EC・学生・メンバーを見ない。国内自治体案件は見るだけ（2026-12-09・v30）
+const canOpen = (t) => (S.internal ? ['home', 'projects', 'intel', 'map', 'inbox', 'fairs', 'importers', 'companies', 'ec', 'students', 'members'] : ['home', 'projects', 'intel', 'map', 'fairs', 'importers', 'companies']).includes(t);
+function openFind(q = '') {
+  if (!S.member || document.querySelector('dialog[open]')) return;
+  import('./find.js').then((m) => m.open(ctxOf(), q)).catch((err) => state('「さがす」を開けなかった：' + (err.message || '')));
+}
 function setTab(t) {
   if (!S.member) { showGate(); return; }
-  // 日本エージェンシーなどのパートナーは、新着候補・EC・学生・メンバーを見ない。国内自治体案件は見るだけ（2026-12-09・v30）
-  const allowed = S.internal ? ['home', 'projects', 'intel', 'map', 'inbox', 'fairs', 'importers', 'companies', 'ec', 'students', 'members'] : ['home', 'projects', 'intel', 'map', 'fairs', 'importers', 'companies'];
-  S.tab = allowed.includes(t) ? t : 'home';
+  S.tab = canOpen(t) ? t : 'home';
   lastIn[groupOf(S.tab)] = S.tab;
   $('#viewGate').hidden = true;
   $('#viewMap').hidden = S.tab !== 'map'; $('#viewInbox').hidden = S.tab !== 'inbox'; $('#viewFairs').hidden = S.tab !== 'fairs'; $('#viewImporters').hidden = S.tab !== 'importers'; $('#viewProjects').hidden = S.tab !== 'projects'; $('#viewCompanies').hidden = S.tab !== 'companies'; $('#viewStudents').hidden = S.tab !== 'students'; $('#viewIntel').hidden = S.tab !== 'intel'; $('#viewMembers').hidden = S.tab !== 'members'; $('#viewEc').hidden = S.tab !== 'ec'; $('#viewHome').hidden = S.tab !== 'home';
@@ -277,6 +297,10 @@ function setTab(t) {
 
 /* ---------- 操作 ---------- */
 document.addEventListener('click', async (e) => {
+  if (e.target.closest('#bFind')) { openFind(); return; }
+  const fd = e.target.closest('[data-find]'); if (fd) { openFind(fd.dataset.find); return; }
+  const mv = e.target.closest('[data-mview]'); if (mv) { S.mv = mv.dataset.mview; render(); return; }
+  if (e.target.closest('#monClear')) { S.mon = null; render(); return; }
   const g = e.target.closest('.nav [data-group]'); if (g) { goGroup(g.dataset.group); return; }
   const t = e.target.closest('[data-cat],[data-fit],[data-m],[data-s],[data-stf],[data-tab],[data-inb],[data-save],[data-adopt],[data-ignore]');
   if (!t) return;
@@ -288,7 +312,7 @@ document.addEventListener('click', async (e) => {
   else if (t.dataset.cat) S.cat = t.dataset.cat;
   else if (t.dataset.stf) S.st = t.dataset.stf;
   else if (t.dataset.fit !== undefined) S.fit = +t.dataset.fit;
-  else if (t.dataset.m) { const m = +t.dataset.m; S.mon = S.mon === m ? null : m; }
+  else if (t.dataset.m) { const m = +t.dataset.m; S.mon = S.mon === m ? null : m; if (S.mon) S.mv = 'table'; }
   else if (t.dataset.s) { const k = t.dataset.s; S.dir = S.sort === k ? -S.dir : (k === 'month' || k === 'deadline' ? 1 : -1); S.sort = k; }
   render();
 });
@@ -324,7 +348,7 @@ async function candState(id, st) {
 let adopting = null;
 function adopt(id) {
   const c = S.candidates.find((x) => x.id === id); if (!c) return;
-  adopting = id; setTab('map');
+  adopting = id; S.mv = 'add'; setTab('map');
   $('#addBox').open = true; $('#fTitle').value = c.title; $('#fUrl').value = /^https:\/\//.test(c.link) ? c.link : '';
   if (/^\d\d$/.test(c.pref || '')) $('#fPref').value = c.pref;
   $('#fOrg').value = c.pref ? pname(c.pref) : ''; $('#fMsg').textContent = '新着候補から転記した。中身を確かめて「追加する」を押す。';
@@ -477,6 +501,7 @@ async function refreshPrivate() {
   document.querySelectorAll('.nav .tab').forEach((b) => { b.hidden = !S.member || (b.id === 'tabInbox' && !S.internal) || (b.hasAttribute('data-internal') && !S.internal); });
   if (!S.member) document.querySelectorAll('.nav .gtab').forEach((b) => { b.hidden = true; });
   if (!S.member) $('#subnav').hidden = true;
+  $('#bFind').hidden = !S.member;
   authUi();
   if (!S.member) { S.cases = []; S.tracking = {}; S.candidates = []; showGate(); return; }
   if (S.internal) {
@@ -520,6 +545,11 @@ async function start() {
     state(String(err.message || err));
   }
 }
+// 「/」で「さがす」を開く（文字を打っているときは、ふつうの / ）
+document.addEventListener('keydown', (e) => {
+  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.target.closest?.('input,textarea,select,[contenteditable]')) return;
+  if (S.member && !document.querySelector('dialog[open]')) { e.preventDefault(); openFind(); }
+});
 // 画面上の帯：長い説明は畳み、「この画面の説明」で開く
 document.querySelectorAll('.band.top:not(.gate)').forEach((band) => {
   const w = band.querySelector('.wrap'); const lead = w && w.querySelector('.lead');

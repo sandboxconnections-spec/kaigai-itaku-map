@@ -5,7 +5,7 @@ import { mountNotices } from './notices_admin.js';
 import { curFY, groupByCompany, surveyLabel } from './company_pick.js';
 
 const $ = (s, r = document) => r.querySelector(s);
-const ST = { ctx: null, loaded: false, wired: false, students: [], links: [], deadlines: [], materials: [], subs: [], projects: [], companies: [], pick: null, reports: [], todayRep: [], repSid: '', progress: [], template: [], planCount: {}, taskSid: '', det: null, mapDay: '', trips: [], tripLinks: {} };
+const ST = { ctx: null, loaded: false, wired: false, students: [], links: [], deadlines: [], materials: [], subs: [], projects: [], companies: [], pick: null, reports: [], todayRep: [], repSid: '', progress: [], template: [], planCount: {}, taskSid: '', det: null, mapDay: '', view: 'day', trips: [], tripLinks: {} };
 const PKINDS = ['机上調査', '店頭調査', 'インタビュー'];
 const REVIEW = ['未確認', '確認済み', '差し戻し'];
 const today = () => new Date().toISOString().slice(0, 10);
@@ -243,14 +243,32 @@ function studentRow(s) {
   </tr>`;
 }
 
+// 長い1ページを4つに分ける。ほかの画面からは preset() で開くところを選ぶ
+const VIEWS = [['day', '毎日の確認'], ['who', '学生と担当'], ['learn', '学習'], ['notice', 'お知らせ']];
+// 切り替えでは描き直さない（打ちかけの文字を消さない）
+function showView(v) {
+  ST.view = v; msg('');
+  document.querySelectorAll('#stRoot [data-stv]').forEach((d) => { d.hidden = d.dataset.stv !== v; });
+  document.querySelectorAll('#stRoot [data-stview]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.stview === v));
+  if (v === 'day' && ST.det && ST.det.sid === ST.taskSid) drawMap();
+}
+export function preset(v) { if (VIEWS.some(([k]) => k === v)) ST.view = v; }
 function render() {
   const root = $('#stRoot');
   const pending = ST.subs.filter((x) => x.status === '未確認').length;
+  // 見出しの数字：運営の確認を待っているもの
+  const todo = { day: (ST.gaps || []).length + ST.trips.filter((x) => x.status === '申請中').length, learn: pending };
+  const off = (k) => (ST.view === k ? '' : ' hidden');
   root.innerHTML = `
   <p class="fsum">学生<b>${ST.students.filter((s) => s.active).length}人</b>・学習キット<b>${ST.materials.length}件</b>・要点の提出<b>${ST.subs.length}件</b>（確認待ち ${pending}件）</p>
+  <div class="stviews" role="group" aria-label="表示の切り替え">${VIEWS.map(([k, t]) => { const n = todo[k] || 0; return `<button type="button" class="chip" data-stview="${k}" aria-pressed="${ST.view === k}">${t}${n ? `<span class="badge">${n}</span>` : ''}</button>`; }).join('')}</div>
+  <p class="note" id="stMsg" role="status"></p>
+  <div data-stv="day"${off('day')}>
   ${reportsSec()}
   ${tripsSec()}
   ${tasksSec()}
+  </div>
+  <div data-stv="who"${off('who')}>
   <section class="stsec">
    <h2>ログイン番号の発行</h2>
    <form id="stNew" class="form">
@@ -262,8 +280,10 @@ function render() {
   <section class="stsec">
    <h2>学生と担当企業・帰国日・締切</h2>
    ${ST.students.length ? `<div class="tscroll"><table class="sttable"><thead><tr><th>ログイン番号・表示名</th><th>帰国日</th><th>担当企業</th><th>締切（アウトプット）</th><th>アカウント</th></tr></thead><tbody>${ST.students.map(studentRow).join('')}</tbody></table></div>` : '<p class="empty">まだ学生がいない。上で発行する。</p>'}
-   <p class="note" id="stMsg" role="status"></p>
   </section>
+  ${templateSec()}
+  </div>
+  <div data-stv="learn"${off('learn')}>
   <section class="stsec">
    <h2>前提知識の学習キット</h2>
    <p class="note">公式のページへのリンクと、運営が書いた要点だけを載せる（資料のPDFは写さない）。国を空にすると全員に出る。</p>
@@ -275,8 +295,6 @@ function render() {
     <tr data-mid=""><td><input class="mCountry" maxlength="20" placeholder="例 タイ" aria-label="国"></td><td><input class="mTitle" maxlength="120" placeholder="題名" aria-label="題名"><input class="mSource" maxlength="40" placeholder="出典 例 ジェトロ" aria-label="出典"><input class="mUrl" type="url" placeholder="https://" aria-label="リンク"></td><td><textarea class="mSummary" rows="3" maxlength="2000" placeholder="学生に押さえてほしい要点" aria-label="要点"></textarea></td><td><button type="button" class="btn primary sm" data-msave>足す</button></td></tr>
    </tbody></table></div>
   </section>
-  ${templateSec()}
-  <section class="stsec" id="ntSec"></section>
   <section class="stsec">
    <h2>要点の提出（確認）</h2>
    ${ST.subs.length ? ST.subs.map((x) => { const s = stu(x.student_id) || {}; return `<article class="case subm" data-subid="${esc(x.id)}">
@@ -285,8 +303,10 @@ function render() {
      <div class="row"><select class="subSt" aria-label="確認の状況">${REVIEW.map((v) => `<option${v === x.status ? ' selected' : ''}>${v}</option>`).join('')}</select>
       <input class="subNote" value="${esc(x.review_note || '')}" maxlength="1000" placeholder="差し戻しの理由（差し戻すときは必須）" aria-label="差し戻しの理由">
       <button type="button" class="btn sm" data-subsave>保存</button></div></article>`; }).join('') : '<p class="empty">まだ提出は無い。</p>'}
-  </section>`;
-  if (ST.det && ST.det.sid === ST.taskSid) drawMap(); // 描き直すと地図の箱も作り直されるため
+  </section>
+  </div>
+  <div data-stv="notice"${off('notice')}><section class="stsec" id="ntSec"></section></div>`;
+  if (ST.view === 'day' && ST.det && ST.det.sid === ST.taskSid) drawMap(); // 描き直すと地図の箱も作り直されるため
   mountNotices(ST.ctx, ST.projects, ST.companies);   // 企業からのお知らせ（v26）
 }
 
@@ -437,6 +457,7 @@ function showCredentials(r) {
 async function onClick(e) {
   const t = e.target;
   const tr = t.closest('tr[data-sid]'); const sid = tr?.dataset.sid;
+  const vw = t.closest('[data-stview]'); if (vw) { showView(vw.dataset.stview); return; }
   try {
     if (t.dataset.play) {
       const box = t.closest('.repplay');

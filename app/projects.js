@@ -519,6 +519,18 @@ export async function todayItems(ctx) {
   return nudgeItems();
 }
 // ホームから押したとき：参加企業の画面を、その確認に合った表示で開く
+// さがす（find.js）：1社1件。過去の年度・見込み客もふくめる。押すと、その企業のいちばん新しい調査を開く
+export async function findRows(ctx) {
+  P.ctx = ctx;
+  if (!P.loaded) { await db.load(); P.loaded = true; }
+  const rows = groupByCompany(P.projects, P.companies).map((g) => ({
+    kind: '参加企業', tab: 'projects', title: g.name, sub: g.surveys.map((p) => `${surveyLabel(p, null)}（${p.stage === '納品完了' ? '完了' : p.stage}）`).join('・'),
+    text: g.surveys.map((p) => [p.client_name, p.product_name, p.city, p.industry, p.program, p.summary, p.note].join(' ')).join(' '),
+    pick: () => { P.pend = g.surveys[0].id; },
+  }));
+  const stu = ctx.internal() ? P.studs.map((s) => ({ kind: '学生', tab: 'students', title: s.display_name || '（表示名なし）', sub: s.active === false ? '利用を止めている' : '', text: '', pick: async () => (await import('./students_admin.js')).preset('who') })) : [];
+  return [...rows, ...stu];
+}
 export function preset(k, pid) {
   if (k === 'unchecked' || k === 'back') { P.view = 'rec'; P.recPid = ''; P.recKind = 'すべて'; P.recSt = k === 'back' ? '差し戻し' : '未確認'; }
   else if (k === 'rgap' || k === 'aslate') { P.view = 'rec'; P.recPid = pid || ''; P.recKind = 'すべて'; P.recSt = 'すべて'; }
@@ -712,6 +724,9 @@ function render() {
   document.querySelectorAll('#viewProjects [data-porg]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.porg === P.org));
   $('#pjDoneBox').hidden = P.view !== 'tasks'; $('#pjOrgBox').hidden = P.view === 'ov' || P.view === 'rec';
   const cchip = document.querySelector('.pviews [data-pview="cost"]'); if (cchip) cchip.hidden = !P.ctx.internal();
+  // 絞り込んだ言葉に当たる企業が、いま出していない年度・段階にもあるとき、気づけるようにする
+  const rest = P.q && P.view === 'steps' ? nCo(list) - nCo(yearFilter(list)) : 0;
+  $('#pjElse').innerHTML = rest > 0 ? `<p class="else" role="status">「${esc(P.q)}」は、いま出していない年度・段階にも<b>${rest}社</b>ある。<button type="button" class="btn sm" data-find="${esc(P.q)}">すべての中から見る</button></p>` : '';
   const box = $('#pjList');
   $('#pjSteps').innerHTML = stepsPanel();
   $('#pjNudge').innerHTML = nudge();
@@ -1314,4 +1329,5 @@ export async function show(ctx) {
     });
   }
   render();
+  if (P.pend) { const id = P.pend; P.pend = ''; if (!document.querySelector('dialog[open]')) openDetail(id); }   // 「さがす」で選んだ企業
 }

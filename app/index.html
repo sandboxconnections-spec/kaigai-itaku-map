@@ -31,6 +31,7 @@
    <button class="gtab" data-group="stu" hidden>学生</button>
    <button class="gtab" data-group="admin" hidden>設定<span class="badge" id="gbAdmin" hidden></span></button>
   </div>
+  <button class="btn sm findBtn" id="bFind" hidden aria-keyshortcuts="/"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M13 13l5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>さがす</button>
   <span class="who" id="who"></span>
   <button class="btn" id="bLogin">ログイン</button>
  </div>
@@ -90,14 +91,23 @@
  </div>
 </header>
 
-<section class="band" id="soonBox" hidden style="padding-bottom:0">
- <div class="wrap">
-  <h2>締切が近い案件</h2>
-  <p class="note">「検討中」「応募予定」で、締切まで30日以内のもの。</p>
-  <div class="soon" id="soon"></div>
- </div>
-</section>
+<nav class="pviews" aria-label="表示の切り替え"><div class="wrap">
+  <button type="button" class="chip" data-mview="map">地図で探す</button>
+  <button type="button" class="chip" data-mview="table">一覧</button>
+  <button type="button" class="chip" data-mview="cal">公募カレンダー</button>
+  <button type="button" class="chip" data-mview="add" id="mvAdd" hidden>案件を追加</button>
+</div></nav>
+<section class="band mfil" id="mFil" aria-label="絞り込み"><div class="wrap">
+   <div class="mq"><div><label class="f" for="q">キーワード（国名・品目・発注者など）</label><input id="q" type="search" placeholder="例：シンガポール、日本酒、商談会"></div></div>
+   <details id="mMore"><summary>分野・相性・社内の状況で絞り込む<span id="mOn"></span></summary><div class="filters">
+    <div><span class="f">分野</span><div class="chips" id="cats"></div></div>
+    <div><span class="f">日本エージェンシー・SBCとの相性</span><div class="chips" id="fits"></div></div>
+    <div id="stWrap" hidden><span class="f">社内の状況</span><div class="chips" id="sts"></div></div>
+   </div></details>
+   <div class="selhead"><h3 id="selName">全国</h3><span id="selCount"></span><button type="button" class="btn sm" id="monClear" hidden>月の絞り込みを外す</button></div>
+</div></section>
 
+<div data-mv="map">
 <main class="band">
  <div class="wrap main">
   <section aria-label="地図">
@@ -108,23 +118,25 @@
     <button class="btn" id="bAll" aria-pressed="true">全国をまとめて見る</button>
    </div>
   </section>
-  <section class="panel" aria-label="絞り込みと案件">
-   <div class="filters">
-    <div><span class="f">分野</span><div class="chips" id="cats"></div></div>
-    <div><span class="f">日本エージェンシー・SBCとの相性</span><div class="chips" id="fits"></div></div>
-    <div id="stWrap" hidden><span class="f">社内の状況</span><div class="chips" id="sts"></div></div>
-    <div><label class="f" for="q">キーワード（国名・品目・発注者など）</label><input id="q" type="search" placeholder="例：シンガポール、日本酒、商談会"></div>
-   </div>
-   <div class="selhead"><h3 id="selName">全国</h3><span id="selCount"></span></div>
+  <section class="panel" aria-label="案件">
    <div class="list" id="list"></div>
   </section>
  </div>
 </main>
+<section class="band" id="soonBox" hidden style="padding-bottom:0">
+ <div class="wrap">
+  <h2>締切が近い案件</h2>
+  <p class="note">「検討中」「応募予定」で、締切まで30日以内のもの。</p>
+  <div class="soon" id="soon"></div>
+ </div>
+</section>
+</div>
 
+<div data-mv="cal" hidden>
 <section class="band" style="background:var(--panel)">
  <div class="wrap">
   <h2>公募カレンダー：1〜4月が山になる</h2>
-  <p class="note">令和8年度の公募が始まった月の件数。例年ほぼ同じ月に出るので、来年の目安になる。棒を押すとその月の案件に絞り込める。</p>
+  <p class="note">令和8年度の公募が始まった月の件数。例年ほぼ同じ月に出るので、来年の目安になる。棒を押すと、その月の案件が一覧に出る。</p>
   <div class="cal" id="cal"></div>
   <div class="calnote">
    <div><b>12〜1月：情報収集</b><br>国（経産省・農水省・観光庁）の執行団体と事務局の公募が1月から始まる。前年の公募要領を読んで体制を組んでおく。</div>
@@ -133,18 +145,22 @@
   </div>
  </div>
 </section>
+</div>
 
+<div data-mv="table" hidden>
 <section class="band">
  <div class="wrap">
   <h2>案件の一覧</h2>
-  <p class="note">上の絞り込みがそのまま効く。見出しを押すと並べ替える。</p>
+  <p class="note">見出しを押すと並べ替える。</p>
   <div class="scroll"><table class="stack"><thead><tr id="thead"></tr></thead><tbody id="tbody"></tbody></table></div>
  </div>
 </section>
+</div>
 
+<div data-mv="add" hidden>
 <section class="band" style="padding-top:0" id="addSec" hidden>
  <div class="wrap">
-  <details id="addBox">
+  <details id="addBox" open>
    <summary>案件を追加する</summary>
    <form id="addForm" class="form">
     <div><label class="f" for="fPref">地域</label><select id="fPref" required></select></div>
@@ -163,6 +179,7 @@
   </details>
  </div>
 </section>
+</div>
 </div>
 
 
@@ -302,6 +319,7 @@
 </div></nav>
 <main class="band">
  <div class="wrap">
+  <div id="pjElse"></div>
   <div id="pjNudge"></div>
   <h2 class="sech">まるごと海外事業部の調査ステップ</h2>
   <div id="pjSteps"></div>
