@@ -641,3 +641,23 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; margin-right: 1
 .s22f { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 12px; }
 .s22f .wide, .s22f .dkv { grid-column: 1 / -1; }
 .s22f .df { margin: 4px 0; }
+
+/* EC（v35） */
+.ecPick{display:grid;grid-template-columns:minmax(260px,420px) 1fr;gap:16px;align-items:end}
+.ecPick .kpis{margin-top:0}
+.ecK .kpi b{font-size:24px}
+.ecForm h3,#ecRoot h3{margin:22px 0 6px}
+.ecLines th small,.ecFill td small,.intab td small{display:block;color:var(--sub);font-size:12px;font-weight:500}
+.ecLines textarea{min-height:56px;resize:vertical}
+.ecLines th{width:180px;text-align:left}
+.ecChecks{display:flex;flex-wrap:wrap;gap:8px 20px;margin:6px 0 10px}
+.ecChecks label{display:flex;gap:6px;align-items:center;font-size:15px}
+.ecChecks input{width:auto;min-height:0}
+.ecGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end}
+.ecGrid .wide{grid-column:1/-1}
+.ecOpts{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.ecOpt{border:2px solid var(--ink);border-radius:12px;padding:12px;box-shadow:4px 4px 0 var(--shadow);background:var(--card);display:flex;flex-direction:column;gap:6px}
+.ecBody{white-space:pre-wrap}
+.ecFill th{width:130px;text-align:left}.ecFill td:nth-child(2){width:42%}.ecFill td:nth-child(3){width:150px}.ecFill td:nth-child(4){width:120px}
+#ecRoot .btn[disabled]{background:var(--c0);border-color:var(--line);color:var(--sub);cursor:not-allowed}
+@media (max-width:760px){.ecPick{grid-template-columns:1fr}}
