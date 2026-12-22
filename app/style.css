@@ -661,3 +661,64 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; margin-right: 1
 .ecFill th{width:130px;text-align:left}.ecFill td:nth-child(2){width:42%}.ecFill td:nth-child(3){width:150px}.ecFill td:nth-child(4){width:120px}
 #ecRoot .btn[disabled]{background:var(--c0);border-color:var(--line);color:var(--sub);cursor:not-allowed}
 @media (max-width:760px){.ecPick{grid-template-columns:1fr}}
+
+/* ---------- メニュー：上に5つのまとまり、下にそのまとまりの画面（2026-12-21） ---------- */
+.nav .groups{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.gtab{font:inherit;font-size:15px;font-weight:700;min-height:44px;padding:6px 16px;border-radius:999px;border:0;background:none;color:var(--ink);cursor:pointer}
+.gtab:hover{background:var(--c1)}
+.gtab[aria-current=page]{background:var(--ink);color:var(--bg)}
+.gtab:focus-visible,.tab:focus-visible,.hcard:focus-visible,.hrow:focus-visible,.hsc:focus-visible{outline:3px solid var(--c3);outline-offset:2px}
+.subnav{background:var(--panel);border-top:1px solid var(--line)}
+.subnav .wrap{display:flex;gap:4px;flex-wrap:wrap;padding:4px max(4vw,16px)}
+.subnav .tab{min-height:38px;font-size:14px;padding:4px 14px}
+.subnav .tab:hover{background:var(--c1)}
+.nav .tab.off{display:none}
+@media (max-width:760px){
+ .nav .groups{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+ .gtab{flex:none;white-space:nowrap;padding:6px 12px;font-size:14px}
+ .subnav .wrap{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+ .subnav .tab{flex:none;white-space:nowrap}
+}
+
+/* ---------- 画面上の帯を低くする。説明は「この画面の説明」で開く ---------- */
+.band.top:not(.gate){padding-top:clamp(16px,2.2vw,28px);padding-bottom:clamp(16px,2.2vw,28px)}
+.band.top:not(.gate) h1{font-size:clamp(26px,3.2vw,36px);margin-bottom:6px}
+.band.top:not(.gate) .lead{font-size:15px;max-width:80ch;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.band.top:not(.gate) .meta{display:none}
+.band.top.open .lead{display:block;-webkit-line-clamp:unset}
+.band.top.open .meta{display:block}
+.bandMore{font:inherit;font-size:12.5px;font-weight:700;border:0;background:none;color:var(--ink);text-decoration:underline;cursor:pointer;padding:2px 0;margin:0 0 6px}
+
+/* ---------- ホーム ---------- */
+.hsec{margin:0 0 28px}
+.hsec h2{font-size:20px;margin:0 0 10px;display:flex;align-items:baseline;gap:10px}
+.hsec h2 small{font-size:12.5px;font-weight:700;color:var(--sub)}
+.hcount{display:inline-block;min-width:26px;text-align:center;border-radius:999px;background:var(--ink);color:var(--bg);font-size:13px;padding:1px 8px}
+.hgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.hcard{font:inherit;text-align:left;display:flex;flex-direction:column;gap:4px;padding:14px 16px;border:2px solid var(--ink);border-radius:14px;background:var(--card);box-shadow:4px 4px 0 var(--shadow);cursor:pointer;color:var(--ink)}
+.hcard:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--shadow)}
+.hcard.warn{border-color:var(--mag);box-shadow:4px 4px 0 var(--mag)}
+.hcard .hn{font-weight:700}
+.hcard .hn b{font-size:30px;font-weight:900;margin-right:2px}
+.hcard.warn .hn b{color:var(--mag)}
+.hcard .hl{font-weight:700;font-size:14.5px}
+.hcard .hw{font-size:12px;color:var(--sub)}
+.hlist{display:flex;flex-direction:column;border:2px solid var(--ink);border-radius:14px;overflow:hidden;background:var(--card)}
+.hrow{font:inherit;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;padding:10px 16px;border:0;border-bottom:1px solid var(--line);background:none;cursor:pointer;color:var(--ink)}
+.hrow:last-child{border-bottom:0}
+.hrow:hover{background:var(--panel)}
+.hrow small{display:block;color:var(--sub);font-size:12.5px;margin-top:2px}
+.hrow .hd{flex:none;font-weight:900;font-size:14px;padding:3px 10px;border-radius:999px;background:var(--c1)}
+.hrow .hd.near{background:var(--yel)}
+.hshort{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.hsc{font:inherit;text-align:left;display:flex;flex-direction:column;gap:2px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);cursor:pointer;color:var(--ink)}
+.hsc:hover{border-color:var(--ink)}
+.hsc small{color:var(--sub);font-size:12px}
+@media (max-width:760px){
+ .hgrid{grid-template-columns:repeat(2,1fr);gap:8px}
+ .hcard{padding:10px 12px;box-shadow:3px 3px 0 var(--shadow)}
+ .hcard .hn b{font-size:24px}
+ .hcard .hl{font-size:13px}
+ .hshort{grid-template-columns:repeat(2,1fr)}
+ .nav .who{display:none}
+}

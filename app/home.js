@@ -1,0 +1,71 @@
+// ホーム：今日やることと、締切が近いものだけを集める。押すとその画面が開く
+// 数え方は各画面と同じ（参加企業の「今日の確認」・国内自治体案件の「締切が近い案件」・メンバーの承認待ち・新着候補・EC）
+import { esc } from './worldmap.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const H = { ctx: null, wired: false };
+const WD = ['日', '月', '火', '水', '木', '金', '土'];
+const SHORT = [
+  ['projects', '参加企業', '調査のステップと記録の確認'],
+  ['map', '国内自治体案件', '公募の締切・担当・状況'],
+  ['fairs', '海外展示会', '国・業界で展示会を探す'],
+  ['importers', '海外インポーター', '品目で輸入業者を探す'],
+  ['companies', '関連企業・商品', '企業と商品の登録'],
+  ['ec', 'EC', '5行・文言の案・出品項目'],
+  ['students', '学生', '毎朝の報告・出張申請・課題'],
+  ['intel', 'メニュー・インテリジェンス', '価格と契約'],
+];
+const tabOn = (t) => { const b = document.querySelector(`.nav .tab[data-tab="${t}"]`); return !!b && !b.hidden; };
+const card = (x) => `<button class="hcard${x.warn ? ' warn' : ''}" ${x.go ? `data-hgo="${x.go}"` : ''}${x.nd ? ` data-hnd="${x.nd}"` : ''}${x.pid ? ` data-hpid="${esc(x.pid)}"` : ''}${x.title ? ` title="${esc(x.title)}"` : ''}>
+  <span class="hn"><b>${x.n}</b>${esc(x.unit)}</span><span class="hl">${esc(x.label)}</span><span class="hw">${esc(x.where)}</span></button>`;
+
+async function gather() {
+  const ctx = H.ctx, out = [];
+  try {
+    const p = await import('./projects.js');
+    for (const x of await p.todayItems(ctx)) out.push({ ...x, go: x.tab || 'projects', where: x.tab === 'students' ? '学生' : '参加企業' });
+  } catch { /* 参加企業の表がまだのとき */ }
+  if (ctx.internal()) {
+    const mb = $('#mbN'); const pend = mb && !mb.hidden ? +mb.textContent || 0 : 0;
+    if (pend) out.push({ go: 'members', n: pend, unit: '人', label: '承認待ちのメンバー', where: '設定 › メンバー' });
+    const nNew = ctx.inboxNew();
+    if (nNew) out.push({ go: 'inbox', n: nNew, unit: '件', label: '新着候補（未確認の公募）', where: '案件 › 新着候補' });
+    try {
+      const e = await (await import('./ec.js')).summary(ctx);
+      if (e?.toCheck) out.push({ go: 'ec', n: e.toCheck, unit: '項目', label: '人が確かめていない出品項目', where: '商品と販売 › EC' });
+      if (e?.lines) out.push({ go: 'ec', n: e.lines, unit: '商品', label: '商品ページの5行がそろっていない', where: '商品と販売 › EC' });
+    } catch { /* EC の表がまだのとき */ }
+  }
+  return out;
+}
+
+async function render() {
+  const root = $('#homeRoot');
+  const d = new Date();
+  $('#hmDate').textContent = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（${WD[d.getDay()]}）`;
+  root.innerHTML = '<div class="empty">読み込み中…</div>';
+  const items = await gather();
+  const warn = items.filter((x) => x.warn), rest = items.filter((x) => !x.warn);
+  const soon = H.ctx.soonCases();
+  root.innerHTML = `
+    <section class="hsec" aria-labelledby="hTodo"><h2 id="hTodo">今日やること${items.length ? `<span class="hcount">${items.length}</span>` : ''}</h2>
+      ${items.length ? `<div class="hgrid">${[...warn, ...rest].map(card).join('')}</div>` : '<div class="empty">今日の確認はありません。</div>'}</section>
+    <section class="hsec" aria-labelledby="hSoon"><h2 id="hSoon">締切が近い自治体案件<small>30日以内・検討中と応募予定</small></h2>
+      ${soon.length ? `<div class="hlist">${soon.slice(0, 6).map((c) => `<button class="hrow" data-hgo="map"><span><b>${esc(c.title)}</b><small>${esc(c.place)}｜${esc(c.status)}｜担当：${esc(c.owner)}</small></span><span class="hd${c.days <= 7 ? ' near' : ''}">${c.days === 0 ? '今日' : `あと${c.days}日`}</span></button>`).join('')}</div>${soon.length > 6 ? `<p class="note">ほか ${soon.length - 6}件は「国内自治体案件」で見る。</p>` : ''}`
+        : '<div class="empty">締切が30日以内の、検討中・応募予定の案件はありません。</div>'}</section>
+    <section class="hsec" aria-labelledby="hGo"><h2 id="hGo">画面を開く</h2>
+      <div class="hshort">${SHORT.filter(([t]) => tabOn(t)).map(([t, name, sub]) => `<button class="hsc" data-hgo="${t}"><b>${esc(name)}</b><small>${esc(sub)}</small></button>`).join('')}</div></section>`;
+}
+
+export async function show(ctx) {
+  H.ctx = ctx;
+  if (!H.wired) {
+    H.wired = true;
+    $('#homeRoot').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-hgo]'); if (!b) return;
+      if (b.dataset.hnd) (await import('./projects.js')).preset(b.dataset.hnd, b.dataset.hpid);
+      H.ctx.go(b.dataset.hgo);
+    });
+  }
+  await render();
+}

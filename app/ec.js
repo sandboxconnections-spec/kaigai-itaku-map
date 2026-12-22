@@ -358,3 +358,12 @@ export async function show(ctx) {
   }
   try { await db.load(); render(); } catch (err) { root.innerHTML = `<div class="empty">読み込めなかった：${esc(err.message || '')}</div>`; }
 }
+
+// ホームから：EC で人が確かめる残り（運営だけ）
+export async function summary(ctx) {
+  E.ctx = ctx;
+  await db.load();
+  if (!E.ready) return null;
+  const items = [...E.items.values()].filter((i) => E.products.some((p) => p.id === i.product_id));
+  return { onEc: items.length, toCheck: E.fields.filter((f) => f.state !== '確認済み').length, lines: items.filter((i) => linesFilled(i) < LINES.length).length };
+}
