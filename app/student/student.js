@@ -11,6 +11,7 @@ import { activityHtml, esText, aiMarkdown, openPortfolio, demoLog, REFL } from '
 import { noticeCard, NOTICE_CSS } from '../notice_card.js';
 import { VENUES, INTEREST, INTEREST_HINT, COND, NEXT, CONSENT, hasMeeting } from '../meeting.js';
 import { willMask } from '../contacts.js';
+import { saveDraft, loadDraft, clearDraft, draftHasContent } from './draft.js';
 const CFG = window.APP_CONFIG || {};
 // ?demo を付けると、本番の設定があっても見本のデータだけで動く（本番のデータには触れない）
 const DEMO = !(CFG.supabaseUrl && CFG.supabaseAnonKey) || new URLSearchParams(location.search).has('demo');
@@ -472,7 +473,12 @@ function recordHtml() {
   const text = $('#rText')?.value ?? R.text ?? '';
   const type = recType(text);
   const recOk = canRecord();
-  return `<p class="note">写真・録音・メモ・メールやAIとの会話の貼り付け・リンクを、ここから入れてください。種類はアプリが判定します。${cur && !['learning'].includes(cur.task_key) && !S.forceTask ? `いまの課題（${esc(cur.kind)}）に自動で付きます。` : ''}</p>
+  return `<div class="quick3" role="group" aria-label="何を記録するか">
+      <label class="qbtn" for="rPhoto">${icon('camera', 'qic')}<b>写真</b><small>値札・売り場</small></label>
+      ${recOk ? (R.cap ? `<button type="button" class="qbtn on" data-rc="stop" aria-pressed="true">${icon('mic', 'qic')}<b>止める</b><small id="rcSec">${mmss(R.sec)}</small></button>` : `<button type="button" class="qbtn" data-rc="rec">${icon('mic', 'qic')}<b>${R.result ? '録り直す' : '録音'}</b><small>聞き取り</small></button>`) : ''}
+      <button type="button" class="qbtn" data-rc="memo">${icon('pen', 'qic')}<b>メモ</b><small>文字・貼り付け</small></button>
+    </div><input type="file" id="rPhoto" accept="image/*" multiple hidden>
+    <p class="note">種類はアプリが判定します。${cur && !['learning'].includes(cur.task_key) && !S.forceTask ? `いまの課題（${esc(cur.kind)}）に自動で付きます。` : ''}入れた内容は、送るまでこの端末に下書きとして残ります。</p>
     ${S.forceTask && cur ? `<p class="asnow"><b>運営からの課題に付けます：</b>${esc((S.assigns.find((a) => a.plan_item_id === S.forceTask) || {}).title || cur.topic)} <button type="button" class="link" data-asstop>いつもの課題に戻す</button></p>` : ''}
     ${geoPref() ? '' : `<div class="consent"><p><b>位置情報について</b><br>記録した時点の位置だけを保存します。見られるのは運営だけです（企業の方には出ません）。</p>
       <div class="row"><button type="button" class="btn sm primary" data-geo="yes">位置を付ける</button><button type="button" class="btn sm" data-geo="no">付けない</button></div></div>`}
@@ -481,10 +487,6 @@ function recordHtml() {
     ${cur?.kind === '打ち合わせ' ? meetingHtml() : `<label class="f" for="rResp">相手の属性（聞き取り・メールのとき。氏名は書かない）</label>
     <input id="rResp" maxlength="80" placeholder="例：30代女性・会社員／輸入業者の購買担当" value="${esc($('#rResp')?.value ?? R.resp ?? '')}">`}
     <p class="note pcaution">写真は、<b>人の顔を写さず</b>、お店の中では<b>お店の了解を取ってから</b>撮ってください。値札は商品名・容量・価格が読めるように。</p>
-    <div class="row" style="margin-top:10px">
-      <label class="btn" for="rPhoto">写真を撮る・選ぶ</label><input type="file" id="rPhoto" accept="image/*" multiple hidden>
-      ${recOk ? (R.cap ? `<button type="button" class="btn rec" data-rc="stop" aria-pressed="true">録音を止める（<span id="rcSec">${mmss(R.sec)}</span>）</button>` : `<button type="button" class="btn rec" data-rc="rec">${R.result ? '録り直す' : '聞き取りを録音する'}</button>`) : ''}
-    </div>
     ${R.files.length && type === 'photo' ? `<label class="f" for="rStore">お店の名前（値札を撮ったとき。価格表に使います）</label>
     <input id="rStore" maxlength="80" placeholder="例：Tops セントラルワールド店" value="${esc($('#rStore')?.value ?? R.store ?? '')}">` : ''}
     ${R.files.length ? `<p class="note">写真 ${R.files.length}枚${R.files.length > 3 ? '（最初の3枚を使います）' : ''} <button type="button" class="link" data-rc="clearphoto">写真を外す</button></p>` : ''}
@@ -518,6 +520,25 @@ const recType = (text) => classify({ text, hasAudio: !!S.rc.result?.blob?.size, 
 const judgeHtml = (type) => (type === 'empty' ? '' : `判定：<b>${esc(LABEL[type])}</b>${type === 'meeting' && S.rc.files.length ? '（写真もこの記録に付きます）' : ''}`);
 function renderRecord() { const el = $('#recCard'); if (el) el.innerHTML = recordHtml(); }
 function keepRecordInputs() { S.rc.text = $('#rText')?.value ?? S.rc.text; S.rc.resp = $('#rResp')?.value ?? S.rc.resp; S.rc.store = $('#rStore')?.value ?? S.rc.store; S.rc.m = readMeeting(); }
+const draftKey = () => 'record:' + (S.me?.login_no || '');
+let draftT = null;
+// 入れた内容を少し待ってから下書きに残す（空になったら消す）
+function keepDraft(now = false) {
+  clearTimeout(draftT);
+  const go = () => { const R = S.rc; if (!draftHasContent(R)) { clearDraft(draftKey()); return; } saveDraft(draftKey(), { text: R.text || '', resp: R.resp || '', store: R.store || '', m: R.m || {}, files: R.files || [], audio: R.result || null, task: S.forceTask || '', saved_at: Date.now() }); };
+  if (now) go(); else draftT = setTimeout(go, 600);
+}
+// 記録の画面を開いたとき、送っていない下書きがあれば戻す（1回の起動で1回だけ）
+async function restoreDraft() {
+  if (S.draftChecked || draftHasContent(S.rc)) return;
+  S.draftChecked = true;
+  const d = await loadDraft(draftKey()); if (!d || !draftHasContent(d)) return;
+  Object.assign(S.rc, { text: d.text || '', resp: d.resp || '', store: d.store || '', m: d.m || {}, files: d.files || [], result: d.audio || null, msg: '前回の下書きを戻しました（まだ送っていません）。', ok: true });
+  if (d.audio?.blob) S.rc.url = URL.createObjectURL(d.audio.blob);
+  if (d.task && !S.forceTask) S.forceTask = d.task;
+  const el = $('#recCard'); if (el) el.innerHTML = '';   // いまの空の入力欄より、下書きを優先して描き直す
+  renderRecord();
+}
 function resetRecord(msg = '', ok = false) { const u = S.rc.url; S.rc = { cap: null, result: null, files: [], msg, ok, busy: false, sec: 0, text: '', resp: '', store: '', live: '', url: '', m: {} }; if (u) setTimeout(() => URL.revokeObjectURL(u), 3000); }
 
 async function onRecord(e) {
@@ -525,7 +546,8 @@ async function onRecord(e) {
   keepRecordInputs();
   if (b.dataset.geo) { setGeoPref(b.dataset.geo); renderRecord(); return; }
   const k = b.dataset.rc; const R = S.rc;
-  if (k === 'clearphoto') { R.files = []; renderRecord(); return; }
+  if (k === 'clearphoto') { R.files = []; renderRecord(); keepDraft(); return; }
+  if (k === 'memo') { $('#rText')?.focus(); return; }
   if (k === 'rec') {
     R.msg = '';
     try {
@@ -541,7 +563,7 @@ async function onRecord(e) {
   }
   if (k === 'stop') {
     const cap = R.cap; R.cap = null; const result = await cap.stop();
-    R.result = result; R.url = URL.createObjectURL(result.blob); renderRecord(); return;
+    R.result = result; R.url = URL.createObjectURL(result.blob); renderRecord(); keepDraft(true); return;
   }
   if (k === 'save') {
     const text = R.text || ''; const type = recType(text);
@@ -551,10 +573,15 @@ async function onRecord(e) {
     try {
       const pos = geoPref() === 'yes' ? await currentPosition() : null;
       const r = await api.saveRecord({ type, text, respondent: R.resp || '', store: R.store || '', result: R.result, files: R.files, pos, meeting: type === 'meeting' ? R.m : null });
-      resetRecord();
+      resetRecord(); clearTimeout(draftT); await clearDraft(draftKey()); S.hasDraft = false;
       await api.load(); viewHome();
       toast(`記録しました（判定：${r.label}）。${r.readErr ? '写真の読み取りはできませんでしたが、写真は届いています。' : ''}${geoPref() === 'yes' && !pos ? '位置は取れませんでした。' : ''}`);
-    } catch (err) { R.busy = false; R.msg = err.message; R.ok = false; renderRecord(); }
+    } catch (err) {
+      const net = !navigator.onLine || /fetch|network|load failed|timeout/i.test(err.message || '');
+      R.busy = false; R.ok = false; keepDraft(true);
+      R.msg = net ? '送れませんでした。電波がつながったら、もう一度「記録する」を押してください。入れた内容は、この端末に下書きとして残っています。' : err.message;
+      renderRecord();
+    }
   }
 }
 
@@ -688,6 +715,8 @@ const ICON = {
   plane: '<path d="M2 16l20-8-20-8 4 8-4 8zM6 8h8"/>',
   flag: '<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',
   doc: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M8 13h8M8 17h6"/>',
+  camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
+  pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
 };
 const icon = (k, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 const TABS = [['home', 'ホーム', 'home'], ['tasks', '課題', 'tasks'], ['record', '記録する', 'plus'], ['plan', '予定', 'plan'], ['learn', '学ぶ', 'learn']];
@@ -874,8 +903,8 @@ function setupHtml() {
     : '<li><b>通知を許可</b>：下のボタンで許可できます</li>';
   const go = next ? `<div class="setup-go"><button type="button" class="btn primary" data-push="${next.kind}">${next.label}</button><p class="note">${next.hint}</p></div>` : '';
   return `<section class="card setup" id="setupCard" aria-label="はじめの設定"><h2>はじめの設定（必ず）</h2>
-    <p class="note">運営から課題が届いたときに、スマホに知らせが出るようにします。2つとも終わると、このカードは消えます。</p>
-    <ol class="steps">${step1}${step2}</ol>${go}
+    <p class="note">課題が届いたときに、スマホに知らせが出るようにします。終わると、このカードは消えます。</p>
+    ${go}<details class="steps-d"${next ? '' : ' open'}><summary>やり方と、いまの状態を見る</summary><ol class="steps">${step1}${step2}</ol></details>
     <p class="row">${next?.kind === 'guide' ? '' : '<button type="button" class="btn sm" data-sguide>絵で見る（1分）</button>'}<a class="note" href="starter-a4.html" target="_blank" rel="noopener">紙1枚の説明</a></p></section>`;
 }
 
@@ -892,7 +921,7 @@ function homeHtml() {
   const talk = homeTalk();
   return `
   ${borderkunSays(esc(talk.text), { mood: talk.mood, size: 76 })}
-  ${introSeen() ? '' : introHtml()}
+  <div id="draftNote"></div>
   ${setupHtml()}
   ${assignHtml()}
   ${alertsHtml()}
@@ -904,15 +933,20 @@ function homeHtml() {
       <p class="hero-p">課題 ${done}／${S.tasks.length} 確認済み・${pct}%</p>` : `<p class="hero-t">${S.tasks.length ? 'すべての課題が確認済みです' : '課題は準備中です'}</p>`}
     <button type="button" class="hero-go" data-go="tasks" aria-label="課題を開く">›</button>
   </section>
-  <div class="grid2">
-    <div class="tile t-blue">${icon('plane', 'tic')}<p class="tv">${ret == null ? '—' : ret >= 0 ? `${ret}<small>日</small>` : '<small>帰国済み</small>'}</p><p class="tl">帰国まで</p><p class="ts">${S.me.return_date ? esc(jdate(S.me.return_date)) : '運営が登録します'}</p></div>
-    <div class="tile t-amber">${icon('flag', 'tic')}<p class="tv">${next ? `${daysTo(next.due_on)}<small>日</small>` : '—'}</p><p class="tl">次の締切</p><p class="ts">${next ? esc(next.title) : '運営が登録します'}</p></div>
-    <div class="tile t-rose">${icon('flame', 'tic')}<p class="tv">${st.n}<small>日</small></p><p class="tl">続けて報告</p><p class="ts">毎朝1分の報告</p></div>
-    <div class="tile t-green">${icon('doc')}<p class="tv">${recCount}<small>件</small></p><p class="tl">入れた記録</p><p class="ts">「記録する」から</p></div>
-  </div>
-  <section class="card week" aria-label="直近7日の報告">
-    <h2>この7日の報告</h2>
-    <ol class="days">${st.week.map((w) => `<li class="${w.done ? 'on' : ''}${w.today ? ' now' : ''}"><span class="dot">${w.done ? '✓' : ''}</span><span class="wd">${w.today ? '今日' : w.wd}</span></li>`).join('')}</ol>
+  <section class="card quickhome" aria-label="すぐ記録する"><h2>すぐ記録する</h2>
+    <div class="quick3 sm">
+      <button type="button" class="qbtn" data-quick="photo">${icon('camera', 'qic')}<b>写真</b></button>
+      ${canRecord() ? `<button type="button" class="qbtn" data-quick="rec">${icon('mic', 'qic')}<b>録音</b></button>` : ''}
+      <button type="button" class="qbtn" data-quick="memo">${icon('pen', 'qic')}<b>メモ</b></button>
+    </div></section>
+  <section class="card stats" aria-label="数字で見る">
+    <div class="stats4">
+      <div><p class="sv">${ret == null ? '—' : ret >= 0 ? `${ret}<small>日</small>` : '<small>帰国済み</small>'}</p><p class="sl">帰国まで</p></div>
+      <div><p class="sv">${next ? `${daysTo(next.due_on)}<small>日</small>` : '—'}</p><p class="sl">${next ? esc(next.title) : '次の締切'}</p></div>
+      <div><p class="sv">${st.n}<small>日</small></p><p class="sl">続けて報告</p></div>
+      <div><p class="sv">${recCount}<small>件</small></p><p class="sl">入れた記録</p></div>
+    </div>
+    <ol class="days" aria-label="直近7日の報告">${st.week.map((w) => `<li class="${w.done ? 'on' : ''}${w.today ? ' now' : ''}"><span class="dot">${w.done ? '✓' : ''}</span><span class="wd">${w.today ? '今日' : w.wd}</span></li>`).join('')}</ol>
   </section>
   ${sent ? repCard : ''}
   ${noticesHtml()}`;
@@ -931,6 +965,7 @@ function recordTabHtml() {
   return `<h1 class="pt">記録する</h1>
   ${borderkunSays('種類は選ばなくて大丈夫！写真・録音・メモ・貼り付けを入れてくれたら、ボクが仕分けるよ。', { size: 70 })}
   <p class="kind-hint" data-hint="record">記録は<b>気づくたびに何回でも</b>。1件ずつが調査課題の材料になります。その日のまとめは、ホームの「本日の活動報告」で1日1回送ります。</p>
+  ${introSeen() ? '' : introHtml()}
   <section class="card" id="recCard" aria-label="記録する"></section>
   ${surveyListHtml(S.surveys)}
   ${recordsHistory()}`;
@@ -1070,6 +1105,7 @@ function viewHome() {
   $('#tripCard').addEventListener('click', onTrip);
   if (S.tab === 'home' && !S.seenSent && openAssigns().some((a) => !a.seen_at)) { S.seenSent = true; api.markSeen().catch(() => { /* 次に開いたとき */ }); }
   if ($('#repCard')) { renderReport(); $('#repCard').addEventListener('click', onRep); }
+  if ($('#draftNote')) loadDraft(draftKey()).then((d) => { const el = $('#draftNote'); if (!el || !d || !draftHasContent(d)) return; el.innerHTML = `<section class="card draftnote" role="status"><p><b>送っていない記録の下書きがあります</b>（${esc(new Intl.DateTimeFormat('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(d.saved_at || Date.now())))}）</p><button type="button" class="btn sm primary" data-go="record">開いて送る</button></section>`; });
   if (!S.mainWired) {
     S.mainWired = true;
     $('#main').addEventListener('click', async (e) => {
@@ -1077,6 +1113,14 @@ function viewHome() {
       if (f) { openTrip({}, null, false); renderTrip(); $('#tripCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
       if (r) { const t = S.trips.find((x) => x.id === r.dataset.retrip); openTrip({ ...t }, t.id, false); renderTrip(); $('#tripCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
       if (g) { S.tab = g.dataset.go; viewHome(); window.scrollTo(0, 0); }
+      const q = e.target.closest('[data-quick]');
+      if (q) {
+        S.tab = 'record'; viewHome(); window.scrollTo(0, 0);
+        if (q.dataset.quick === 'photo') $('#rPhoto')?.click();
+        else if (q.dataset.quick === 'memo') $('#rText')?.focus();
+        else $('#recCard [data-rc="rec"]')?.click();
+        return;
+      }
       const ag = e.target.closest('[data-asgo]');
       if (ag) { S.forceTask = ag.dataset.asgo; S.tab = 'record'; viewHome(); window.scrollTo(0, 0); return; }
       if (e.target.closest('[data-asstop]')) { S.forceTask = ''; viewHome(); return; }
@@ -1137,8 +1181,9 @@ function viewHome() {
   if (rc) {
     renderRecord();
     rc.addEventListener('click', onRecord);
-    rc.addEventListener('input', (e) => { if (e.target.id === 'rStore') { keepRecordInputs(); return; } if (e.target.id !== 'rText' && e.target.id !== 'rResp' && !e.target.closest('.meet')) return; keepRecordInputs(); $('#rJudge').innerHTML = judgeHtml(recType(S.rc.text)); });
-    rc.addEventListener('change', (e) => { if (e.target.id !== 'rPhoto') return; keepRecordInputs(); S.rc.files = [...S.rc.files, ...e.target.files].slice(0, 6); renderRecord(); });
+    rc.addEventListener('input', (e) => { if (e.target.id === 'rStore') { keepRecordInputs(); keepDraft(); return; } if (e.target.id !== 'rText' && e.target.id !== 'rResp' && !e.target.closest('.meet')) return; keepRecordInputs(); keepDraft(); $('#rJudge').innerHTML = judgeHtml(recType(S.rc.text)); });
+    rc.addEventListener('change', (e) => { if (e.target.closest('.meet')) { keepRecordInputs(); keepDraft(); return; } if (e.target.id !== 'rPhoto') return; keepRecordInputs(); S.rc.files = [...S.rc.files, ...e.target.files].slice(0, 6); renderRecord(); keepDraft(true); });
+    restoreDraft();
   }
   $('#taskCard')?.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-task]'); if (!b) return;
@@ -1189,4 +1234,6 @@ $('#logout').addEventListener('click', async () => { S.act = null; S.refl = null
     S.user = data.session?.user || null;
   }
   await route();
+  // 電波が戻ったら、送っていない下書きがあることを知らせる
+  window.addEventListener('online', async () => { if (!S.me) return; const d = await loadDraft(draftKey()); if (d && draftHasContent(d)) toast('つながりました。送っていない記録があります。「記録する」から送れます。'); });
 })();

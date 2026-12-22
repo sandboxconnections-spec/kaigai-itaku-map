@@ -335,3 +335,27 @@ html[data-fontsize="l"] body{zoom:1.12}html[data-fontsize="xl"] body{zoom:1.25}
 .mint label { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .mint small { flex-basis: 100%; }
 .mcons label { display: flex; align-items: center; gap: 6px; font-weight: 400; }
+
+/* 記録：何を記録するかを、大きいボタン3つから始める（2026-12-21） */
+.quick3{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:10px;margin:0 0 12px}
+.qbtn{font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:104px;padding:12px 8px;border-radius:16px;border:1.5px solid var(--line);background:var(--pri-soft);color:var(--ink);cursor:pointer;text-align:center}
+.qbtn b{font-size:16px}
+.qbtn small{font-size:11.5px;color:var(--sub)}
+.qbtn:active{transform:scale(.98)}
+.qbtn.on{background:#FFE8EC;border-color:#E0465E}
+.qic{width:34px;height:34px;fill:none;stroke:var(--pri);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.qbtn.on .qic{stroke:#E0465E}
+.quick3.sm .qbtn{min-height:76px;padding:8px}
+.quick3.sm .qic{width:28px;height:28px}
+.quickhome h2,.stats h2{margin-top:0}
+/* ホームの数字：4つを1枚にまとめる */
+.stats4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;margin:0 0 10px}
+.stats4 .sv{margin:0;font-size:22px;font-weight:900;line-height:1.1}
+.stats4 .sv small{font-size:12px;font-weight:700;margin-left:1px}
+.stats4 .sl{margin:2px 0 0;font-size:11.5px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* はじめの設定：手順は畳む */
+.steps-d{margin-top:8px}
+.steps-d summary{cursor:pointer;font-size:13px;color:var(--pri);font-weight:700}
+/* 送っていない下書き */
+.draftnote{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#FFF7E0;border-color:#F2D27A}
+.draftnote p{margin:0;font-size:13.5px}
