@@ -11,7 +11,7 @@
 //  初回用のパスワードは、この返事で1回だけ見せる（保存しない）。学生は最初に自分のパスワードを決める
 //  （user_metadata.must_change_password = true の間は、CrossBorder for Student が先へ進ませない）。
 //
-//  自動で入るもの：SUPABASE_URL・SUPABASE_ANON_KEY・SUPABASE_SERVICE_ROLE_KEY（強い鍵はこの関数の中だけで使う）
+//  自動で入るもの：SUPABASE_URL・SUPABASE_PUBLISHABLE_KEYS・SUPABASE_SECRET_KEYS（古い形式の SUPABASE_ANON_KEY・SUPABASE_SERVICE_ROLE_KEY でも動く。強い鍵はこの関数の中だけで使う）
 //  任意：STUDENT_EMAIL_DOMAIN（既定 students.crossborder.invalid）
 // ============================================================================
 
@@ -40,11 +40,19 @@ function keyHeaders(key: string): Record<string, string> {
   return key.startsWith("eyJ") ? { apikey: key, Authorization: `Bearer ${key}` } : { apikey: key };
 }
 
+// 鍵の読み方：新しい形式（Supabase が自動で入れる、名前つきの JSON）があれば先に使い、無ければ古い形式を使う。どちらの形式でも動く
+const namedKey = (env: Env, name: string): string | undefined => {
+  try { const o = JSON.parse(env.get(name) || "{}") ?? {}; return [o.default, ...Object.values(o)].find((v) => typeof v === "string" && v !== "") as string | undefined; } catch { return undefined; }
+};
+const publicKey = (env: Env) => namedKey(env, "SUPABASE_PUBLISHABLE_KEYS") || env.get("SUPABASE_ANON_KEY");
+// 利用者のログインの印ではなく、公開キーそのものが送られてきたか（新しい形式の鍵は sb_ で始まる）
+const isPublicKey = (env: Env, token: string) => token.startsWith("sb_") || token === env.get("SUPABASE_ANON_KEY");
+
 async function requireAdmin(req: Request, env: Env, f: Fetch) {
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  const url = env.get("SUPABASE_URL"), anon = env.get("SUPABASE_ANON_KEY");
-  if (!url || !anon) throw new HttpError(500, "SUPABASE_URL / SUPABASE_ANON_KEY がありません。");
-  if (!token || token === anon) throw new HttpError(401, "ログインが必要です。");
+  const url = env.get("SUPABASE_URL"), anon = publicKey(env);
+  if (!url || !anon) throw new HttpError(500, "SUPABASE_URL か、公開キー（SUPABASE_PUBLISHABLE_KEYS / SUPABASE_ANON_KEY）がありません。");
+  if (!token || isPublicKey(env, token)) throw new HttpError(401, "ログインが必要です。");
   const r = await f(`${url}/rest/v1/rpc/is_internal`, { method: "POST", headers: { apikey: anon, Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: "{}" });
   if (r.status === 401 || r.status === 403) throw new HttpError(401, "ログインが切れています。もう一度ログインしてください。");
   if (!r.ok) throw new HttpError(502, `権限の確認に失敗しました（${r.status}）。`);
@@ -57,8 +65,8 @@ export async function handle(req: Request, env: Env = Deno.env, f: Fetch = fetch
   try {
     if (req.method !== "POST") throw new HttpError(405, "POST で呼んでください。");
     await requireAdmin(req, env, f);
-    const url = env.get("SUPABASE_URL")!, key = env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!key) throw new HttpError(500, "SUPABASE_SERVICE_ROLE_KEY がありません。");
+    const url = env.get("SUPABASE_URL")!, key = namedKey(env, "SUPABASE_SECRET_KEYS") || env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!key) throw new HttpError(500, "強い鍵（SUPABASE_SECRET_KEYS / SUPABASE_SERVICE_ROLE_KEY）がありません。");
     const domain = env.get("STUDENT_EMAIL_DOMAIN") || "students.crossborder.invalid";
     const H = { ...keyHeaders(key), "Content-Type": "application/json" };
     let body: Record<string, unknown>;
