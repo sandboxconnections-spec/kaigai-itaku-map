@@ -57,10 +57,18 @@ export async function vapidJwt(key: CryptoKey, endpoint: string, subject: string
   return `${unsigned}.${b64u.enc(sig)}`;
 }
 
+// 鍵の読み方：新しい形式（Supabase が自動で入れる、名前つきの JSON）があれば先に使い、無ければ古い形式を使う。どちらの形式でも動く
+const namedKey = (env: Env, name: string): string | undefined => {
+  try { const o = JSON.parse(env.get(name) || "{}") ?? {}; return [o.default, ...Object.values(o)].find((v) => typeof v === "string" && v !== "") as string | undefined; } catch { return undefined; }
+};
+const publicKey = (env: Env) => namedKey(env, "SUPABASE_PUBLISHABLE_KEYS") || env.get("SUPABASE_ANON_KEY");
+// 利用者のログインの印ではなく、公開キーそのものが送られてきたか（新しい形式の鍵は sb_ で始まる）
+const isPublicKey = (env: Env, token: string) => token.startsWith("sb_") || token === env.get("SUPABASE_ANON_KEY");
+
 async function rpc(env: Env, f: Fetch, token: string, name: string, body: unknown) {
   const r = await f(`${env.get("SUPABASE_URL")}/rest/v1/rpc/${name}`, {
     method: "POST",
-    headers: { apikey: env.get("SUPABASE_ANON_KEY")!, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    headers: { apikey: publicKey(env)!, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
   const text = await r.text();
@@ -79,10 +87,10 @@ export async function handle(req: Request, env: Env = Deno.env, f: Fetch = fetch
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   try {
     if (req.method !== "POST") throw new HttpError(405, "POST で呼んでください。");
-    const anon = env.get("SUPABASE_ANON_KEY"), url = env.get("SUPABASE_URL");
-    if (!url || !anon) throw new HttpError(500, "SUPABASE_URL / SUPABASE_ANON_KEY がありません。");
+    const anon = publicKey(env), url = env.get("SUPABASE_URL");
+    if (!url || !anon) throw new HttpError(500, "SUPABASE_URL か、公開キー（SUPABASE_PUBLISHABLE_KEYS / SUPABASE_ANON_KEY）がありません。");
     const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s*/i, "").trim();
-    if (!token || token === anon) throw new HttpError(401, "ログインが必要です（公開キー単体では実行できません）。");
+    if (!token || isPublicKey(env, token)) throw new HttpError(401, "ログインが必要です（公開キー単体では実行できません）。");
     const pub = env.get("VAPID_PUBLIC_KEY"), priv = env.get("VAPID_PRIVATE_KEY"), subject = (env.get("VAPID_SUBJECT") || "").trim();
     if (!pub || !priv) throw new HttpError(500, "通知の鍵（VAPID_PUBLIC_KEY・VAPID_PRIVATE_KEY）が未設定です。Edge Functions の Secrets に入れてください。");
     if (!/^(mailto:|https:\/\/)/.test(subject)) throw new HttpError(500, "VAPID_SUBJECT（mailto:運営の連絡先）が未設定です。");

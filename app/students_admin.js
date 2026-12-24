@@ -322,7 +322,7 @@ function reportsSec() {
    ${(ST.gaps || []).length ? `<div class="repgap" role="alert"><p><b>2日以上 報告がない学生 ${ST.gaps.length}人</b>　体調・安全に変わりがないか、チャットや受入れ先を通じて確かめる。休みの日も「休み」と報告してもらう。</p>
      ${ST.gaps.map((x) => `<span class="tag ng">${esc(name(x.student_id))}　<span class="nb">最後の報告 ${esc(x.last_report)}</span><span class="nb">（${esc(x.missed_days)}日 報告なし）</span></span>`).join(' ')}</div>` : ''}
    <div class="reptoday">
-    <div class="rt ng"><p class="f">本日まだ報告していない<b>${yet.length}人</b></p>${yet.map((x) => `<span class="tag">${esc(name(x.student_id))}</span>`).join(' ') || '<span class="note">全員が報告済み</span>'}</div>
+    <div class="rt ${yet.length ? 'ng' : 'ok'}"><p class="f">本日まだ報告していない<b>${yet.length}人</b></p>${yet.map((x) => `<span class="tag">${esc(name(x.student_id))}</span>`).join(' ') || '<span class="note">全員が報告済み</span>'}</div>
     <div class="rt ok"><p class="f">本日報告済み<b>${done.length}人</b></p>${done.map((x) => `<span class="tag">${esc(name(x.student_id))}</span>`).join(' ') || '<span class="note">まだいない</span>'}</div>
    </div>
    <div class="repfil"><label class="f" for="repSid">学生</label><select id="repSid"><option value="">すべての学生（新しい${list.length}件）</option>${ST.students.map((s) => `<option value="${esc(s.id)}"${s.id === ST.repSid ? ' selected' : ''}>${esc(name(s.id))}</option>`).join('')}</select></div>
