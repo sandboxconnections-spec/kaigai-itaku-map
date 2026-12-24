@@ -112,6 +112,15 @@ for (const role of ["admin", "partner"]) {
     await page.click('[data-ecv="fill"]'); await page.click('[data-ec="draft"]'); await settle(page, 1200);
     const n = await page.locator(".ecFill tbody tr").count();
     if (n !== 13) problems.push(`④ admin › EC：出品項目が ${n} 行（13 のはず）`);
+    const ship = await page.locator(".ecFill tbody tr", { has: page.locator('[data-fv="ship_days"]') }).innerText();
+    if ((await page.inputValue('[data-fv="ship_days"]')) !== "" || !/空欄/.test(ship)) problems.push("④ admin › EC：発送までの日数を AI が入れている");
+    if ((await page.$$eval("#ecPid option", (els) => els.map((e) => e.textContent))).some((t) => t.includes("（）"))) problems.push("④ admin › EC：会社名の無い商品に「（）」が出る");
+    await page.click('[data-ecv="items"]');
+    await page.uncheck("#ecCM"); await page.click('#ecItem button[type="submit"]'); await settle(page, 400);
+    if (!(await page.locator("#ecLeak").count())) problems.push("④ admin › EC：了解が無いのに、ほかの行に書かない注意が出ない");
+    await page.check("#ecCM"); await page.click('#ecItem button[type="submit"]'); await settle(page, 400);
+    if (await page.locator("#ecLeak").count()) problems.push("④ admin › EC：了解があるのに注意が残る");
+    await page.click('[data-ecv="fill"]');
     if (!(await page.locator('[data-ec="csv"]').isDisabled())) problems.push("④ admin › EC：確かめる前なのに書き出せる");
     // 長い画面を分けた所：切り替えを全部押し、1つだけ出ることと、打ちかけの文字が残ることを見る
     page.here = "④ admin › 学生の切り替え";

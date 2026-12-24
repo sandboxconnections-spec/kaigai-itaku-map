@@ -47,6 +47,16 @@
    "retail_price": 3000,
    "currency": "JPY",
    "image_urls": []
+  },
+  {
+   "id": "pe4",
+   "company_id": null,
+   "name_ja": "木のスプーン（見本・会社は未登録）",
+   "name_en": "Wooden Spoon (sample)",
+   "category": "小物",
+   "retail_price": 1800,
+   "currency": "JPY",
+   "image_urls": []
   }
  ],
  "materials": {
