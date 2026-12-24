@@ -484,10 +484,12 @@ export const copySystem = (use: string, lang: string, tone: string, channel: str
   "Never claim health, antibacterial or medical effects. Never include email addresses, phone numbers or URLs. " +
   "Return 3 options that differ in angle: one led by the maker's story, one by everyday use, one as a gift.";
 
+// 値の出どころ：画面にそのまま出すので、AI には決まった言葉から選ばせる（「JSON の chosen_title」のような言葉を出さない・12/24）
+export const EC_SOURCES = ["商品名", "商品の情報", "5行（だれが）", "5行（どこで）", "5行（どうやって）", "5行（なぜこの値段か）", "5行（選んだ理由）", "「使う」にした文言", "値付け", "預かりの数", "決まったブランド名", "AI が選んだ", "情報が無い"] as const;
 const FILL_SCHEMA = {
   type: "object", additionalProperties: false,
   properties: { fields: { type: "array", items: { type: "object", additionalProperties: false, properties: {
-    key: { type: "string", enum: [...EC_FILL_KEYS] }, value: { type: "string" }, source: { type: "string" }, state: { type: "string", enum: ["AI", "推測", "空欄"] },
+    key: { type: "string", enum: [...EC_FILL_KEYS] }, value: { type: "string" }, source: { type: "string", enum: [...EC_SOURCES] }, state: { type: "string", enum: ["AI", "推測", "空欄"] },
   }, required: ["key", "value", "source", "state"] } } },
   required: ["fields"],
 };
@@ -495,9 +497,9 @@ export const fillSystem = (channel: string) =>
   `You fill in the listing form of the ${channel === "shopee" ? "Shopee" : "Lazada"} marketplace for a Japanese craft product, from the facts in the JSON only. ` +
   "Return one item for each key: title, category, brand (use HAKKOU JAPAN), material, size, weight, origin, price, stock, care, ship_days, hs_code, description. " +
   "Values are in English except price (write the yen amount, e.g. '13800 JPY'). " +
-  "state = 'AI' when the value is taken directly from the facts. state = '推測' when you had to choose or infer it (category path, care instructions, HS code, ship_days). " +
-  "state = '空欄' with an empty value when the facts do not contain it (for example weight or size when not given). Never invent measurements. " +
-  "hs_code is always '推測' or '空欄'. source: a short Japanese note of where the value came from (例：5行（どこで）・商品名・値付け・預かりの数・AI が選んだ). " +
+  "state = 'AI' when the value is taken directly from the facts. state = '推測' when you had to choose or infer it (category path, care instructions, HS code). " +
+  "state = '空欄' with an empty value when the facts do not contain it (for example weight or size when not given). Never invent measurements. ship_days is always '空欄': a person decides it. " +
+  "hs_code is always '推測' or '空欄'. source: where the value mainly came from, one of the listed labels (chosen_title and chosen_body are 「使う」にした文言, price_yen is 値付け, stock is 預かりの数, materials / size_text / weight_text are 商品の情報). " +
   "Never claim health or antibacterial effects. Never include email addresses, phone numbers or URLs.";
 
 export function normalizeCopy(e: Record<string, unknown>) {
@@ -523,12 +525,14 @@ export function normalizeFill(e: Record<string, unknown>) {
     const it = got.get(key) ?? {};
     let value = typeof it.value === "string" ? ecClean(it.value).slice(0, 3000) : "";
     let state = ["AI", "推測", "空欄"].includes(it.state as string) ? it.state as string : "推測";
-    const source = typeof it.source === "string" ? it.source.slice(0, 100) : "";
+    let source = (EC_SOURCES as readonly string[]).includes(it.source as string) ? it.source as string : "";
     if (!value) state = "空欄";
     if (state === "空欄") value = "";
+    // 発送までの日数は、買う人への約束になる。AI には決めさせず、いつも空欄で返して人が入れる（12/24）
+    if (key === "ship_days") { value = ""; state = "空欄"; source = "人が決めて入れる"; }
     if (key === "hs_code" && state === "AI") state = "推測";      // HS コードは人が確かめるまで「推測」
     if (state === "AI" && CLAIMS.test(value)) state = "推測";      // 効き目をうたう言葉は人に見てもらう
-    return { key, value, source: state === "空欄" && !source ? "情報が無い" : source, state };
+    return { key, value, source: source || (state === "空欄" ? "情報が無い" : state === "推測" ? "AI が選んだ" : "商品の情報"), state };
   });
   return { fields };
 }

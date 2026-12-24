@@ -59,9 +59,9 @@ function demoCopy(use, lang, facts) {
   ] };
 }
 function demoFill(facts) {
-  const v = { title: facts.name_en || facts.name_ja, category: 'Home & Living > Kitchen', brand: 'HAKKOU JAPAN', material: facts.materials, size: facts.size_text, weight: facts.weight_text, origin: 'Japan', price: facts.price_yen != null ? `${facts.price_yen} JPY` : '', stock: facts.stock != null ? String(facts.stock) : '', care: 'Hand wash. Dry well.', ship_days: '7', hs_code: '4419.90', description: facts.chosen_body || '' };
-  const guess = new Set(['category', 'care', 'ship_days', 'hs_code']);
-  return { model: 'デモ', fields: FILL_KEYS.map(([key]) => ({ key, value: v[key] || '', source: !v[key] ? '情報が無い' : guess.has(key) ? 'AI が選んだ' : key === 'stock' ? '預かりの数' : key === 'price' ? '値付け' : '商品の情報', state: !v[key] ? '空欄' : guess.has(key) ? '推測' : 'AI' })) };
+  const v = { title: facts.name_en || facts.name_ja, category: 'Home & Living > Kitchen', brand: 'HAKKOU JAPAN', material: facts.materials, size: facts.size_text, weight: facts.weight_text, origin: 'Japan', price: facts.price_yen != null ? `${facts.price_yen} JPY` : '', stock: facts.stock != null ? String(facts.stock) : '', care: 'Hand wash. Dry well.', ship_days: '', hs_code: '4419.90', description: facts.chosen_body || '' };
+  const guess = new Set(['category', 'care', 'hs_code']);
+  return { model: 'デモ', fields: FILL_KEYS.map(([key]) => ({ key, value: v[key] || '', source: key === 'ship_days' ? '人が決めて入れる' : !v[key] ? '情報が無い' : guess.has(key) ? 'AI が選んだ' : key === 'stock' ? '預かりの数' : key === 'price' ? '値付け' : '商品の情報', state: !v[key] ? '空欄' : guess.has(key) ? '推測' : 'AI' })) };
 }
 
 // ---- 読み書き ----
@@ -158,7 +158,7 @@ const db = {
 function pickerHtml() {
   const opts = E.products.map((p) => {
     const it = E.items.get(p.id);
-    return `<option value="${esc(p.id)}"${p.id === E.pid ? ' selected' : ''}>${it ? '● ' : '　'}${esc(p.name_ja || p.name_en || p.id)}（${esc(E.companies.get(p.company_id)?.name || '')}）</option>`;
+    return `<option value="${esc(p.id)}"${p.id === E.pid ? ' selected' : ''}>${it ? '● ' : '　'}${esc(p.name_ja || p.name_en || p.id)}${E.companies.get(p.company_id)?.name ? `（${esc(E.companies.get(p.company_id).name)}）` : ''}</option>`;
   }).join('');
   const onEc = [...E.items.keys()].filter((k) => E.products.some((p) => p.id === k)).length;
   return `<div class="ecPick"><div><label class="f" for="ecPid">商品（● は EC に載せている）</label><select id="ecPid">${opts}</select></div>
@@ -174,11 +174,12 @@ function itemsHtml(p) {
   const row = ([k, t]) => `<tr><th scope="row">${t}${(k === 'who' && !it.consent_name) || (k === 'how' && !it.consent_method) ? '<small>了解が無いので AI に渡さない</small>' : ''}</th>
     <td><textarea data-ln="${k}" data-lang="ja" maxlength="300" rows="2">${esc(it.lines?.[k]?.ja || '')}</textarea></td>
     <td><textarea data-ln="${k}" data-lang="en" maxlength="300" rows="2">${esc(it.lines?.[k]?.en || '')}</textarea></td></tr>`;
-  return `<h2>${esc(p.name_ja || p.name_en)}<small class="note">　${esc(co?.name || '')}・${yen(p.retail_price)}</small></h2>
+  return `<h2>${esc(p.name_ja || p.name_en)}<small class="note">　${esc([co?.name, yen(p.retail_price)].filter(Boolean).join('・'))}</small></h2>
     ${it._new ? '<p class="note warn">この商品はまだ EC に載せていない。下を埋めて「保存」すると EC の商品になる。</p>' : `<p class="note">最後に直した人：${esc(it.updated_by || '')}　${when(it.updated_at)}</p>`}
     <form id="ecItem" class="ecForm">
     <h3>商品ページの5行（${linesFilled(it)}／5）</h3>
     <p class="note">5行が文言の案と出品項目の元になる。書いていないことは AI も書かない。メールアドレス・電話番号は入れない。</p>
+    ${it.consent_name && it.consent_method ? '' : `<p class="note warn" id="ecLeak">了解をもらうまで、${[it.consent_name ? '' : '作り手の名前', it.consent_method ? '' : '作り方'].filter(Boolean).join('と')}は、ほかの行（どこで・なぜこの値段か・選んだ理由）にも書かない。書くと、そのまま AI に渡って文言に出る。</p>`}
     <div class="tscroll"><table class="intab ecLines"><thead><tr><th>行</th><th>日本語</th><th>英語</th></tr></thead><tbody>${LINES.map(row).join('')}</tbody></table></div>
     <h3>作り手の了解</h3>
     <div class="ecChecks">
@@ -213,7 +214,7 @@ function copyHtml(p) {
       <div><label class="f" for="ecLang">言葉</label><select id="ecLang"><option value="en"${form.lang === 'en' ? ' selected' : ''}>英語</option><option value="ja"${form.lang === 'ja' ? ' selected' : ''}>日本語</option></select></div>
       <div><label class="f" for="ecTone">口調</label><select id="ecTone"><option value="soft"${form.tone === 'soft' ? ' selected' : ''}>やわらかく</option><option value="formal"${form.tone === 'formal' ? ' selected' : ''}>きちんと</option></select></div>
       <div class="wide"><button class="btn primary" type="submit"${E.busy || !linesFilled(it) ? ' disabled' : ''}>${E.busy ? 'AI が作っています…' : 'AI で案を3つ作る'}</button>
-      <span class="note">　5行・商品名・値段だけを渡す。作り手の名前と製法は了解があるときだけ。</span></div>
+      <span class="note">　5行・商品名・値段だけを渡す。「だれが」「どうやって」の行は、了解があるときだけ。</span></div>
     </form>
     ${o && o.pid === p.id ? `<h3>案（${esc(o.model || '')}）— 1つを選び、必要なら直して保存</h3>
       <div class="ecOpts">${o.options.map((x, i) => `<div class="ecOpt">
@@ -239,7 +240,7 @@ function fillHtml(p) {
   return `<h2>記入代行（売り場の出品項目）<small class="note">　${esc(p.name_ja || p.name_en)}</small></h2>
     <div class="chips" role="group" aria-label="売り場">${['lazada', 'shopee'].map((c) => `<button class="chip" data-ecch="${c}" aria-pressed="${E.channel === c}">${CHANNELS[c]}</button>`).join('')}</div>
     <p class="note">${chosen ? `「使う」にした${CHANNELS[E.channel]}の英語の文言を説明に使う。` : `${CHANNELS[E.channel]}の英語の文言で「使う」にしたものが無い。先に「AI 文言作成」で選ぶと、説明にそれを使う。`}
-      AI が入れた値は「AI」、AI が選んだ値は「推測」、情報が無い欄は「空欄」。HS コードは人が確かめるまで「推測」のまま。人が確かめた行は AI の下書きで上書きしない。</p>
+      AI が入れた値は「AI」、AI が選んだ値は「推測」、情報が無い欄は「空欄」。HS コードは人が確かめるまで「推測」のまま。発送までの日数は AI が入れないので、人が決めて入れる。人が確かめた行は AI の下書きで上書きしない。</p>
     <div class="kpis ecK"><div class="kpi"><b>${n['確認済み']}／${FILL_KEYS.length}</b><span>確認済み</span></div><div class="kpi"><b>${n['AI']}</b><span>AI（見てから確かめる）</span></div>
       <div class="kpi${n['推測'] ? ' warn' : ''}"><b>${n['推測']}</b><span>推測</span></div><div class="kpi${n['空欄'] ? ' warn' : ''}"><b>${n['空欄']}</b><span>空欄</span></div></div>
     <p><button class="btn primary" data-ec="draft"${E.busy || !linesFilled(itemOf(p.id)) ? ' disabled' : ''}>${E.busy ? 'AI が下書きしています…' : 'AI で下書きする'}</button>
@@ -315,7 +316,7 @@ async function onClick(e) {
       E.busy = true; E.msg = ''; render();
       try {
         const r = await db.ai({ mode: 'ec_fill', channel: E.channel, facts: factsOf(p, it, E.companies.get(p.company_id), chosen) });
-        const merged = mergeDraft(fillRows(p.id), r.fields.map((f) => ({ ...f, product_id: p.id, channel: E.channel })));
+        const merged = mergeDraft(fillRows(p.id), r.fields.map((f) => ({ ...f, ...(f.key === 'ship_days' ? { value: '', state: '空欄', source: '人が決めて入れる' } : {}), product_id: p.id, channel: E.channel })));
         await db.saveFields(merged.filter((m) => m.state !== '確認済み'));
         E.msg = '下書きした。「推測」と「空欄」を埋めて、1行ずつ「確かめた」を押す。';
       } finally { E.busy = false; }

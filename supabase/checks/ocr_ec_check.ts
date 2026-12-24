@@ -1,5 +1,5 @@
 // EC の文言の案（mode "ec_copy"）と出品項目の記入代行（mode "ec_fill"）の試験。Anthropic とデータベースは偽物（本物の鍵は使わない）
-import { handle, EC_FILL_KEYS } from "../functions/ocr-extract/handler.ts";
+import { handle, EC_FILL_KEYS, EC_SOURCES } from "../functions/ocr-extract/handler.ts";
 const env = { get: (k: string) => ({ SUPABASE_URL: "https://main.example", SUPABASE_ANON_KEY: "anon", ANTHROPIC_API_KEY: "test" } as Record<string, string>)[k] || undefined };
 let internal = true, reply: unknown = {};
 const calls: any[] = [];
@@ -49,12 +49,17 @@ reply = { fields: [
   { key: "hs_code", value: "4419.90", source: "AI が選んだ", state: "AI" },
   { key: "care", value: "Antibacterial wood. Hand wash.", source: "AI が選んだ", state: "AI" },
   { key: "description", value: "Contact shop@example.com", source: "5行", state: "AI" },
+  { key: "ship_days", value: "3-5 business days", source: "AI が選んだ", state: "推測" },
+  { key: "origin", value: "Japan", source: "JSON の lines.where より", state: "AI" },
   { key: "unknown_key", value: "x", source: "", state: "AI" }] };
 j = await run("8 記入代行（Lazada）", { mode: "ec_fill", channel: "lazada", facts });
 const by = Object.fromEntries(j.fields.map((f: any) => [f.key, f]));
 console.log("  項目の数:", j.fields.length, "（決まった", EC_FILL_KEYS.length, "）／並び:", j.fields.map((f: any) => f.key).join(","));
 console.log("  空の値は空欄:", by.weight.state, JSON.stringify(by.weight.value), by.weight.source, "／返ってこない項目も空欄:", by.size.state);
 console.log("  HS コードは推測まで:", by.hs_code.state, "／効き目の言葉は推測に:", by.care.state, "／連絡先が消えた:", JSON.stringify(by.description.value));
+console.log("  発送までの日数は AI が入れても空欄:", by.ship_days.state === "空欄" && by.ship_days.value === "" && by.ship_days.source === "人が決めて入れる");
+console.log("  出どころは決まった言葉だけ:", j.fields.every((f: any) => f.source === "人が決めて入れる" || EC_SOURCES.includes(f.source)), "／開発の言葉は言い換える:", by.origin.source);
+console.log("  AI にも決まった言葉から選ばせる:", calls.at(-1).output_config.format.schema.properties.fields.items.properties.source.enum.length === EC_SOURCES.length);
 await run("9 売り場が違う → 400", { mode: "ec_fill", channel: "amazon", facts });
 
 // 3) 運営だけ
