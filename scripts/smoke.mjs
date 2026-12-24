@@ -61,10 +61,10 @@ for (const role of ["admin", "partner"]) {
   const page = await newPage({ width: 1366, height: 900 });
   page.here = `④ ${role}`;
   await page.goto(`${BASE}/index.html?demo=${role}`, { waitUntil: "networkidle" });
-  await settle(page, 1500);
-  // 最初はホーム。「今日やること」が出る
+  // 最初はホーム。「今日やること」が出る（遅い機械もあるので、秒数を決めずに出るまで待つ。15秒で出なければ失敗）
   page.here = `④ ${role} › ホーム`;
-  if (!(await page.locator("#viewHome:not([hidden]) #hTodo").count())) problems.push(`④ ${role}：はじめにホームが開かない`);
+  if (!(await page.locator("#viewHome:not([hidden]) #hTodo").waitFor({ timeout: 15000 }).then(() => true, () => false))) problems.push(`④ ${role}：はじめにホームが開かない`);
+  await settle(page);
   opened++;
   // 上のまとまりを順に押し、下に出る画面を全部開く
   const groups = await page.$$eval(".nav [data-group]", (els) => els.filter((e) => !e.hidden).map((e) => e.dataset.group));
