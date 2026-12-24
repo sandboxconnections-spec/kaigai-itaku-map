@@ -150,9 +150,17 @@ async function addCompany(e) {
   } catch (err) { msg.textContent = '保存できなかった：' + (err.message || ''); }
 }
 
+// さがす（find.js）：企業と商品。卸値は出さない。押すと、その名前で絞り込んで開く
+export async function findRows(ctx) {
+  CO.ctx = ctx; if (!CO.loaded) { await load(); CO.loaded = true; }
+  const to = (view, q) => () => { CO.pend = { view, q }; };
+  return [...CO.companies.filter((c) => c.name).map((c) => ({ kind: '関連企業', tab: 'companies', title: c.name, sub: [c.prefecture, prodsOf(c.id).length ? `商品 ${prodsOf(c.id).length}品` : ''].filter(Boolean).join('・'), text: `${c.description || ''} ${c.sales_channels || ''}`, pick: to('companies', c.name) })),
+    ...CO.products.map((p) => ({ kind: '商品', tab: 'companies', title: p.name_ja || p.name_en || '（名前なし）', sub: [(comp(p.company_id) || {}).name, p.category].filter(Boolean).join('・'), text: [p.name_en, p.description, p.jan_code].join(' '), pick: to('products', p.name_ja || p.name_en || '') }))];
+}
 export async function show(ctx) {
   CO.ctx = ctx;
   if (!CO.loaded) { await load(); CO.loaded = true; }
+  if (CO.pend) { Object.assign(CO, { cat: 'すべて', pref: '', origin: 'すべて', st: 'すべて' }, CO.pend, { pend: null }); $('#cQ').value = CO.q; }
   if (!CO.wired) {
     CO.wired = true;
     $('#caPref').innerHTML = '<option value="">（未選択）</option>' + PREF47.map((p) => `<option${p === '石川県' ? ' selected' : ''}>${p}</option>`).join('');

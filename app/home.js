@@ -64,6 +64,7 @@ export async function show(ctx) {
     $('#homeRoot').addEventListener('click', async (e) => {
       const b = e.target.closest('[data-hgo]'); if (!b) return;
       if (b.dataset.hnd) (await import('./projects.js')).preset(b.dataset.hnd, b.dataset.hpid);
+      if (b.dataset.hgo === 'students' && b.classList.contains('hcard')) (await import('./students_admin.js')).preset('day');   // 報告・出張申請・課題は「毎日の確認」
       H.ctx.go(b.dataset.hgo);
     });
   }

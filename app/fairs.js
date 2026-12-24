@@ -75,7 +75,7 @@ export const SYN = [
 
 const REGIONS = ['すべて', 'ASEAN', '南アジア', '東アジア', '中東・アフリカ', '欧州', '北米', '中南米', 'オセアニア', '中央アジア', '日本', 'オンライン・複数'];
 const KINDS = ['すべて', '展示会', '商談会', '販促・テスト販売', 'ミッション', '支援プログラム'];
-const F = { data: null, biz: '', q: '', region: 'すべて', kind: 'すべて', when: 'future', open: false, sel: null, ctx: null, wired: false };
+const F = { data: null, cache: null, only: null, pend: null, biz: '', q: '', region: 'すべて', kind: 'すべて', when: 'future', open: false, sel: null, ctx: null, wired: false };
 const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
 const endOf = (f) => f.end || (f.start ? (f.start.length === 7 ? f.start + '-28' : f.start) : null);
@@ -116,7 +116,7 @@ function scoreAll() {
       if ((f.name + f.note + f.country + f.city + f.market).toLowerCase().includes(word.toLowerCase())) { s += 2; why.push(word); }
     }
     return { f, s: w.any ? s : 1, why: [...new Set(why)], fut: isFuture(f) };
-  }).filter((x) => (!w.any || x.s > 0)
+  }).filter((x) => (!F.only || x.f === F.only) && (!w.any || x.s > 0)
     && (F.region === 'すべて' || x.f.region === F.region || x.f.market_region === F.region || x.f.country === F.region)
     && (F.kind === 'すべて' || x.f.kind === F.kind)
     && (!F.open || x.f.status === '受付中')
@@ -156,6 +156,7 @@ function cards(list) {
 }
 
 function summary(list) {
+  if (F.only) { $('#fSum').innerHTML = `「さがす」で選んだ展示会だけを出している。<button type="button" class="btn sm" data-fonly>全部の展示会に戻す</button>`; return; }
   const w = wanted(); const open = list.filter((x) => x.f.status === '受付中').length;
   if (!w.any) { $('#fSum').innerHTML = `ジェトロの展示会・商談会と出展支援の見本市、計<b>${F.data.fairs.length}件</b>。この条件では<b>${list.length}件</b>（うち受付中${open}件）。業態か商品を入れると、合う順に並べ替える。`; return; }
   const top = list.find((x) => x.fut) || list[0];
@@ -183,11 +184,23 @@ async function load(ctx) {
   return { meta: { asOf: data.reduce((m, r) => (r.updated_at > m ? r.updated_at : m), '').slice(0, 10) }, fairs: data.map((r) => ({ ...r, start: r.start_date, end: r.end_date, cats: r.cats || [], tags: r.tags || [] })) };
 }
 
+// さがす（find.js）：押すと、その展示会だけに絞り込んで開く（終わったものもふくめる）
+export async function findRows(ctx) {
+  F.cache ??= load(ctx).catch((e) => { F.cache = null; throw e; });
+  const d = F.data || await F.cache;
+  return d.fairs.map((f) => ({ kind: '海外展示会', tab: 'fairs', title: f.name, sub: [f.country, f.city, fmtDate(f), isFuture(f) ? '' : '終了'].filter(Boolean).join('・'), text: [f.kind, f.market, ...f.cats, ...f.tags].join(' '), pick: () => { F.pend = f; } }));
+}
+function applyPend() {
+  if (!F.pend) return;
+  Object.assign(F, { biz: '', q: '', region: 'すべて', kind: 'すべて', when: 'all', open: false, sel: null, only: F.pend, pend: null });
+  $('#fBiz').value = ''; $('#fQ').value = '';
+}
 export async function show(ctx) {
   F.ctx = ctx;
+  if (F.data) applyPend();
   if (F.data) { render(); return; }
   await loadWorld();
-  F.data = await load(ctx);
+  F.data = await (F.cache || load(ctx));
   $('#fBiz').innerHTML = BIZ.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
   if (F.data.meta.asOf) { const [y, m, d] = F.data.meta.asOf.split('-'); $('#fAsOf').textContent = `${y}年${+m}月${+d}日`; }
   if (!F.wired) {
@@ -196,7 +209,11 @@ export async function show(ctx) {
     let t; $('#fQ').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { F.q = e.target.value.trim(); F.sel = null; render(); }, 250); });
     $('#fForm').addEventListener('submit', (e) => { e.preventDefault(); F.q = $('#fQ').value.trim(); render(); $('#fMapBox').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     document.querySelectorAll('#viewFairs [data-ex]').forEach((b) => b.addEventListener('click', () => { const [biz, q] = b.dataset.ex.split('|'); F.biz = biz; F.q = q; $('#fBiz').value = biz; $('#fQ').value = q; F.sel = null; render(); }));
+    // 絞り込みを触ったら、「さがす」で選んだ1件だけの表示をやめる（ほかの処理より先に）
+    $('#viewFairs').addEventListener('input', (e) => { if (['fQ', 'fBiz'].includes(e.target.id)) F.only = null; }, true);
+    $('#viewFairs').addEventListener('click', (e) => { if (e.target.closest('[data-freg],[data-fkind],[data-fwhen],[data-fopen],[data-ex],#fForm button')) F.only = null; }, true);
     $('#viewFairs').addEventListener('click', (e) => {
+      if (e.target.closest('[data-fonly]')) { F.only = null; F.when = 'future'; render(); return; }
       const r = e.target.closest('[data-freg]'); if (r) { F.region = r.dataset.freg; F.sel = null; render(); return; }
       const k = e.target.closest('[data-fkind]'); if (k) { F.kind = k.dataset.fkind; render(); return; }
       const wv = e.target.closest('[data-fwhen]'); if (wv) { F.when = wv.dataset.fwhen; render(); return; }
@@ -209,5 +226,5 @@ export async function show(ctx) {
     });
     let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (!$('#viewFairs').hidden) render(); }, 200); });
   }
-  render();
+  applyPend(); render();
 }

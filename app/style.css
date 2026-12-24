@@ -722,3 +722,26 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; margin-right: 1
  .hshort{grid-template-columns:repeat(2,1fr)}
  .nav .who{display:none}
 }
+
+/* ---------- さがす・長い画面を分ける（2026-12-22） ---------- */
+.findBtn{display:inline-flex;align-items:center;gap:6px;flex:none;white-space:nowrap}.findBtn[hidden]{display:none}
+dialog.find{max-width:720px}
+.find .dhead label{font-size:22px;font-weight:900}
+.find #fdQ{width:100%;font:inherit;font-size:18px;min-height:50px;padding:8px 14px;border:2px solid var(--ink);border-radius:12px;background:var(--bg);color:var(--ink);margin:8px 0 12px}
+.find section{margin:0 0 16px}.find h3{font-size:15px;margin:0 0 6px;display:flex;gap:8px;align-items:baseline}.find h3 span{font-size:12.5px;color:var(--sub)}
+.find .hrow:focus-visible{outline:3px solid var(--c3);outline-offset:-3px}
+.find .linkbtn{margin-top:4px}
+.else{margin:0 0 16px;padding:10px 14px;border:2px solid var(--ink);border-radius:12px;background:var(--yel);color:#231F20}
+.mfil{padding-bottom:0;padding-top:18px}
+.mfil .wrap{display:grid;grid-template-columns:minmax(240px,1fr) minmax(0,2fr);gap:10px 24px;align-items:end}
+.mfil details[open],.mfil .selhead{grid-column:1/-1}.mfil summary{font-weight:700;min-height:44px;display:flex;align-items:center;cursor:pointer}.mfil summary::before{content:"＋";margin-right:6px}.mfil details[open] summary::before{content:"−"}
+.mfil summary span{color:var(--mag)}.mfil input{width:100%}
+.mfil .selhead{justify-content:flex-start}
+#viewMap [data-mv]>.band{padding-top:18px}
+#viewMap .heroLogo{display:none}
+#viewMap .kpis{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:8px}
+#viewMap .kpi{display:inline-flex;align-items:baseline;gap:5px;background:none;border:0;box-shadow:none;padding:0;color:inherit}
+#viewMap .kpi b{font-size:18px}#viewMap .kpi span{font-size:13px;color:inherit}
+@media (max-width:760px){.mfil .wrap{grid-template-columns:1fr}}
+.stviews{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.stviews .chip{font-weight:700;min-height:44px;padding:6px 16px}
+@media (max-width:760px){.findBtn{padding:4px 12px;min-height:40px}.find #fdQ{font-size:16px}}

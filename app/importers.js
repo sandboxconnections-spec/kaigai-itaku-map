@@ -39,7 +39,7 @@ const EN_COUNTRY = { タイ: 'Thailand', シンガポール: 'Singapore', マレ
   オーストラリア: 'Australia', ブラジル: 'Brazil', メキシコ: 'Mexico' };
 const REGION_EN = { ASEAN: 'Southeast Asia', 南アジア: 'India', 東アジア: 'Asia', オセアニア: 'Australia', '中東・アフリカ': 'Middle East', 欧州: 'Europe', 北米: 'USA', 中南米: 'Latin America', 中央アジア: 'Central Asia' };
 
-const I = { list: [], tracking: {}, ctx: null, q: '', cat: '', region: 'すべて', type: 'すべて', st: 'すべて', field: 'すべて', sel: null, wired: false, loaded: false };
+const I = { list: [], tracking: {}, ctx: null, read: false, only: '', pend: '', q: '', cat: '', region: 'すべて', type: 'すべて', st: 'すべて', field: 'すべて', sel: null, wired: false, loaded: false };
 
 function wanted() {
   const cats = new Set(I.cat ? [I.cat] : []); const words = [];
@@ -59,7 +59,7 @@ function scoreAll() {
       if ([m.name, m.detail, m.country, m.city, m.category, m.interests.join(' ')].join(' ').toLowerCase().includes(word.toLowerCase())) { s += 2; why.push(word); }
     }
     return { m, s: w.any ? s : 1, why };
-  }).filter((x) => (!w.any || x.s > 0)
+  }).filter((x) => (!I.only || x.m.id === I.only) && (!w.any || x.s > 0)
     && (I.region === 'すべて' || x.m.region === I.region || x.m.country === I.region)
     && (I.type === 'すべて' || x.m.buyer_types.some((t) => t.includes(I.type)))
     && (I.field === 'すべて' || x.m.category === I.field)
@@ -132,7 +132,7 @@ function render() {
   $('#iFields').innerHTML = chipsHtml(['すべて', ...new Set(I.list.map((m) => m.category).filter(Boolean))], 'ifield', I.field);
   if (I.sel && !list.some((x) => (x.m.city || x.m.country) === I.sel)) I.sel = null;
   const nC = new Set(list.map((x) => x.m.country)).size;
-  $('#iSum').innerHTML = w.any ? (list.length ? `合いそうな企業は<b>${list.length}社</b>（${nC}か国）。いちばん合うのは<b>${esc(list[0].m.name)}</b>（${esc(list[0].m.country)}）。` : '登録済みの企業には見つからなかった。下の「外部で探す」を使ってほしい。')
+  $('#iSum').innerHTML = I.only ? '「さがす」で選んだインポーターだけを出している。<button type="button" class="btn sm" data-ionly>全部のインポーターに戻す</button>' : w.any ? (list.length ? `合いそうな企業は<b>${list.length}社</b>（${nC}か国）。いちばん合うのは<b>${esc(list[0].m.name)}</b>（${esc(list[0].m.country)}）。` : '登録済みの企業には見つからなかった。下の「外部で探す」を使ってほしい。')
     : `登録済みのインポーターは<b>${I.list.length}社</b>。この条件では${list.length}社（${nC}か国）。品目を入れると、関心の高い順に並べ替える。`;
   drawMap(list); cards(list); links();
   $('#iClear').hidden = !I.sel;
@@ -175,9 +175,14 @@ async function addImporter(e) {
   $('#iaBtn').disabled = false;
 }
 
+// さがす（find.js）：押すと、そのインポーターだけに絞り込んで開く
+export async function findRows(ctx) {
+  I.ctx = ctx; if (!I.read) { await load(); I.read = true; }
+  return I.list.map((m) => ({ kind: '海外インポーター', tab: 'importers', title: m.name, sub: [m.country, m.city, stOf(m.id)].filter(Boolean).join('・'), text: [m.detail, m.category, ...m.interests].join(' '), pick: () => { I.pend = m.id; } }));
+}
 export async function show(ctx) {
   I.ctx = ctx;
-  if (!I.loaded) { await loadWorld(); await load(); I.loaded = true; }
+  if (!I.loaded) { await loadWorld(); if (!I.read) { await load(); I.read = true; } I.loaded = true; }
   if (!I.wired) {
     I.wired = true;
     $('#iCat').innerHTML = '<option value="">選ばない</option>' + CATS.map((c) => `<option>${esc(c)}</option>`).join('');
@@ -189,7 +194,11 @@ export async function show(ctx) {
     $('#iForm').addEventListener('submit', (e) => { e.preventDefault(); I.q = $('#iQ').value.trim(); render(); });
     document.querySelectorAll('#viewImporters [data-iex]').forEach((b) => b.addEventListener('click', () => { I.q = b.dataset.iex; $('#iQ').value = I.q; I.cat = ''; $('#iCat').value = ''; I.sel = null; render(); }));
     $('#iaForm').addEventListener('submit', addImporter);
+    // 絞り込みを触ったら、「さがす」で選んだ1社だけの表示をやめる（ほかの処理より先に）
+    $('#viewImporters').addEventListener('input', (e) => { if (['iQ', 'iCat'].includes(e.target.id)) I.only = ''; }, true);
+    $('#viewImporters').addEventListener('click', (e) => { if (e.target.closest('[data-ireg],[data-itype],[data-ist2],[data-ifield],[data-iex],#iForm button')) I.only = ''; }, true);
     $('#viewImporters').addEventListener('click', async (e) => {
+      if (e.target.closest('[data-ionly]')) { I.only = ''; render(); return; }
       const r = e.target.closest('[data-ireg]'); if (r) { I.region = r.dataset.ireg; I.sel = null; render(); return; }
       const ty = e.target.closest('[data-itype]'); if (ty) { I.type = ty.dataset.itype; render(); return; }
       const s2 = e.target.closest('[data-ist2]'); if (s2) { I.st = s2.dataset.ist2; render(); return; }
@@ -213,6 +222,7 @@ export async function show(ctx) {
     });
     let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (!$('#viewImporters').hidden) render(); }, 200); });
   }
+  if (I.pend) { Object.assign(I, { cat: '', q: '', region: 'すべて', type: 'すべて', field: 'すべて', st: 'すべて', sel: null, only: I.pend, pend: '' }); $('#iCat').value = ''; $('#iQ').value = ''; }
   render();
 }
 function alertLine(err) { const s = document.querySelector('#state'); if (s) s.textContent = '保存できなかった：' + (err.message || ''); }
