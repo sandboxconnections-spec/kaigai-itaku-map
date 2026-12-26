@@ -143,6 +143,21 @@ for (const role of ["admin", "partner"]) {
   const mviews = await page.$$eval("[data-mview]", (els) => els.filter((e) => !e.hidden).map((e) => e.dataset.mview));
   if (mviews.join() !== (role === "admin" ? "map,table,cal,add" : "map,table,cal")) problems.push(`④ ${role} › 国内自治体案件：切り替えが ${mviews.join("・")}`);
   for (const v of mviews) { await page.click(`[data-mview="${v}"]`); await settle(page, 300); opened++; }
+  // 公募ページが無くなった案件（v37）：開けないリンクの代わりに、探し方を出す。admin は新しい URL に入れ替えられる
+  page.here = `④ ${role} › 公募ページが無くなった案件`;
+  await page.click('[data-mview="table"]'); await settle(page, 200);
+  if (await page.locator("#tbody .gonebox").count() !== 22) problems.push(`④ ${role}：無くなった公募ページの表示が ${await page.locator("#tbody .gonebox").count()} 件`);
+  if (await page.locator("#tbody .gonebox a", { hasText: "公募ページ" }).count()) problems.push(`④ ${role}：無くなったページへのリンクが残っている`);
+  await page.click('[data-mview="map"]'); await settle(page, 200);
+  if (!/無くなったもの 22件/.test(await page.innerText("#selCount"))) problems.push(`④ ${role}：無くなった件数が出ない`);
+  if (role === "admin") {
+    const art = page.locator("#list article", { has: page.locator(".gonebox") }).first(); const title = await art.locator("h4").innerText();
+    await art.locator("details.edit > summary").click(); await art.locator('[data-f="url"]').fill("https://example.jp/new.html"); await art.locator("[data-save]").click(); await settle(page, 500);
+    const now = page.locator("#list article", { has: page.locator("h4", { hasText: title }) }).first();
+    if (await now.locator(".gonebox").count() || await now.locator('a[href="https://example.jp/new.html"]').count() !== 1) problems.push("④ admin：URL を入れ替えても公募ページのリンクに戻らない");
+  } else if (await page.locator('#list [data-f="url"]').count()) problems.push("④ partner：公募ページの URL を直す欄が出ている");
+  if (process.env.SHOT_DIR) await page.locator("#list article", { has: page.locator(".gonebox") }).first().screenshot({ path: join(process.env.SHOT_DIR, `gone-${role}.png`) });
+  opened++;
   await page.click('[data-mview="cal"]'); await page.click('#cal [data-m="1"]'); await settle(page, 300);
   if (!(await page.locator('[data-mv="table"]:not([hidden]) #tbody tr').count())) problems.push(`④ ${role} › 公募カレンダー：月を押しても一覧に出ない`);
   await page.click("#monClear"); await page.click('[data-mview="map"]'); await settle(page, 400);
