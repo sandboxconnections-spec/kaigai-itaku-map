@@ -1,7 +1,29 @@
 {
  "note": "画面確認用の架空サンプル（本番には入れない）。報告書サンプルの「サンプル食品株式会社」に合わせた。",
- "mnotes": [{"project_id": "pjs1", "month": "2026-12", "issues": "店頭の価格が、近い商品の1.3倍になる\n使い方が伝わらないと手に取られない", "decided": "使い方の写真を営業資料の1枚目に入れる", "updated_at": "2026-12-20T03:00:00Z"}],
- "dchecks": [{"project_id": "pjs1", "side": "SandBoxConnections", "items": ["answer", "issue", "source", "terms", "private"], "note": "3枚目の価格は、企業の返事が来たら差し替える", "updated_at": "2026-12-24T03:00:00Z"}],
+ "mnotes": [
+  {
+   "project_id": "pjs1",
+   "month": "2026-12",
+   "issues": "店頭の価格が、近い商品の1.3倍になる\n使い方が伝わらないと手に取られない",
+   "decided": "使い方の写真を営業資料の1枚目に入れる",
+   "updated_at": "2026-12-20T03:00:00Z"
+  }
+ ],
+ "dchecks": [
+  {
+   "project_id": "pjs1",
+   "side": "SandBoxConnections",
+   "items": [
+    "answer",
+    "issue",
+    "source",
+    "terms",
+    "private"
+   ],
+   "note": "3枚目の価格は、企業の返事が来たら差し替える",
+   "updated_at": "2026-12-24T03:00:00Z"
+  }
+ ],
  "projects": [
   {
    "id": "pjs1",
@@ -158,7 +180,9 @@
    "amount_man": 100,
    "sales_org": "SandBoxConnections",
    "research_owner": "中村",
-   "note": "同じ企業の、年度・国ちがいの調査（架空）"
+   "note": "同じ企業の、年度・国ちがいの調査（架空）",
+   "outcome_meetings": 3,
+   "outcome_next": ""
   },
   {
    "id": "pjs8",
@@ -307,7 +331,7 @@
  "records": [
   {
    "project_id": "pjs1",
-   "plan_item_id": null,
+   "plan_item_id": "rpS2",
    "country": "タイ",
    "city": "バンコク",
    "place": "グループインタビュー（1回目・試食あり）",
@@ -332,7 +356,7 @@
   },
   {
    "project_id": "pjs1",
-   "plan_item_id": null,
+   "plan_item_id": "rpS2",
    "country": "タイ",
    "city": "バンコク",
    "place": "グループインタビュー（1回目・試食あり）",
@@ -357,7 +381,7 @@
   },
   {
    "project_id": "pjs1",
-   "plan_item_id": null,
+   "plan_item_id": "rpS2",
    "country": "タイ",
    "city": "バンコク",
    "place": "グループインタビュー（2回目・試食あり）",
@@ -382,7 +406,7 @@
   },
   {
    "project_id": "pjs1",
-   "plan_item_id": null,
+   "plan_item_id": "rpS3",
    "country": "タイ",
    "city": "バンコク",
    "place": "日系スーパー",
@@ -407,7 +431,7 @@
   },
   {
    "project_id": "pjs1",
-   "plan_item_id": null,
+   "plan_item_id": "rpS2",
    "country": "タイ",
    "city": "バンコク",
    "place": "日系スーパー",
@@ -432,7 +456,7 @@
   },
   {
    "project_id": "pjs1",
-   "plan_item_id": null,
+   "plan_item_id": "rpS2",
    "country": "タイ",
    "city": "バンコク",
    "place": "高級スーパー",
@@ -457,7 +481,7 @@
   },
   {
    "project_id": "pjs1",
-   "plan_item_id": null,
+   "plan_item_id": "rpS3",
    "country": "タイ",
    "city": "バンコク",
    "place": "高級スーパー",
@@ -482,7 +506,7 @@
   },
   {
    "project_id": "pjs1",
-   "plan_item_id": null,
+   "plan_item_id": "rpS2",
    "country": "タイ",
    "city": "バンコク",
    "place": "路上インタビュー",
@@ -507,7 +531,7 @@
   },
   {
    "project_id": "pjs1",
-   "plan_item_id": null,
+   "plan_item_id": "rpS1",
    "country": "タイ",
    "city": "バンコク",
    "place": "",
@@ -533,7 +557,7 @@
   },
   {
    "project_id": "pjs1",
-   "plan_item_id": null,
+   "plan_item_id": "rpS1",
    "country": "タイ",
    "city": "バンコク",
    "place": "",
@@ -559,7 +583,7 @@
   },
   {
    "project_id": "pjs1",
-   "plan_item_id": null,
+   "plan_item_id": "rpS4",
    "country": "タイ",
    "city": "バンコク",
    "place": "サンプル日系スーパー（架空）",
@@ -603,7 +627,7 @@
   },
   {
    "project_id": "pjs1",
-   "plan_item_id": null,
+   "plan_item_id": "rpS4",
    "country": "タイ",
    "city": "バンコク",
    "place": "サンプル百貨店 本店（架空）",
@@ -942,6 +966,131 @@
    "respondent": "20代男性・学生",
    "place": "サンプル百貨店の前（架空）",
    "created_at": "2026-09-13T06:11:00Z"
+  }
+ ],
+ "goals": [
+  {
+   "project_id": "pjs1",
+   "decide": "タイで、どの売り場にいくらで出すか",
+   "kgi": "タイで、新しい取引先を2社つくる",
+   "kgi_target": 2,
+   "kgi_unit": "社",
+   "kgi_due": "2027-06-30",
+   "kgi_actual": null,
+   "rates": {},
+   "kpis": [
+    {
+     "id": "resp_n",
+     "target": 30
+    },
+    {
+     "id": "plan_ok",
+     "target": 100
+    },
+    {
+     "id": "quality",
+     "target": 80
+    },
+    {
+     "id": "buy_rate",
+     "target": 50
+    },
+    {
+     "id": "price_fit",
+     "target": 40,
+     "opt": 2
+    },
+    {
+     "id": "high_n",
+     "target": 2
+    },
+    {
+     "id": "deals",
+     "target": 2
+    }
+   ],
+   "lines_set_at": "2026-08-25T00:00:00Z",
+   "updated_at": "2026-08-25T00:00:00Z"
+  },
+  {
+   "project_id": "pjs7",
+   "decide": "タイに出るかどうか",
+   "kgi": "タイの店に3店置いてもらう",
+   "kgi_target": 3,
+   "kgi_unit": "店",
+   "kgi_due": "2026-09-30",
+   "kgi_actual": 1,
+   "rates": {},
+   "kpis": [
+    {
+     "id": "deals",
+     "target": 2
+    }
+   ],
+   "lines_set_at": null,
+   "updated_at": "2026-08-25T00:00:00Z"
+  }
+ ],
+ "plan": [
+  {
+   "id": "rpS1",
+   "project_id": "pjs1",
+   "step": 1,
+   "kind": "机上調査",
+   "target": "",
+   "topic": "市場の大きさと、輸入の決まり",
+   "goal": 2,
+   "sort": 0
+  },
+  {
+   "id": "rpS2",
+   "project_id": "pjs1",
+   "step": 3,
+   "kind": "インタビュー",
+   "target": "消費者",
+   "topic": "使う場面・買う理由・払ってもよい価格",
+   "goal": 10,
+   "sort": 1
+  },
+  {
+   "id": "rpS3",
+   "project_id": "pjs1",
+   "step": 3,
+   "kind": "店頭調査",
+   "target": "",
+   "topic": "競合商品の価格と棚",
+   "goal": 5,
+   "sort": 2
+  },
+  {
+   "id": "rpS4",
+   "project_id": "pjs1",
+   "step": 4,
+   "kind": "打ち合わせ",
+   "target": "小売店・バイヤー",
+   "topic": "取り扱う条件",
+   "goal": 4,
+   "sort": 3
+  }
+ ],
+ "costs": [
+  {
+   "id": "pcS1",
+   "project_id": "pjs1",
+   "category": "学生への謝礼・日当",
+   "amount_yen": 60000,
+   "hours": null,
+   "spent_on": "2026-10-31",
+   "note": "架空の見本"
+  },
+  {
+   "id": "pcS2",
+   "project_id": "pjs1",
+   "category": "学生への謝礼・日当",
+   "amount_yen": 12000,
+   "hours": null,
+   "spent_on": "2026-11-10",
+   "note": "架空の見本"
   }
  ]
 }

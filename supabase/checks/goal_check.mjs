@@ -1,0 +1,50 @@
+// 成果の目標（KGI・KPI）と情報の質の試験：node supabase/checks/goal_check.mjs
+import { readFileSync } from 'node:fs';
+import { KPIS, DEFAULTS, defaultsOf, evaluate, judge, measure, range, enoughN, reverse, verdict, cleanGoal, goalLine } from '../../app/goal.js';
+import { quality, qualityObs, summary, backNote, NEED } from '../../app/quality.js';
+import { TYPE_IDS } from '../../app/mkt_types.js';
+let bad = 0; const ok = (c, t) => { console.log(`${c ? 'OK' : 'NG'}  ${t}`); if (!c) bad++; };
+const d = JSON.parse(readFileSync(new URL('../../dev-data/projects_sample.json', import.meta.url)));
+const pj = (id) => d.projects.find((p) => p.id === id); const data = (id, o = {}) => ({ project: pj(id), ...d, ...o });
+
+ok(TYPE_IDS.every((t) => DEFAULTS[t]) && Object.values(DEFAULTS).flat().every(([id]) => KPIS.some((k) => k.id === id)), '3つの型すべてに初めの目安があり、数え方が決まっている');
+ok(KPIS.filter((k) => k.layer === 'answer').every((k) => k.need), '答えの KPI には、数字が無いときにやることが書いてある');
+// 割合の幅
+const r12 = range(8, 12); ok(Math.round(r12[0] * 100) === 39 && Math.round(r12[1] * 100) === 86, `12人中8人（67%）の幅は 39〜86%（${r12.map((x) => Math.round(x * 100))}）`);
+ok(range(0, 0) === null, '0人なら幅を出さない');
+const need = enoughN(8 / 12, 0.5, 13); ok(need > 12 && range(8 / 12 * need, need)[0] >= 0.5 && range(8 / 12 * (need - 1), need - 1)[0] < 0.5, `67%のまま50%の線を言い切るには ${need}人`);
+ok(enoughN(0.51, 0.5) === null, '線との差が小さいときは、人数では言い切れない');
+// 判定
+const J = (id, target, x, c) => judge({ id, target }, { [id]: x }, c);
+ok(J('buy_rate', 50, { value: 66.7, n: 12, yes: 8 }).state === 'near', '線の上でも人数が少なければ「参考」');
+ok(J('buy_rate', 50, { value: 70, n: 40, yes: 28 }).state === 'ok', '40人で70%なら、50%の線に届いたと言える');
+ok(J('buy_rate', 50, { value: 41.7, n: 12, yes: 5 }).state === 'short' && J('buy_rate', 50, { value: 20, n: 40, yes: 8 }).state === 'ng', '下のときも、人数が少ないか・はっきり下かを分ける');
+ok(J('buy_rate', 50, { value: null }).state === 'none' && /聞き取り票/.test(J('buy_rate', 50, { value: null }).todo), '数字が無いときは、何をすれば出るかを言う');
+const pr = { value: null, n: 10, labels: ['100未満', '100〜199', '200以上', '買わない'], values: [2, 3, 1, 4] };
+ok(judge({ id: 'price_fit', target: 40, opt: 2 }, { price_fit: pr }).value === 40 && judge({ id: 'price_fit', target: 40 }, { price_fit: pr }).state === 'none', '出したい価格：選んだ帯より上を数え「買わない」は入れない。帯を選ぶまでは数えない');
+const c = { today: '2026-09-15', from: '2026-09-01', to: '2026-09-30' };
+ok(J('resp_n', 30, { value: 6 }, c).pace.end === 12 && J('resp_n', 30, { value: 6 }, c).pace.late, '半分の日で6人なら、終わりの見込みは12人で「足りなくなる」');
+ok(!J('resp_n', 30, { value: 16 }, c).pace.late && J('resp_n', 30, { value: 16 }, { ...c, today: '2026-10-05' }).pace.over, 'ペースが足りていれば出さない・期間が過ぎたら過ぎたと言う');
+ok(!J('resp_n', 30, { value: 0 }, { ...c, today: '2026-09-02' }).pace.late, '始まってすぐは、遅れと言わない');
+// 見立て
+const A = (...s) => verdict(s.map((state, i) => ({ layer: 'answer', label: `L${i}`, state })));
+ok(A('ok', 'ok').id === 'go' && A('ok', 'ng').id === 'fix' && A('ng', 'ng').id === 'stop' && A('ok', 'none').id === 'wait' && verdict([]).id === 'unset', '見立て：進む・直してから進む・見直す・まだ・線が未定');
+ok(/参考/.test(A('ok', 'near').text) && !/参考/.test(A('ok', 'ok').text), '人数が少ない答えが混ざれば「参考」と付ける');
+// 逆算
+const v = reverse(2, { high: 40, deal: 50, close: 50 }); ok(v.deals === 4 && v.high === 8 && v.meets === 20, '取引先2社 → 商談4 → 前向き8 → 打ち合わせ20件');
+ok(reverse(2, { high: 40, deal: 50 }) === null && reverse(0, { high: 1, deal: 1, close: 1 }) === null, '割合がそろわなければ計算しない');
+// 情報の質
+ok(quality({ kind: 'インタビュー', respondent: '30代女性・会社員', findings: '減塩の調味料を探しているが、店に少ない', quotes: '体に気をつけているから、毎週使いたい' }).usable, 'そろった聞き取りは「そのまま使える」');
+const q = quality({ kind: 'インタビュー', findings: 'おいしい' }); ok(q.state === 'ng' && q.lack.map((x) => x.id).join() === 'who,found,word,why' && /相手の属性/.test(backNote(q)), '短い聞き取りは、足りないものと直し方が出る');
+ok(quality({ kind: '机上調査', findings: '【AIとの会話の記録】AIの回答は出典にしません。確かめられたものだけを「事実」とします。\n市場は3年で1.4倍に増えているとのことです' }).lack.some((x) => x.id === 'source'), 'AI の答えだけでは、出どころがあることにしない');
+ok(qualityObs({ product_name: 'ポン酢', price: 189, store: '店' }).usable && !qualityObs({ product_name: 'ポン酢', price: 0, store: '' }).usable, '値札の写真：商品名・価格・お店');
+ok(quality({ kind: '知らない種類', findings: 'x' }).state === 'near' && summary([], []).rate === null && Object.keys(NEED).length === 5, '知らない種類・0件でも落ちない');
+// 見本のデータ
+const m = measure(data('pjs1')); ok(m.resp_n.value === 12 && m.buy_rate.n === 12 && m.high_n.value === 1, `見本：回答 ${m.resp_n.value}人・買いたい ${Math.round(m.buy_rate.value)}%・前向き ${m.high_n.value}件`);
+const e = evaluate({ kpis: defaultsOf('売り込み型'), lines_set_at: '2026-10-01T00:00:00Z' }, data('pjs1'), { today: '2026-12-01', steps: d.steps.filter((s) => s.project_id === 'pjs1') });
+ok(e.moved === '2026-10-01', '調査が始まったあとに線を変えたら、その日が出る');
+ok(!e.moves.some((x) => /商談の件数/.test(x.todo)), '納品の前は、成果の段の宿題を出さない'); ok(/情報 \d\/3・答え \d\/3／見立て：/.test(goalLine(e)), `1行の文：${goalLine(e)}`);
+const x0 = evaluate(null, data('pjs2'), { today: '2026-12-01' }); ok(x0.verdict.id === 'unset' && !x0.list.length, '目標がまだの調査でも落ちない');
+const cl = cleanGoal({ kgi: ' a ', kgi_target: '2', kpis: [{ id: 'buy_rate', target: 500 }, { id: 'zzz', target: 1 }, { label: '決まりの上でできる', target: '1', actual: '' }, { label: '', target: 1 }], rates: { high: 40, deal: 0, close: 300 } });
+ok(cl.kgi === 'a' && cl.kgi_target === 2 && cl.kpis.length === 2 && cl.kpis[0].target === 100 && cl.kpis[1].actual === null && Object.keys(cl.rates).join() === 'high', '保存する形：上限で止め、知らないもの・空のものは落とす');
+console.log(bad ? `\n${bad}件 NG` : '\nすべて OK'); process.exit(bad ? 1 : 0);

@@ -143,6 +143,22 @@ scripts/
 - 戻すとき：`drop table public.month_notes, public.delivery_checks;`（書いたメモと確認は消える）と `drop function public.my_delivery_side(), public.delivery_items_ok(text[]), public.share_touch();`
 - 試験：`supabase/checks/v38_check.sql`（手元の DB で23項目）・`node supabase/checks/monthly_check.mjs`（9本）・`scripts/smoke.mjs`
 
+## v39：成果の目標（KGI・KPI）と、情報の質
+
+- 役割：目的・決めること・判定の線を決めるのは SandBoxConnections と日本エージェンシー、情報を集めるのは学生（12/26 の打ち合わせ）
+- 参加企業の「成果（KGI・KPI）」：企業の目標（KGI）→ 成果（商談・取引）→ 答え（買いたい人の割合など・判定の線）→ 情報（人数・計画・そのまま使える形）を1つのカードにつなぐ。今の数字は、調査の記録・聞き取り票・値札の写真から自動で数える
+- 決まり：`app/goal.js`（数え方・判定・見立て・逆算）、`app/quality.js`（そのまま使える記録か。社内ツールと学生アプリで同じ）、`app/goal_ui.js`（画面）
+  - 型ごとの初めの数字は**目安**（業界の決まった数字ではない）。企業と決めて直す
+  - 割合は人数による幅（95%・Wilson）で見て、線をまたぐときは「参考」「まだ言い切れない」と出す。通りがかりの人への調査の、選び方のかたよりは入っていない
+  - 判定の線を調査が始まったあとに変えると、その日が出る（時刻は DB が入れる）。見立ては材料で、決めるのは人
+  - 「使える情報1件あたりの費用」は社内（SandBoxConnections）だけに出る
+- 学生アプリ：課題に「この調査で決めること」の1文を出す。記録するときに、足りないもの（相手の属性・相手の言葉・理由・出どころなど）をその場で出し、足りなければ1回だけ止まる（もう一度押せば送れる）。企業の目標の数字と判定の線は、学生に出さない（答えを寄せないため）
+- 調査の記録の一覧：1件ずつ「そのまま使える／あと1つ／足りない」を出し、差し戻すと理由の下書きが入る
+- 本番に流す手順（中村さんが承認してから・この順で）：`supabase/checks/v39_prod_status.sql`（読むだけ）→ `supabase/v39_project_goals.sql` → もう一度 `v39_prod_status.sql`（表「ある・RLS on」・決まり 1・関数「ある」・ログインなしの権限「なし」・調査の件数が前と同じ）。v35 のあとならよい
+- 流すまで：「成果」の画面は準備がまだと出て、学生アプリの1文は出ない。情報の質（足りないものの表示）は、画面を出した時から動く
+- 戻すとき：`drop table public.project_goals;` と `drop function public.my_research_purpose(), public.goal_touch(), public.goal_lines(jsonb), public.goal_kpis_ok(jsonb);`（決めた目標は消える）
+- 試験：`node supabase/checks/goal_check.mjs`・`supabase/checks/v39_check.sql`（手元の DB）・`scripts/smoke.mjs`
+
 ## v2（2026年11月28日）：全ページをメンバー限定に
 
 SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → `supabase/importers_seed.sql` の順に実行する。

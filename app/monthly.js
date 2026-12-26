@@ -37,6 +37,7 @@ export function monthText(rows, month, name) {
   const out = [`まるごと海外事業部　${monthLabel(month)}の状況`];
   for (const r of rows) {
     out.push('', `■ ${name(r.p)}`, `・進み具合：STEP${r.step}${r.lateDays ? `（予定より${r.lateDays}日遅れ）` : r.end ? `（${md(r.end)}まで）` : ''}`, `・この月の調査の記録：${r.count}件`);
+    if (r.goal) out.push(`・成果の目標：${r.goal}`);
     if (lines(r.issues).length) out.push('・見つかった課題', ...lines(r.issues).map((x) => `　- ${x}`));
     if (lines(r.decided).length) out.push('・決まったこと', ...lines(r.decided).map((x) => `　- ${x}`));
     const t = [...r.lateTasks.map((x) => [x, '・期限切れ']), ...r.nextTasks.map((x) => [x, ''])];

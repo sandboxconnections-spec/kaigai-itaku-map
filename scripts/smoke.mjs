@@ -205,6 +205,35 @@ for (const role of ["admin", "partner"]) {
       if (await page.locator("#dProject[open]").count()) problems.push("④ admin：STEP5 に戻しても保存できない");
     } }
   opened++;
+  // 成果（KGI・KPI・v39）：目標を決める → 自動で数える → 見立て → 月1回の共有に1行
+  page.here = `④ ${role} › 成果`;
+  { await page.click('.pviews [data-pview="goal"]'); await settle(page, 400);
+    const c1 = page.locator('#pjList [data-goalpid="pjs1"]'); const c2 = page.locator('#pjList [data-goalpid="pjs2"]');
+    if (await page.locator("#pjList .gcard").count() !== 3) problems.push(`④ ${role} › 成果：カードが ${await page.locator("#pjList .gcard").count()} 件（3 のはず）`);
+    if (!/12人/.test(await c1.innerText()) || !/見立て：/.test(await c1.innerText())) problems.push(`④ ${role} › 成果：人数か見立てが出ない`);
+    if (/円/.test(await page.locator("#pjList .ctiles").innerText()) !== (role === "admin")) problems.push(`④ ${role} › 成果：費用の出しかたが違う（社内だけのはず）`);
+    if (process.env.SHOT_DIR) { await page.locator("#pjList").screenshot({ path: join(process.env.SHOT_DIR, `goal-${role}.png`) }); }
+    await c2.locator("[data-goal]").click(); await settle(page, 300); const g = page.locator("#dGoal");
+    await g.locator("[data-gsave]").click(); if (!/決めること/.test(await g.locator("#gMsg").innerText())) problems.push(`④ ${role} › 成果：決めることが空でも保存できる`);
+    await g.locator("#gDec").fill("連絡は test@example.com"); await g.locator("[data-gsave]").click(); if (!/メールアドレス/.test(await g.locator("#gMsg").innerText())) problems.push(`④ ${role} › 成果：連絡先を入れても止まらない`);
+    await g.locator("#gDec").fill("ベトナムに出るかどうか"); await g.locator("#gKgi").fill("取引先を2社つくる"); await g.locator("#gKt").fill("2"); await g.locator("#gKu").fill("社");
+    await g.locator("details.gset").evaluate((e) => { e.open = true; }); for (const [k, v] of [["high", "40"], ["deal", "50"], ["close", "50"]]) await g.locator(`#gR_${k}`).fill(v);
+    if (!/打ち合わせ 20件/.test(await g.locator("#gRev").innerText())) problems.push(`④ ${role} › 成果：目標から逆に数えた件数が違う`);
+    if (process.env.SHOT_DIR) await g.screenshot({ path: join(process.env.SHOT_DIR, `goal-edit-${role}.png`) });
+    await g.locator("[data-guse]").click(); await g.locator("[data-gfadd]").click(); await g.locator('.gfree [data-k="label"]').fill("決まりの上で売れる見込み"); await g.locator('.gfree [data-k="target"]').fill("1"); await g.locator('.gfree [data-k="actual"]').fill("1");
+    await g.locator("[data-gsave]").click(); await settle(page, 400); const t2 = await c2.innerText();
+    if (!/ベトナムに出るかどうか/.test(t2) || !/目標 20件/.test(t2) || !/決まりの上で売れる見込み/.test(t2)) problems.push(`④ ${role} › 成果：決めた目標がカードに出ない`);
+    await c2.locator("[data-goal]").click(); await settle(page, 300); if (await g.locator("#gR_high").inputValue() !== "40" || await g.locator(".gfree").count() !== 1) problems.push(`④ ${role} › 成果：開き直すと入れたものが消えている`); await g.locator("[data-gx]").click();
+    await page.click('[data-goalf="納品のあと"]'); await settle(page, 300); if (!/タイの店に3店/.test(await page.innerText("#pjList"))) problems.push(`④ ${role} › 成果：納品のあとの調査が出ない`);
+    await page.click('.pviews [data-pview="month"]'); await settle(page, 300); if (!/成果の目標/.test(await page.innerText('[data-monpid="pjs2"]')) || !/見立て/.test(await page.innerText('[data-monpid="pjs2"]'))) problems.push(`④ ${role} › 月1回の共有：成果の目標の1行が出ない`);
+    await page.click('[data-monpid="pjs6"] [data-goalgo]'); await settle(page, 300); if (!(await page.locator("#dGoal[open]").count())) problems.push(`④ ${role} › 月1回の共有：目標がまだの企業で、決める画面が開かない`); await g.locator("[data-gx]").click();
+    // 記録の一覧：足りないものが出て、差し戻しの理由の下書きに入る
+    await page.locator('#pjList [data-goalpid="pjs1"] [data-recpid]').click(); await settle(page, 400);
+    if (!(await page.locator(".ql.q-ok").count()) || !(await page.locator(".ql.q-ng, .ql.q-near").count())) problems.push(`④ ${role} › 調査の記録：そのまま使えるかが出ない`);
+    const bad = page.locator("tr", { has: page.locator(".ql.q-ng, .ql.q-near") }).first(); await bad.locator("[data-rst]").selectOption("差し戻し"); await settle(page, 300);
+    if (!/次を足してください/.test(await page.inputValue("#rcNote"))) problems.push(`④ ${role} › 調査の記録：差し戻しの理由の下書きが入らない`);
+    await page.locator("#dRecord .dhead button").click(); await settle(page, 200); }
+  opened += 4;
   // 国内自治体案件：4つの切り替え（追加は admin だけ）。カレンダーの月を押すと一覧に移る
   page.here = `④ ${role} › 国内自治体案件の切り替え`;
   await goTab("cases", "map");
@@ -280,7 +309,7 @@ for (const role of ["admin", "partner"]) {
   }
   page.here = "③ 課題の聞き方・まとめ方";
   { let ok = false; for (const t of await page.$$eval("#tabbar [data-tab]", (els) => els.map((e) => e.dataset.tab))) { await page.click(`#tabbar [data-tab="${t}"]`); await settle(page, 400); if (await page.locator("#taskCard .howto").count()) { ok = /輸入できるか/.test(await page.innerText("#taskCard")); await shot(page, "student-task"); break; } }
-    if (!ok) problems.push("③：いま取り組む課題に、型の「聞くこと・見ること」が出ない"); opened++; }
+    if (!(await page.locator("#taskCard .purpose").count())) problems.push("③：課題に「この調査で決めること」が出ない"); if (!ok) problems.push("③：いま取り組む課題に、型の「聞くこと・見ること」が出ない"); opened++; }
   page.here = "③ アカウント";
   await page.click("#acct");
   await settle(page);
@@ -302,6 +331,11 @@ for (const role of ["admin", "partner"]) {
   if (!(await page.locator("#draftNote .draftnote").count())) problems.push("③：開き直したとき、ホームに下書きの知らせが出ない");
   await page.click('#tabbar [data-tab="record"]'); await settle(page, 800);
   if ((await page.inputValue("#rText")) !== "見本：スーパーで日本のみそは3種類だけでした。") problems.push("③：開き直したとき、記録の下書きが戻らない");
+  // 足りないものがあれば1回だけ止まり、もう一度押すと送れる（v39）
+  await shot(page, "student-quality");
+  if (!/足すと、そのまま使えます/.test(await page.innerText("#rQual"))) problems.push("③：足りないものが出ない");
+  await page.click('[data-rc="save"]'); await settle(page, 600);
+  if (!/まだ入っていないもの/.test(await page.innerText("#recCard")) || !(await page.locator("#rText").count())) problems.push("③：足りないものがあるのに、1回目で止まらない");
   await page.click('[data-rc="save"]'); await settle(page, 1500);
   await login();
   if (await page.locator("#draftNote .draftnote").count()) problems.push("③：送ったあとも下書きの知らせが残る");

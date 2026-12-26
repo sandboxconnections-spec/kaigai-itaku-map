@@ -362,3 +362,9 @@ html[data-fontsize="l"] body{zoom:1.12}html[data-fontsize="xl"] body{zoom:1.25}
 
 /* 課題の聞き方・まとめ方（調査の型） */
 .howto ol,.howto ul{margin:8px 0 4px;padding-left:1.4em}.howto li{margin:6px 0;line-height:1.6}.howto p{margin:8px 0 4px}
+
+/* この調査で決めること・そのまま使える記録か（v39） */
+.purpose{border-left:5px solid var(--pri);padding:6px 0 6px 12px;margin:10px 0;line-height:1.6}.purpose b{display:block;font-size:13px;color:var(--pri)}.purpose small{display:block;color:var(--sub);font-size:12.5px;margin-top:2px}
+.qual{border:1.5px solid #F2D27A;background:#FFF7E0;border-radius:12px;padding:10px 14px;margin:0 0 12px;font-size:14px}.qual.ok{border-color:#8CCB9B;background:#EDF8F0}
+.qual ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:5px}.qual li{line-height:1.5;padding-left:1.6em;position:relative}.qual li>span[aria-hidden]{position:absolute;left:0;font-weight:900}.qual li.on{color:var(--sub)}.qual li small{display:block;color:var(--sub)}
+.qual .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
