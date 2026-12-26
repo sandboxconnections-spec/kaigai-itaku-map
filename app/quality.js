@@ -3,9 +3,12 @@
 // 点数で学生を評価するためのものではない。「あと何を足せば使えるか」を、その場で伝えるために使う
 const t = (v) => String(v ?? '').trim();
 const both = (r) => `${t(r.findings)}\n${t(r.quotes)}`;
-const long = (v, n = 10) => t(v).replace(/^【.*?】.*$/m, '').replace(/\s/g, '').length >= n;
+// 中身だけを見る：AIの回答の注意書き（その行）・頭の【題】・リンクは、書いた中身に数えない
+const body = (v) => t(v).replace(/【AIとの会話の記録】[^\n]*/g, '').replace(/^\s*【[^】]*】/gm, '').replace(/https?:\/\/[^\s、。）)]+/g, '');
+const long = (v, n = 10) => body(v).replace(/\s/g, '').length >= n;
+const DATE = /[0-9０-９]{4}\s*[年/.-](\s*[0-9０-９]{1,2}\s*[月/.-]?)?(\s*[0-9０-９]{1,2}\s*日?)?|[0-9０-９]{1,2}\s*月(\s*[0-9０-９]{1,2}\s*日)?|[0-9０-９]{1,2}\s*日(?!間)|[0-9０-９]{1,2}\/[0-9０-９]{1,2}/g;
 const WHY = /((?<![分わ])から(?!だ[をがにのは])|ので|ため(?![しす])|理由|なぜなら|れば|たら(?!し|な)|なら(?![ぶべびんずな])|\bbecause\b|\bsince\b|\bif\b)/i;   // 「分からない」「ためし」「ならぶ」は理由に数えない
-const SOURCE = /https?:\/\/|出典|出所|出どころ|ジェトロ|JETRO|統計|白書|省[のが、）)]|局[のが、）)]|FDA/i;
+const SOURCE = /https?:\/\/|出典|出所|出どころ|ジェトロ|JETRO|統計|白書|公式|(サイト|ページ|記事|資料|論文|報告書)(を確認|で確認|によると|より)|省[のが、）)]|局[のが、）)]|FDA/i;
 const NUM = /[0-9０-９]/;
 
 const FOUND = { id: 'found', label: '分かったこと', how: '「だれが・何を・どうした」を1文で書く', test: (r) => long(r.findings) };
@@ -29,8 +32,8 @@ export const NEED = {
     FOUND,
   ],
   机上調査: [
-    { id: 'source', label: '出どころ', how: 'ページのリンクか、資料の名前と年を書く。AI の答えだけでは出どころにならない', test: (r) => SOURCE.test(both(r).replace(/【AIとの会話の記録】.*?(\n|$)/, '')) },
-    { id: 'num', label: '数字か決まりの中身', how: '数字と単位、または決まりの中身を書く', test: (r) => NUM.test(t(r.findings)) || /(必要|禁止|許可|登録|義務|不要)/.test(t(r.findings)) },
+    { id: 'source', label: '出どころ', how: 'ページのリンクか、資料の名前と年を書く。AI の答えだけでは出どころにならない', test: (r) => SOURCE.test(both(r).replace(/【AIとの会話の記録】[^\n]*/g, '')) },
+    { id: 'num', label: '数字か決まりの中身', how: '数字と単位、または決まりの中身を書く（調べた日付だけでは足りない）', test: (r) => NUM.test(body(r.findings).replace(DATE, '')) || /(必要|禁止|許可|登録|義務|不要)/.test(body(r.findings)) },
     FOUND,
   ],
   やり取り: [FOUND],
@@ -46,7 +49,9 @@ const run = (need, r) => {
   const lack = items.filter((x) => !x.ok);
   return { items, lack, usable: !lack.length, state: !lack.length ? 'ok' : lack.length === 1 ? 'near' : 'ng' };
 };
-export const quality = (r) => run(NEED[r?.kind] || [FOUND], r || {});
+// 机上調査の課題のまま、人から聞いたことを書いた記録は、聞き取りとして見る（出どころは聞いた相手）
+const needOf = (r) => (r?.kind === '机上調査' && t(r.respondent) ? NEED.インタビュー : NEED[r?.kind] || [FOUND]);
+export const quality = (r) => run(needOf(r), r || {});
 export const qualityObs = (o) => run(NEED_OBS, o || {});
 export const STATE_TEXT = { ok: 'そのまま使える', near: 'あと1つ', ng: '足りない' };
 // 差し戻しの理由の下書き（人が直してから送る）
