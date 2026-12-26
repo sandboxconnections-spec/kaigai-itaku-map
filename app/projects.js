@@ -70,7 +70,7 @@ const NEXTS = ['', 'なし', '展示会パッケージ', 'アリババ掲載', '
 const NEXT_OK = ['展示会パッケージ', 'アリババ掲載', '商談中', '取引開始'];
 const man = (yen) => `${(Math.round(yen / 1000) / 10).toLocaleString()}万円`;
 
-const P = { goals: [], goalReady: false, goalF: '調査中', month: '', mnotes: [], dchecks: [], shareReady: false, saving: null, finOk: '', ctx: null, menu: [], projects: [], companies: [], steps: [], tasks: [], overviews: [], plan: [], records: [], obs: [], surveys: [], sresp: [], ritems: [], riReady: false, obsOk: false, pstu: [], studs: [], assigns: [], asReady: false, pushReady: {}, costs: [], cready: true, costYr: 'すべて', rready: true, recPid: '', recKind: 'すべて', recSt: 'すべて', yr: '進行中', mapSel: '', ovInd: 'すべて', ovLevel: 'すべて', ovYr: 'すべて', ovMode: 'card', wloaded: false, view: 'steps', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
+const P = { recLack: false, goals: [], goalReady: false, goalF: '調査中', month: '', mnotes: [], dchecks: [], shareReady: false, saving: null, finOk: '', ctx: null, menu: [], projects: [], companies: [], steps: [], tasks: [], overviews: [], plan: [], records: [], obs: [], surveys: [], sresp: [], ritems: [], riReady: false, obsOk: false, pstu: [], studs: [], assigns: [], asReady: false, pushReady: {}, costs: [], cready: true, costYr: 'すべて', rready: true, recPid: '', recKind: 'すべて', recSt: 'すべて', yr: '進行中', mapSel: '', ovInd: 'すべて', ovLevel: 'すべて', ovYr: 'すべて', ovMode: 'card', wloaded: false, view: 'steps', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const md = (iso) => (iso ? `${+iso.slice(5, 7)}/${+iso.slice(8, 10)}` : '');
@@ -501,7 +501,8 @@ function recView() {
     .sort((a, b) => a.client_name.localeCompare(b.client_name, 'ja'));
   const pid = P.recPid && proj(P.recPid) ? P.recPid : '';
   const p = pid ? proj(pid) : null;
-  const rows = P.records.filter((r) => (!pid || r.project_id === pid) && (P.recKind === 'すべて' || r.kind === P.recKind) && (P.recSt === 'すべて' || r.status === P.recSt))
+  const lack = (r) => r.status !== '差し戻し' && !quality(r).usable;
+  const rows = P.records.filter((r) => (!pid || r.project_id === pid) && (P.recKind === 'すべて' || r.kind === P.recKind) && (P.recSt === 'すべて' || r.status === P.recSt) && (!P.recLack || lack(r)))
     .filter((r) => { const q = P.q.toLowerCase(); return !q || [r.place, r.respondent, r.findings, r.quotes, r.product, r.city, (proj(r.project_id) || {}).client_name].join(' ').toLowerCase().includes(q); })
     .sort((a, b) => (b.recorded_on || '').localeCompare(a.recorded_on || '') || (b.created_at || '').localeCompare(a.created_at || ''));
   const planBox = p ? (() => {
@@ -539,6 +540,7 @@ function recView() {
     <div class="fctl"><div><label class="f" for="recPidCo">参加企業（年度と国は右で選ぶ）</label>${pickerHtml({ id: 'recPid', projects: p && !cands.includes(p) ? [...cands, p] : cands, companies: P.companies, value: pid, empty: 'すべての企業' })}</div>
     <div><span class="f">種類</span><div class="chips">${['すべて', ...RKINDS].map((k) => `<button class="chip" data-rkind="${esc(k)}" aria-pressed="${P.recKind === k}">${esc(k)}</button>`).join('')}</div></div>
     <div><span class="f">確認</span><div class="chips">${['すべて', ...REC_ST].map((k) => `<button class="chip" data-rstf="${esc(k)}" aria-pressed="${P.recSt === k}">${esc(k)}${k === 'すべて' ? '' : ` ${P.records.filter((r) => (!pid || r.project_id === pid) && r.status === k).length}`}</button>`).join('')}</div></div>
+    <div><span class="f">そのまま使えるか</span><div class="chips"><button class="chip" data-rlack aria-pressed="${P.recLack}">足りない記録だけ ${P.records.filter((r) => (!pid || r.project_id === pid) && lack(r)).length}</button></div></div>
     <div><button class="btn primary" data-radd="${esc(pid)}">＋ 記録を追加</button></div></div>
     ${planBox}
     ${meterBox}
@@ -681,7 +683,7 @@ function openDetail(pid) {
       const og = e.target.closest('[data-ovgo]'); if (og) { d.close(); goOv(og.dataset.ovgo); }
       const bf = e.target.closest('[data-dbrief]'); if (bf) { const pj = proj(bf.dataset.dbrief); d.close(); import('./brief.js').then((m) => m.openBriefs(P.ctx, pj, countriesOf(pj))).catch((err) => alertNote('概況ブリーフを開けなかった：' + err.message)); }
       const sk = e.target.closest('[data-dsales]'); if (sk) { const pj = proj(sk.dataset.dsales); d.close(); import('./sales_tab.js').then((m) => m.openSales22(P.ctx, pj, { records: P.records, obs: P.obs, plan: P.plan, surveys: P.surveys, sresp: P.sresp })).catch((err) => alertNote('営業資料を開けなかった：' + err.message)); return; }
-      const rk = e.target.closest('[data-dreport]'); if (rk) { const pj = proj(rk.dataset.dreport); d.close(); import('./report_tab.js').then((m) => m.openReportKu(P.ctx, pj, { records: P.records, obs: P.obs, plan: P.plan, surveys: P.surveys, sresp: P.sresp })).catch((err) => alertNote('報告書を開けなかった：' + err.message)); return; }
+      const rk = e.target.closest('[data-dreport]'); if (rk) { const pj = proj(rk.dataset.dreport); d.close(); import('./report_tab.js').then((m) => m.openReportKu(P.ctx, pj, reportData(pj))).catch((err) => alertNote('報告書を開けなかった：' + err.message)); return; }
       const ph = e.target.closest('[data-dphoto]'); if (ph) { const pj = proj(ph.dataset.dphoto); d.close(); import('./photo_pick.js').then((m) => m.openPhotoPick(P.ctx, pj, { records: recsOf(pj.id), obs: P.obs.filter((o) => o.project_id === pj.id) })).catch((err) => alertNote('写真を開けなかった：' + err.message)); return; }
       const dk = e.target.closest('[data-ddeck]'); if (dk) { const pj = proj(dk.dataset.ddeck); d.close(); import('./deck.js').then((m) => m.openDeck(P.ctx, pj, recsOf(pj.id), countriesOf(pj))).catch((err) => alertNote('営業資料を開けなかった：' + err.message)); }
     });
@@ -777,6 +779,7 @@ async function saveCosts() {
 /* ---------- 成果の目標（v39）：計算は goal.js、画面は goal_ui.js ---------- */
 const goalOf = (pid) => (P.goals || []).find((g) => g.project_id === pid) || null;
 const evalOf = (p) => evaluate(goalOf(p.id), { project: p, records: P.records, obs: P.obs, plan: P.plan, surveys: P.surveys, sresp: P.sresp }, { today: today(), steps: stepsOf(p.id) });
+const reportData = (p) => ({ records: P.records, obs: P.obs, plan: P.plan, surveys: P.surveys, sresp: P.sresp, goal: goalOf(p.id), steps: stepsOf(p.id) });   // 報告書に渡す材料（判定も渡す）
 const goalRow = (p, open = true) => goalCard({ p, name: surveyName(p), goal: goalOf(p.id), e: evalOf(p), tag: `<span class="tag">${esc(p.stage)}</span>${typeTag(p)}`, open });
 const VORD = { unset: 0, wait: 1, stop: 2, fix: 3, go: 4 };
 function goalView() {
@@ -863,7 +866,7 @@ function openDelivery(pid) {
   d.onclick = async (e) => {
     if (e.target.closest('[data-dlx]')) { d.close(); return; }
     const mat = { records: P.records, obs: P.obs, plan: P.plan, surveys: P.surveys, sresp: P.sresp };
-    if (e.target.closest('[data-dlrep]')) { d.close(); import('./report_tab.js').then((m) => m.openReportKu(P.ctx, p, mat)).catch((err) => alertNote('報告書を開けなかった：' + err.message)); return; }
+    if (e.target.closest('[data-dlrep]')) { d.close(); import('./report_tab.js').then((m) => m.openReportKu(P.ctx, p, reportData(p))).catch((err) => alertNote('報告書を開けなかった：' + err.message)); return; }
     if (e.target.closest('[data-dlsal]')) { d.close(); import('./sales_tab.js').then((m) => m.openSales22(P.ctx, p, mat)).catch((err) => alertNote('営業資料を開けなかった：' + err.message)); return; }
     const sv = e.target.closest('[data-dlsave]'); if (!sv) return;
     const msg = $('#dlvMsg'); const note = $('#dlvNote').value.trim(); if (hasContact(note)) { msg.textContent = 'メールアドレスか電話番号が入っている。消してから保存する。'; return; }
@@ -1459,6 +1462,7 @@ export async function show(ctx) {
         const blob = new Blob(['\ufeff' + priceTable(pcv.dataset.pcsv).map((r) => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' });
         const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `価格表_${(pj.client_name || '企業').replace(/[\\/:*?"<>|]/g, '')}_${today()}.csv` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return;
       }
+      if (e.target.closest('[data-rlack]')) { P.recLack = !P.recLack; render(); return; }
       const rsf = e.target.closest('[data-rstf]'); if (rsf) { P.recSt = rsf.dataset.rstf; render(); return; }
       const ra = e.target.closest('[data-radd]'); if (ra) { openRecord(null, ra.dataset.radd); return; }
       const re = e.target.closest('[data-redit]'); if (re) { openRecord(re.dataset.redit); return; }

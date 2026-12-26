@@ -804,3 +804,4 @@ dialog.find{max-width:720px}
 .mongoal{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:14.5px;margin:8px 0}
 .ql{display:inline-block;margin-top:3px;color:var(--sub)}.ql.q-ng{color:var(--mag);font-weight:700}.ql.q-ok{color:var(--ink)}
 @media(max-width:640px){.gvd{margin-left:0}.gfree{grid-template-columns:1fr 1fr}.gfree [data-k=label]{grid-column:1/-1}.gpick{grid-template-columns:1fr}.gpick>span{padding-left:28px}}
+.gdet summary{cursor:pointer;font-weight:900;min-height:44px;display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center}.gdet summary::before{content:"＋"}.gdet[open] summary::before{content:"−"}.gdet summary span{font-weight:500;font-size:14px;color:var(--sub)}

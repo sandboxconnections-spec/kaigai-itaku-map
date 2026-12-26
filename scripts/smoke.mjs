@@ -230,10 +230,22 @@ for (const role of ["admin", "partner"]) {
     // 記録の一覧：足りないものが出て、差し戻しの理由の下書きに入る
     await page.locator('#pjList [data-goalpid="pjs1"] [data-recpid]').click(); await settle(page, 400);
     if (!(await page.locator(".ql.q-ok").count()) || !(await page.locator(".ql.q-ng, .ql.q-near").count())) problems.push(`④ ${role} › 調査の記録：そのまま使えるかが出ない`);
+    const all = await page.locator("table.recs tbody tr").count(); await page.click("[data-rlack]"); await settle(page, 300); const few = await page.locator("table.recs tbody tr").count();
+    if (!(few > 0 && few < all) || await page.locator(".ql.q-ok").count()) problems.push(`④ ${role} › 調査の記録：「足りない記録だけ」で絞れない（${all}→${few}）`); await page.click("[data-rlack]"); await settle(page, 300);
     const bad = page.locator("tr", { has: page.locator(".ql.q-ng, .ql.q-near") }).first(); await bad.locator("[data-rst]").selectOption("差し戻し"); await settle(page, 300);
     if (!/次を足してください/.test(await page.inputValue("#rcNote"))) problems.push(`④ ${role} › 調査の記録：差し戻しの理由の下書きが入らない`);
     await page.locator("#dRecord .dhead button").click(); await settle(page, 200); }
   opened += 4;
+  // 報告書：数字と判定から下書きが入る（admin だけ）。人が書いた文は残る
+  page.here = `④ ${role} › 報告書の下書き`;
+  { await page.click('.pviews [data-pview="month"]'); await settle(page, 300); await page.click('[data-monpid="pjs1"] [data-open]'); await settle(page, 400); await page.click("#dDetail [data-dreport]"); await settle(page, 600);
+    const r = page.locator("#dReportKu"); const n = await r.locator("[data-rkfill]").count(); if (n !== (role === "admin" ? 1 : 0)) problems.push(`④ ${role} › 報告書：下書きのボタンが ${n} 個`);
+    if (role === "admin") { await r.locator('[data-pg="P8"] .rkc').fill("人が書いた文"); await r.locator("[data-rkfill]").click(); await settle(page, 400);
+      if (!/見立ては/.test(await r.locator('[data-pg="P2"] .rkc').inputValue()) || !/名中/.test(await r.locator('[data-pg="P5"] .rkc').inputValue())) problems.push("④ admin › 報告書：下書きが入らない");
+      if (await r.locator('[data-pg="P8"] .rkc').inputValue() !== "人が書いた文") problems.push("④ admin › 報告書：人が書いた文が消えた");
+      if (!/まだ保存していない/.test(await r.locator("#rkMsg").innerText())) problems.push("④ admin › 報告書：まだ保存していないと出ない"); }
+    await r.locator("[data-rkclose]").click(); await settle(page, 200); }
+  opened++;
   // 国内自治体案件：4つの切り替え（追加は admin だけ）。カレンダーの月を押すと一覧に移る
   page.here = `④ ${role} › 国内自治体案件の切り替え`;
   await goTab("cases", "map");

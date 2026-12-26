@@ -49,4 +49,17 @@ ok(!e.moves.some((x) => /商談の件数/.test(x.todo)), '納品の前は、成�
 const x0 = evaluate(null, data('pjs2'), { today: '2026-12-01' }); ok(x0.verdict.id === 'unset' && !x0.list.length, '目標がまだの調査でも落ちない');
 const cl = cleanGoal({ kgi: ' a ', kgi_target: '2', kpis: [{ id: 'buy_rate', target: 500 }, { id: 'zzz', target: 1 }, { label: '決まりの上でできる', target: '1', actual: '' }, { label: '', target: 1 }], rates: { high: 40, deal: 0, close: 300 } });
 ok(cl.kgi === 'a' && cl.kgi_target === 2 && cl.kpis.length === 2 && cl.kpis[0].target === 100 && cl.kpis[1].actual === null && Object.keys(cl.rates).join() === 'high', '保存する形：上限で止め、知らないもの・空のものは落とす');
+// 報告書の下書き（report_fill.js）
+{ const { buildReport } = await import('../../app/report_ku.js'); const { fillReport, markOf } = await import('../../app/report_fill.js');
+  const goal = d.goals.find((g) => g.project_id === 'pjs1'); const dt = data('pjs1'); const model = buildReport({ ...dt }); const ev = evaluate(goal, dt, { today: '2026-12-26', steps: [] });
+  const blank = { pages: {}, hypotheses: [], checks: [{}, {}, {}, {}], todo: [] }; const f = fillReport({ model, e: ev, content: blank });
+  ok(/12名中10名（83%）/.test(f.content.pages.P5.conclusion) && /30名より少ない/.test(f.content.pages.P5.points[0]), `下書き P5：${f.content.pages.P5.conclusion}`);
+  ok(/見立ては/.test(f.content.pages.P2.conclusion) && f.content.checks.length === 3 && f.content.checks[0].mark === '◯' && f.content.checks[2].mark === '×', `下書き：◯△× が判定から入る（${f.content.checks.map((x) => x.mark).join('')}）`);
+  ok(markOf({ state: 'near' }) === '△', '人数が少ないうちは、線に届いていても △');
+  ok(Object.values(f.content.pages).every((p) => p.conclusion.length <= 60) && !JSON.stringify(blank).includes('名中'), '60字まで・元の下書きは変えない');
+  const kept = fillReport({ model, e: ev, content: { ...blank, pages: { P5: { conclusion: '人が書いた文', points: ['x'] } }, checks: [{ item: '人の', mark: '△', basis: '' }] } });
+  ok(kept.content.pages.P5.conclusion === '人が書いた文' && kept.content.pages.P5.points[0] === 'x' && kept.content.checks[0].item === '人の', '人が書いた文は上書きしない');
+  const no = fillReport({ model, content: blank }); ok(!no.content.pages.P2 && no.content.pages.P5.conclusion, '目標が無いときは、数えた数字の文だけ');
+  ok(fillReport({ model, e: ev, content: f.content }).n === 0, '2回押しても増えない');
+  console.log(Object.entries(f.content.pages).map(([k, v]) => `   ${k} ${v.conclusion}｜${v.points.join('／')}`).join('\n')); console.log(f.content.checks); }
 console.log(bad ? `\n${bad}件 NG` : '\nすべて OK'); process.exit(bad ? 1 : 0);
