@@ -165,12 +165,67 @@ for (const role of ["admin", "partner"]) {
     if (await page.locator('.nav [data-tab="ec"]:visible').count()) problems.push("④ partner：EC のタブが見えている");
     if (await page.locator('.nav [data-group="admin"]:visible, .nav [data-group="stu"]:visible').count()) problems.push("④ partner：学生・設定のまとまりが見えている");
   }
+  // 月1回の共有・納品前の確認（v38）
+  page.here = `④ ${role} › 月1回の共有`;
+  await goTab("cases", "projects"); await settle(page, 600);
+  await page.click('.pviews [data-pview="month"]'); await settle(page, 400);
+  { const cards = page.locator(".moncard"); const n = await cards.count();
+    if (n !== 3) problems.push(`④ ${role} › 月1回の共有：調査中の企業が ${n} 件`);
+    if (await page.locator("#pjNudge").isVisible()) problems.push(`④ ${role} › 月1回の共有：会議の画面に「今日の確認」が出ている`);
+    if (/万円|学生[AB]/.test(await page.innerText("#pjList"))) problems.push(`④ ${role} › 月1回の共有：金額か学生の名前が出ている`);
+    if (process.env.SHOT_DIR) await page.locator("#pjList").screenshot({ path: join(process.env.SHOT_DIR, `month-${role}.png`) });
+    const c = page.locator('[data-monpid="pjs2"]');
+    await c.locator('[data-mnote="issues"]').fill("棚に置く場所が無い"); await c.locator('[data-ask="title"]').fill("日本食の店でも3店に聞く"); await c.locator("[data-askadd]").click(); await settle(page, 600);
+    if (!/日本食の店でも3店に聞く/.test(await c.locator(".moncols").first().innerText())) problems.push(`④ ${role} › 月1回の共有：頼むことが確認事項に出ない`);
+    if (await c.locator('[data-mnote="issues"]').inputValue() !== "棚に置く場所が無い") problems.push(`④ ${role} › 月1回の共有：書きかけの課題が消えた`);
+    await c.locator('[data-mnote="decided"]').fill("連絡は test@example.com"); await c.locator("h3").click(); await settle(page, 300);
+    if (!/保存していない/.test(await c.locator("[data-monmsg]").innerText())) problems.push(`④ ${role} › 月1回の共有：連絡先を入れても止まらない`);
+    await c.locator('[data-mnote="decided"]').fill("小さい容量でも聞く"); await c.locator("h3").click(); await settle(page, 300);
+    await page.click('[data-mon="-1"]'); await settle(page, 300);
+    if (await page.locator('[data-monpid="pjs2"] [data-mnote="issues"]').inputValue() !== "") problems.push(`④ ${role} › 月1回の共有：前の月に今月のメモが出ている`);
+    await page.click('[data-mon="1"]'); await settle(page, 300);
+    if (await page.locator('[data-monpid="pjs2"] [data-mnote="decided"]').inputValue() !== "小さい容量でも聞く") problems.push(`④ ${role} › 月1回の共有：書いたメモが残っていない`);
+    if (!(await page.locator('[data-mon="1"]').isDisabled())) problems.push(`④ ${role} › 月1回の共有：先の月に進める`); }
+  opened++;
+  page.here = `④ ${role} › 納品前の確認`;
+  { await page.click('[data-monpid="pjs1"] [data-dlv]'); await settle(page, 300);
+    const d = page.locator("#dDelivery"); const own = await d.locator('[name="dlv"]').count(); const dis = await d.locator("input:disabled").count();
+    if (own !== 5 || dis !== 5) problems.push(`④ ${role} › 納品前の確認：自分の欄 ${own}・相手の欄 ${dis}`);
+    if (process.env.SHOT_DIR) await d.screenshot({ path: join(process.env.SHOT_DIR, `delivery-${role}.png`) });
+    if (role === "partner") for (const x of await d.locator('[name="dlv"]').all()) await x.check(); else await d.locator('[name="dlv"]').first().uncheck();
+    await d.locator("[data-dlsave]").click(); await settle(page, 500);
+    const msg = await d.locator("#dlvMsg").innerText();
+    if (role === "partner" ? !/そろった/.test(msg) : !/まだ：SandBoxConnections・日本エージェンシー/.test(msg)) problems.push(`④ ${role} › 納品前の確認：保存のあとの文が「${msg}」`);
+    await d.locator("[data-dlx]").click();
+    if (role === "admin") { // そろっていないのに「納品完了」にすると、1回止まる
+      await page.click('[data-monpid="pjs1"] [data-open]'); await settle(page, 500); await page.click("#dDetail [data-dedit]"); await settle(page, 500);
+      await page.selectOption("#pjStage", "納品完了"); await page.click('#pjSave'); await settle(page, 400);
+      if (!/まだそろっていない/.test(await page.innerText("#pjMsg"))) problems.push("④ admin：確認がそろっていないのに、納品完了で止まらない");
+      await page.selectOption("#pjStage", "STEP5"); await page.click('#pjSave'); await settle(page, 600);
+      if (await page.locator("#dProject[open]").count()) problems.push("④ admin：STEP5 に戻しても保存できない");
+    } }
+  opened++;
   // 国内自治体案件：4つの切り替え（追加は admin だけ）。カレンダーの月を押すと一覧に移る
   page.here = `④ ${role} › 国内自治体案件の切り替え`;
   await goTab("cases", "map");
   const mviews = await page.$$eval("[data-mview]", (els) => els.filter((e) => !e.hidden).map((e) => e.dataset.mview));
   if (mviews.join() !== (role === "admin" ? "map,table,cal,add" : "map,table,cal")) problems.push(`④ ${role} › 国内自治体案件：切り替えが ${mviews.join("・")}`);
   for (const v of mviews) { await page.click(`[data-mview="${v}"]`); await settle(page, 300); opened++; }
+  // 公募ページが無くなった案件（v37）：開けないリンクの代わりに、探し方を出す。admin は新しい URL に入れ替えられる
+  page.here = `④ ${role} › 公募ページが無くなった案件`;
+  await page.click('[data-mview="table"]'); await settle(page, 200);
+  if (await page.locator("#tbody .gonebox").count() !== 22) problems.push(`④ ${role}：無くなった公募ページの表示が ${await page.locator("#tbody .gonebox").count()} 件`);
+  if (await page.locator("#tbody .gonebox a", { hasText: "公募ページ" }).count()) problems.push(`④ ${role}：無くなったページへのリンクが残っている`);
+  await page.click('[data-mview="map"]'); await settle(page, 200);
+  if (!/無くなったもの 22件/.test(await page.innerText("#selCount"))) problems.push(`④ ${role}：無くなった件数が出ない`);
+  if (role === "admin") {
+    const art = page.locator("#list article", { has: page.locator(".gonebox") }).first(); const title = await art.locator("h4").innerText();
+    await art.locator("details.edit > summary").click(); await art.locator('[data-f="url"]').fill("https://example.jp/new.html"); await art.locator("[data-save]").click(); await settle(page, 500);
+    const now = page.locator("#list article", { has: page.locator("h4", { hasText: title }) }).first();
+    if (await now.locator(".gonebox").count() || await now.locator('a[href="https://example.jp/new.html"]').count() !== 1) problems.push("④ admin：URL を入れ替えても公募ページのリンクに戻らない");
+  } else if (await page.locator('#list [data-f="url"]').count()) problems.push("④ partner：公募ページの URL を直す欄が出ている");
+  if (process.env.SHOT_DIR) await page.locator("#list article", { has: page.locator(".gonebox") }).first().screenshot({ path: join(process.env.SHOT_DIR, `gone-${role}.png`) });
+  opened++;
   await page.click('[data-mview="cal"]'); await page.click('#cal [data-m="1"]'); await settle(page, 300);
   if (!(await page.locator('[data-mv="table"]:not([hidden]) #tbody tr').count())) problems.push(`④ ${role} › 公募カレンダー：月を押しても一覧に出ない`);
   await page.click("#monClear"); await page.click('[data-mview="map"]'); await settle(page, 400);

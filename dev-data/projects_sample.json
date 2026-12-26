@@ -1,5 +1,7 @@
 {
  "note": "画面確認用の架空サンプル（本番には入れない）。報告書サンプルの「サンプル食品株式会社」に合わせた。",
+ "mnotes": [{"project_id": "pjs1", "month": "2026-12", "issues": "店頭の価格が、近い商品の1.3倍になる\n使い方が伝わらないと手に取られない", "decided": "使い方の写真を営業資料の1枚目に入れる", "updated_at": "2026-12-20T03:00:00Z"}],
+ "dchecks": [{"project_id": "pjs1", "side": "SandBoxConnections", "items": ["answer", "issue", "source", "terms", "private"], "note": "3枚目の価格は、企業の返事が来たら差し替える", "updated_at": "2026-12-24T03:00:00Z"}],
  "projects": [
   {
    "id": "pjs1",

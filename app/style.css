@@ -83,6 +83,9 @@ summary{cursor:pointer;font-weight:900;font-size:18px;min-height:44px;display:fl
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:10px}
 .form .wide{grid-column:1/-1}
 .note{font-size:14px;color:var(--sub)}
+/* 公募ページが無くなった案件（v37） */
+.gonebox{font-size:14px;line-height:1.6;color:var(--sub)}.gonebox b{color:var(--ink)}
+.golinks{display:flex;flex-wrap:wrap;gap:2px 16px}.golinks a{display:inline-flex;align-items:center;min-height:32px}
 .foot{font-size:14px;color:var(--sub);border-top:1px solid var(--line)}
 .foot p{margin:4px 0;max-width:90ch}
 @media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}.panel{max-height:none}.list{max-height:620px}}
@@ -202,6 +205,19 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .btn.primary{background:var(--ink);color:var(--bg)}
 .btn.ghost{border-color:var(--line);color:var(--sub);font-weight:500}
 .kpi b{display:block;font-size:26px;line-height:1.2}
+/* 月1回の共有・納品前の確認（v38） */
+.monbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.monbar h2{margin:0;font-size:26px}.monbar [data-moncopy]{margin-left:auto}.monbar .btn:disabled{opacity:.35;cursor:default}
+.moncard{border:2px solid var(--ink);border-radius:14px;background:var(--card);padding:16px 18px;margin:16px 0}
+.moncard header{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.moncard h3{margin:0;font-size:20px}.moncard header .btn{margin-left:auto}
+.monnum{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}
+.monnum>div{background:var(--panel);border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.45}.monnum small{display:block;color:var(--sub)}.monnum b{display:block;font-size:26px;line-height:1.25}.monnum em{font-style:normal;font-weight:900;color:var(--mag)}.monnum .late{outline:2px solid var(--mag)}
+.moncols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px 20px;margin:10px 0}
+.moncols h4{margin:0 0 4px;font-size:15px}.moncols ul{margin:0;padding-left:1.2em}.moncols li{margin:4px 0;line-height:1.5}.moncols li small{display:block;color:var(--sub)}.moncols li.late,.moncols li.due7{border:0;padding:0;background:none}.moncols li.late b{color:var(--mag)}.moncols textarea{width:100%}
+.monask{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:8px;align-items:end;border-top:1.5px dashed var(--line);padding-top:10px}
+.mondlv{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:12px}
+.dlvs{display:inline-block;border:1.5px solid var(--mag);color:var(--mag);border-radius:999px;padding:1px 10px;font-size:13px;font-weight:700}.dlvs.ok{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.dlvc{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px}.dlvc h3{margin:0 0 8px;font-size:17px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}.dlvc .chk{display:flex;gap:8px;align-items:flex-start;padding:7px 0;line-height:1.5}.dlvc .chk input{width:20px;height:20px;flex:none;margin-top:2px}
+@media(max-width:640px){.monask{grid-template-columns:1fr 1fr}.monask label:first-child,.monask .btn{grid-column:1/-1}.monbar [data-moncopy]{margin-left:0;width:100%}}
 .kanban{display:grid;grid-template-columns:repeat(4,minmax(220px,1fr));gap:12px;overflow-x:auto;padding-bottom:6px}
 .kanban .col{background:var(--panel);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:10px;min-height:120px}
 .kanban h3{font-size:15px;margin:2px 4px;display:flex;justify-content:space-between}

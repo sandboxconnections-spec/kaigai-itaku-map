@@ -18,6 +18,7 @@
 | 担当者とメモ | 担当者（メンバーから選ぶ）、締切日、メモ（メンバーだけが見られる） |
 | 締切の通知 | 「検討中」「応募予定」の案件を、締切の7・3・1日前と当日の朝8時にメール |
 | 公募の定期チェック | 登録した公募ページを巡回し、新しいリンクを「新着候補」に入れる（12〜4月は毎週月曜、5〜11月は毎月1日） |
+| 公募ページの確かめ | 定期チェックと一緒に、登録済みの案件の公募ページを開き、無くなっていたら（404・410）画面に「無くなっている」と出す（v37） |
 | 案件の追加 | 手入力、または新着候補から「採用して追加」 |
 | 海外展示会マップ | 業態と商品を入れると、ジェトロの展示会・商談会（全件）と出展支援の見本市を合う順に世界地図と一覧で出す |
 | 海外インポーター | ジェトロの参加バイヤー一覧＋社内で追加した企業を、品目・国・業種で検索。状況・担当・メモを残せる。外部データベースへの検索リンク付き |
@@ -123,8 +124,24 @@ scripts/
 
 - 元データは `scripts/fairs/build_fairs.py` に書いてある（ジェトロ「出展支援する展示会（年間予定）」、農林水産食品部の出品案内の有望商品、2027年度海外見本市計画、イベント情報の出展募集ページ）。
 - 展示会を足すときは `F` に1行足し、都市が新しければ `CITY` に緯度経度を足して `python3 scripts/fairs/build_fairs.py` を実行し、`app/data/fairs.json` を push する。
+- 公募ページが無くなった案件（v37）：役所のページは年度替わりなどで消える。`scripts/check_links.mjs` が確かめ、`cases.link_state` に書く。混雑や自動の確認を断るサイトは「無い」と決めず、前の記録を残す。画面は無くなったものだけ「同じ公募を検索する」「当時の写しを探す」を出し、SBC は「担当・締切・メモ・公募ページ」で新しい URL に入れ替えられる（入れ替えると状態は空に戻る）。検索の欄に「リンク切れ」と入れると、無くなったものだけ出る
+  - 本番に流す手順（中村さんが承認してから・この順で）：`supabase/checks/v37_prod_status.sql`（読むだけ）→ `supabase/v37_case_links.sql` → もう一度 `v37_prod_status.sql`（3つとも「ある」・案件の件数が前と同じ）→ GitHub Actions「公募の定期チェック」を1回手で動かす。v36 と順番が前後してもよい
+  - 流すまでは、今までどおりリンクを出す。戻すとき：`drop trigger trg_cases_link_reset on public.cases; alter table public.cases drop column link_state, drop column link_checked_at;`
+  - 試験：`supabase/checks/v37_check.sql`（手元の DB）・`node supabase/checks/check_links_check.mjs`・`scripts/smoke.mjs`。鍵なしで見本の URL を確かめる：`node scripts/check_links.mjs --dry-run`
 - 定期チェックはジェトロのイベント情報から「出展募集」の展示会も拾い、新着候補に入れる（ジェトロのサイトが GitHub Actions から読めるかは要確認）。
 - 世界地図は Natural Earth（world-atlas 110m）を Natural Earth I 図法で描いている。ジェトロの見本市データベース（J-messe）は、2026年11月時点でジェトロのサイトが暫定運用中で開けなかった。
+
+
+## v38：月1回の共有と、納品前の確認
+
+- 参加企業の「月1回の共有」：調査中の企業を、遅れている順に1画面に並べる（進み具合・その月の記録・分かったこと・確認事項・次にやること）。日本エージェンシーとの月1回の打ち合わせで見せる。金額・学生の名前・社内の「今日の確認」は出さない
+- 手で書くのは「見つかった課題」と「会議で決まったこと」だけ（`month_notes`・調査と月で1行）。もう少し調べたいことは、その場で確認事項に足せる。「会議のあとに送る文をコピー」で文にできる
+- 「納品前の確認」：企業に出す前に、SandBoxConnections と日本エージェンシーが同じ5つを見る（`delivery_checks`・会社ごとに1行）。付けられるのは自分の会社の欄だけ（DB でも断る）。そろわないまま「納品完了」にすると1回止めて知らせる（もう一度押せば進める）
+- 決まりは `app/monthly.js`（並び・遅れ・文）と `app/delivery.js`（確認の5つ）。5つを変えるときは DB の `delivery_items_ok` も同じにする（試験で確かめる）
+- 本番に流す手順（中村さんが承認してから・この順で）：`supabase/checks/v38_prod_status.sql`（読むだけ）→ `supabase/v38_share_and_delivery.sql` → もう一度 `v38_prod_status.sql`（表2つ「ある・RLS on」・決まり 4・ログインなしの権限「なし」・調査の件数が前と同じ）。v36・v37 と順番が前後してもよい
+- 流すまで：「月1回の共有」は見られるが、メモの欄と「納品前の確認」は出ない
+- 戻すとき：`drop table public.month_notes, public.delivery_checks;`（書いたメモと確認は消える）と `drop function public.my_delivery_side(), public.delivery_items_ok(text[]), public.share_touch();`
+- 試験：`supabase/checks/v38_check.sql`（手元の DB で23項目）・`node supabase/checks/monthly_check.mjs`（9本）・`scripts/smoke.mjs`
 
 ## v2（2026年11月28日）：全ページをメンバー限定に
 

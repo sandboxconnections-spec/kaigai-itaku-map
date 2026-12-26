@@ -1,0 +1,23 @@
+# 公募ページのリンクの確かめ（読むだけ）：見本の公募データの URL を1回ずつ開き、無くなったページをログに出す
+# 鍵は使わない。本番のデータベースには書かない（本番の記録は crawl.yml の中で行う）
+name: リンクの確かめ
+
+on:
+  push:
+    branches-ignore: [main]
+    paths: ["scripts/check_links.mjs"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/check_links.mjs --dry-run
