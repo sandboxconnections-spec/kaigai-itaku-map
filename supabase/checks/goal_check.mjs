@@ -36,6 +36,8 @@ ok(reverse(2, { high: 40, deal: 50 }) === null && reverse(0, { high: 1, deal: 1,
 // 情報の質
 ok(quality({ kind: 'インタビュー', respondent: '30代女性・会社員', findings: '減塩の調味料を探しているが、店に少ない', quotes: '体に気をつけているから、毎週使いたい' }).usable, 'そろった聞き取りは「そのまま使える」');
 const q = quality({ kind: 'インタビュー', findings: 'おいしい' }); ok(q.state === 'ng' && q.lack.map((x) => x.id).join() === 'who,found,word,why' && /相手の属性/.test(backNote(q)), '短い聞き取りは、足りないものと直し方が出る');
+const why = (t) => !quality({ kind: 'インタビュー', findings: t }).lack.some((x) => x.id === 'why');
+ok(!['辛い料理に合うか分からない', '使い方がわからない', '日本の商品が棚にならぶ', 'かならず見る', '試食をためした', 'からだに塗る'].some(why) && ['安いから買う', '体によいので選ぶ', '家族のために買う', '150バーツなら買う', '説明があれば買う', '小さかったら試す', '体に良いからだと言った', '前に食べたため選んだ'].every(why), '理由・条件の見分け：「分からない」「ならぶ」などを理由に数えない');
 ok(quality({ kind: '机上調査', findings: '【AIとの会話の記録】AIの回答は出典にしません。確かめられたものだけを「事実」とします。\n市場は3年で1.4倍に増えているとのことです' }).lack.some((x) => x.id === 'source'), 'AI の答えだけでは、出どころがあることにしない');
 ok(qualityObs({ product_name: 'ポン酢', price: 189, store: '店' }).usable && !qualityObs({ product_name: 'ポン酢', price: 0, store: '' }).usable, '値札の写真：商品名・価格・お店');
 ok(quality({ kind: '知らない種類', findings: 'x' }).state === 'near' && summary([], []).rate === null && Object.keys(NEED).length === 5, '知らない種類・0件でも落ちない');

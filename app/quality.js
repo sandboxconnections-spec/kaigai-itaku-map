@@ -4,7 +4,7 @@
 const t = (v) => String(v ?? '').trim();
 const both = (r) => `${t(r.findings)}\n${t(r.quotes)}`;
 const long = (v, n = 10) => t(v).replace(/^【.*?】.*$/m, '').replace(/\s/g, '').length >= n;
-const WHY = /(から|ので|ため|理由|なぜなら|れば|たら|なら|because|since|if )/i;
+const WHY = /((?<![分わ])から(?!だ[をがにのは])|ので|ため(?![しす])|理由|なぜなら|れば|たら(?!し|な)|なら(?![ぶべびんずな])|\bbecause\b|\bsince\b|\bif\b)/i;   // 「分からない」「ためし」「ならぶ」は理由に数えない
 const SOURCE = /https?:\/\/|出典|出所|出どころ|ジェトロ|JETRO|統計|白書|省[のが、）)]|局[のが、）)]|FDA/i;
 const NUM = /[0-9０-９]/;
 
