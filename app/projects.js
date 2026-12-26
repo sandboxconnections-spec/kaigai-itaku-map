@@ -4,11 +4,11 @@ import { esc, loadWorld, drawWorld, wirePins } from './worldmap.js';
 import { surveyBoxHtml, openSurveyEditor, downloadCsv } from './surveys.js';
 import { assemble, openReport } from './report.js';
 import { openShares } from './shares.js';
+import { monthRow, monthSort, monthText, monthLabel, shiftMonth, recDay } from './monthly.js';
+import { SIDES2, DITEMS, rowOf, sideDone, waiting, finishNote, stateText } from './delivery.js';
 import { curFY, norm, groupByCompany, surveyLabel, pickerHtml } from './company_pick.js';
 import { VENUES, INTEREST, COND, NEXT, CONSENT, cleanMeeting, meetingSummary } from './meeting.js';
 import { hasContact } from './contacts.js';
-import { monthRow, monthSort, monthText, monthLabel, shiftMonth, recDay } from './monthly.js';
-import { SIDES2, DITEMS, rowOf, sideDone, waiting, finishNote, stateText } from './delivery.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const LEAD = ['問い合わせ', '個別相談', '提案・見積', '契約'];
@@ -150,11 +150,11 @@ const db = {
       let d = null; try { d = JSON.parse(localStorage.getItem(LSK)); } catch { /* なし */ }
       if (!d) d = await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({ projects: [], steps: [], tasks: [] }));
       Object.assign(P, { projects: d.projects, steps: d.steps, tasks: d.tasks, plan: d.plan || [], records: d.records || [], costs: d.costs || [], obs: d.obs || [], surveys: d.surveys || [], sresp: d.sresp || [] });
-      P.shareReady = true; P.mnotes = d.mnotes || []; P.dchecks = d.dchecks || [];
       P.svReady = true;
       P.companies = d.companies || (await fetch('data/companies_sample.json').then((r) => r.json()).catch(() => ({}))).companies || [];
       if (!P.overviews.length) P.overviews = d.overviews || (await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({}))).overviews || [];
       P.gapStu = 1;   // デモ：報告が途絶えた学生（架空）
+      P.shareReady = true; P.mnotes = d.mnotes || []; P.dchecks = d.dchecks || [];
       if (!P.ritems.length) P.ritems = d.ritems || RITEMS_DEMO.map((x) => ({ ...x }));
       P.riReady = true;
       // デモ：担当学生（架空）。学生Aだけ通知がオン
@@ -506,13 +506,13 @@ function nudgeItems() {
   const unchecked = P.records.filter((r) => r.status === '未確認' && runIds.has(r.project_id)).length;
   const back = P.records.filter((r) => r.status === '差し戻し' && runIds.has(r.project_id)).length;
   const late = P.tasks.filter((t) => runIds.has(t.project_id) && dueCls(t) === 'late').length;
+  const dlv = P.shareReady ? P.projects.filter((p) => p.stage === 'STEP5' && !sideDone(rowOf(P.dchecks, p.id, mySide()))) : [];
   const weekAgo = addDays(today(), -7);
   const quiet = P.projects.filter((p) => ['STEP3', 'STEP4'].includes(p.stage) && planOf(p.id).length && !recsOf(p.id).some((r) => (r.recorded_on || (r.created_at || '').slice(0, 10)) >= weekAgo));
   const noplan = P.projects.filter((p) => ['STEP2', 'STEP3', 'STEP4'].includes(p.stage) && !planOf(p.id).length);
   const asLateN = P.asReady ? P.assigns.filter(asLate) : [];
   const rgap = P.riReady ? P.projects.filter((p) => ['STEP3', 'STEP4'].includes(p.stage) && planOf(p.id).length && meterOf(p.id).some((x) => x.state === 'empty' && !x.task)) : [];
   const inn = P.ctx.internal();
-  const dlv = P.shareReady ? P.projects.filter((p) => p.stage === 'STEP5' && !sideDone(rowOf(P.dchecks, p.id, mySide()))) : [];
   return [
     unchecked && { nd: 'unchecked', n: unchecked, unit: '件', label: '確認待ちの記録' },
     back && { nd: 'back', n: back, unit: '件', label: '差し戻し中（学生が修正中）' },
