@@ -183,6 +183,16 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
   - 戻すとき：Edge Function は前の版を貼り直す。表は中身が空のうちなら `drop table public.ec_fields, public.ec_copies, public.ec_items;`（中身があるときは消さずに相談）
 - 試験：`supabase/checks/v35_check.sql`（手元の DB で22項目）、`supabase/checks/ocr_ec_check.ts`（偽物の AI で11本）、`scripts/smoke.mjs`（デモで EC の3画面・文言の案・下書きを押す）
 
+## v36：調査の型（売り込み型・現地化型・見極め型）
+
+- 中身は `app/mkt_types.js` だけに書く（計画・聞き方・まとめ方・聞き取り票のひな形・報告書の結論の書き方）。社内ツールと学生アプリが同じものを読む。直すときはここだけ直す
+- 参加企業の「編集する」→「調査の型」：最初の確認5つに答えると、すすめる型が出る。商品が決まっていないうちは型をすすめない。規制・関税と企業の担当者が「まだ」なら、確認事項に入れられる
+- 型を選ぶと変わる所：調査計画のボタン、仮説の書き方、聞き取り票のひな形、「報告書の埋まり具合」で先に出す項目（数え方は変えない。企業向けの進捗ページは15項目のまま）、報告書の結論の書き方、学生の課題の「聞くこと・まとめ方」（課題の文を直したときは、種類に合う共通のもの）
+- `supabase/v36_survey_types.sql` を v35 のあとに一度実行する（何度流しても同じ結果）。`projects` に列を2つ足すだけ。流すまでは、型の欄は出ず、これまでどおり動く
+- 本番に流す手順（中村さんが承認してから・この順で）：`supabase/checks/v36_prod_status.sql`（読むだけ）→ `supabase/v36_survey_types.sql` → もう一度 `v36_prod_status.sql`（列2つが「ある」・決まり 2・調査の件数が前と同じ）
+- 戻すとき：`alter table public.projects drop column survey_type, drop column type_check;`（選んだ型と答えは消える）
+- 試験：`supabase/checks/v36_check.sql`（手元の DB で10項目）、`node supabase/checks/mkt_types_check.mjs`（10本）、`scripts/smoke.mjs`
+
 ## v4：案件ボード・見込み客（日本エージェンシーと共同）
 
 - `supabase/v4_projects.sql` を v3 のあとに一度実行する。

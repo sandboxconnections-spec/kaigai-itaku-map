@@ -745,3 +745,25 @@ dialog.find{max-width:720px}
 @media (max-width:760px){.mfil .wrap{grid-template-columns:1fr}}
 .stviews{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.stviews .chip{font-weight:700;min-height:44px;padding:6px 16px}
 @media (max-width:760px){.findBtn{padding:4px 12px;min-height:40px}.find #fdQ{font-size:16px}}
+
+/* 調査の型（v36） */
+.mkt3{margin:-8px 0 22px;border:1.5px solid var(--line);border-radius:12px;padding:10px 14px}
+.mkt3 summary,.rmrest summary{cursor:pointer;font-weight:900}
+.mkt3 summary span{font-weight:500;font-size:14px;color:var(--sub);margin-left:10px}
+.mktgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px;margin:10px 0}
+.mktc{background:var(--panel);border-radius:12px;padding:12px 14px}
+.mktc h4{margin:0 0 4px;font-size:18px}.mktc p{margin:6px 0;font-size:14px}.mktc p b{display:block;font-size:12px;color:var(--sub)}.mktc .g,.mktpick .g{font-weight:700}
+.mktflow{list-style:none;margin:8px 0;padding:0;display:grid;gap:4px}
+.mktflow li{display:grid;grid-template-columns:52px 44px 1fr;gap:8px;align-items:baseline;border-left:5px solid var(--c0);padding:2px 0 2px 8px;font-size:13.5px;line-height:1.45}
+.mktflow li.s1{border-color:var(--s1)}.mktflow li.s2{border-color:var(--s2)}.mktflow li.s3{border-color:var(--s3)}.mktflow li.s4{border-color:var(--s4)}.mktflow li.s5{border-color:var(--s5)}
+.mktflow small{color:var(--sub)}.mktflow b{font-weight:900}
+.tag.mkt{background:var(--ink);color:var(--bg)}.rt{display:block;margin:4px 0}
+.mktline{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.mktpick{border:1.5px solid var(--line);border-radius:12px;padding:10px 14px;margin:0}
+.mktpick legend{font-weight:900;padding:0 6px}
+.mktq{display:grid;gap:8px}.mktq>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;font-size:15px}
+.mktq .opts{display:flex;flex-wrap:wrap;gap:4px 14px}.mktq label{display:inline-flex;gap:6px;align-items:center;min-height:32px}.mktq input{width:auto}
+#pjTypeHint{margin:10px 0;padding:8px 12px;background:var(--panel);border-radius:8px;font-size:14px}#pjTypeHint.warnline{outline:2px solid var(--mag)}
+.mktend{background:var(--panel);border-radius:10px;padding:10px 14px}.mktend b{display:block}
+.rmrest{margin-top:10px}
+@media(max-width:640px){.mktq>div{grid-template-columns:1fr}}

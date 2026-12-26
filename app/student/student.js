@@ -11,6 +11,7 @@ import { activityHtml, esText, aiMarkdown, openPortfolio, demoLog, REFL } from '
 import { noticeCard, NOTICE_CSS } from '../notice_card.js';
 import { VENUES, INTEREST, INTEREST_HINT, COND, NEXT, CONSENT, hasMeeting } from '../meeting.js';
 import { willMask } from '../contacts.js';
+import { guideFor, TALK_RULES } from '../mkt_types.js';
 import { saveDraft, loadDraft, clearDraft, draftHasContent } from './draft.js';
 const CFG = window.APP_CONFIG || {};
 // ?demo を付けると、本番の設定があっても見本のデータだけで動く（本番のデータには触れない）
@@ -42,7 +43,7 @@ const demo = {
   subs: [],
   tasks: [
     { seq: 1, task_key: 'learning', project_id: null, client_name: '', kind: '前提知識', target: '', topic: '学習キットを読み、要点を話して提出する', goal: 1, record_count: 1, status: '確認済み', review_note: '', is_current: false },
-    { seq: 2, task_key: 'rpD1', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: '机上調査', target: '', topic: '市場の大きさ・規制・競合を、公開の統計とジェトロの情報で確かめる', goal: 3, record_count: 1, status: '取り組み中', review_note: '', is_current: true },
+    { seq: 2, task_key: 'rpD1', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: '机上調査', target: '', topic: '輸入の決まり・表示・関税を、いちばん先に確かめる', goal: 2, record_count: 1, status: '取り組み中', review_note: '', is_current: true },
     { seq: 3, task_key: 'rpD3', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: 'インタビュー', target: '消費者', topic: '使う場面・買う理由・払ってよい価格を聞く', goal: 5, record_count: 0, status: '未開放', review_note: '', is_current: false },
     { seq: 4, task_key: 'rpD2', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: '店頭調査', target: '小売店・バイヤー', topic: '同じ分野の日本の商品と現地の商品の、売場・価格・輸入者を記録する', goal: 5, record_count: 0, status: '未開放', review_note: '', is_current: false },
     { seq: 5, task_key: 'rpD4', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: '打ち合わせ', target: '小売店・バイヤー', topic: '小売店の仕入れの担当に見本を見せ、取り扱いの条件と次の一歩を聞く', goal: 3, record_count: 0, status: '未開放', review_note: '', is_current: false },
@@ -432,6 +433,13 @@ function pastReports() {
 const currentTask = () => (S.forceTask && S.tasks.find((t) => t.task_key === S.forceTask)) || S.tasks.find((t) => t.is_current);
 const openAssigns = () => S.assigns.filter((a) => a.status === '出した');
 const asDays = (a) => daysTo(a.due_on);
+// 課題ごとの聞き方・まとめ方（調査の型・mkt_types.js）。まとめと前提知識には出さない
+function guideHtml(t) {
+  const g = guideFor(t); if (!g) return '';
+  return `<details class="mat howto" open><summary>聞くこと・見ること</summary><ol>${g.ask.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></details>
+    <details class="mat howto"><summary>まとめ方</summary><p>${esc(g.sum)}</p></details>
+    ${['インタビュー', '打ち合わせ'].includes(t.kind) ? `<details class="mat howto"><summary>聞くときの3つの約束</summary><ul>${TALK_RULES.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}`;
+}
 function tasksHtml() {
   if (!S.tasks.length) return '';
   const done = S.tasks.filter((t) => t.status === '確認済み');
@@ -452,6 +460,7 @@ function tasksHtml() {
       ${cur.status === '差し戻し' && cur.review_note ? `<p class="back"><b>差し戻しの理由：</b>${esc(cur.review_note)}</p>` : ''}
       ${cur.status === '提出済み' ? '<p class="note">提出済みです。運営が確認すると、次の課題が開きます。</p>' : ''}
       ${!isLearning && cur.status !== '提出済み' ? `<button type="button" class="btn primary" data-task="${esc(cur.task_key)}"${canSubmit ? '' : ' disabled'}>この課題を提出する</button>${canSubmit || isSummary ? '' : '<span class="note">記録を1件以上入れると提出できます。</span>'}` : ''}
+      ${guideHtml(cur)}
     </div>`;
   }
   return `<section class="card" id="taskCard">

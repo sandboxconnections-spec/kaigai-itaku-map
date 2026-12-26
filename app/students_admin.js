@@ -1,5 +1,6 @@
 // 学生（CrossBorder for Student の運営）— SandBoxConnections（admin）だけが見るタブ
 // 指示書 v1.1 段階3：S-2 ログイン番号の発行・初期化／C-1 毎朝の活動報告（録音は運営だけが聞ける）／C-2 帰国日と締切・遅れ／C-3 調査課題の確認／C-4 出張申請の承認・差し戻し／C-6 学習キット／C-7 学生の記録（録音・写真・位置の地図）
+import { typeOf } from './mkt_types.js';
 import { esc } from './worldmap.js';
 import { mountNotices } from './notices_admin.js';
 import { curFY, groupByCompany, surveyLabel } from './company_pick.js';
@@ -135,6 +136,13 @@ const db = {
     const { data, error } = await ST.ctx.sb.storage.from(bucket).createSignedUrl(path, 600);
     if (error) throw new Error(error.message);
     return data.signedUrl;
+  },
+  // 調査の型（v36）があれば、標準の計画の代わりに型の計画を入れる。列が無いとき・型が未定のときは null
+  async typeOfProject(pid) { if (ST.ctx.demo) return null; const { data, error } = await ST.ctx.sb.from('projects').select('survey_type').eq('id', pid).maybeSingle(); return error ? null : typeOf(data); },
+  async applyType(pid, ty) {
+    const sb = ST.ctx.sb; const have = await sb.from('research_plan_items').select('id').eq('project_id', pid).limit(1); if (have.error) throw new Error(have.error.message); if (have.data.length) return 0;
+    const { error } = await sb.from('research_plan_items').insert(ty.plan.map((x, i) => ({ project_id: pid, step: x.step, kind: x.kind, target: x.target, topic: x.topic, goal: x.goal, sort: i }))); if (error) throw new Error(error.message);
+    return ty.plan.length;
   },
   async rpc(name, args) {
     if (ST.ctx.demo) return 4;
@@ -474,7 +482,7 @@ async function onClick(e) {
       return;
     }
     if (t.dataset.taskstu) { ST.taskSid = t.dataset.taskstu; await db.loadDetail(ST.taskSid); render(); $('#stTask .tdetail')?.scrollIntoView({ block: 'start' }); return; }
-    if (t.dataset.applyplan) { const n = await db.rpc('apply_plan_template', { p_project_id: t.dataset.applyplan }); ST.planCount[t.dataset.applyplan] = n || 1; if (!ST.ctx.demo) await db.loadTasks(); render(); msg(`標準の調査計画を${n}件入れた。`); return; }
+    if (t.dataset.applyplan) { const pid = t.dataset.applyplan; const ty = await db.typeOfProject(pid); const n = ty ? await db.applyType(pid, ty) : await db.rpc('apply_plan_template', { p_project_id: pid }); ST.planCount[t.dataset.applyplan] = n || 1; if (!ST.ctx.demo) await db.loadTasks(); render(); msg(`${ty ? `${ty.id}の` : '標準の'}調査計画を${n}件入れた。`); return; }
     const ta = t.closest('[data-tripid]');
     if (ta && (t.hasAttribute('data-tripok') || t.hasAttribute('data-tripng'))) {
       const ok = t.hasAttribute('data-tripok'); const note = ta.querySelector('.tripNote').value.trim();

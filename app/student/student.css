@@ -359,3 +359,6 @@ html[data-fontsize="l"] body{zoom:1.12}html[data-fontsize="xl"] body{zoom:1.25}
 /* 送っていない下書き */
 .draftnote{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#FFF7E0;border-color:#F2D27A}
 .draftnote p{margin:0;font-size:13.5px}
+
+/* 課題の聞き方・まとめ方（調査の型） */
+.howto ol,.howto ul{margin:8px 0 4px;padding-left:1.4em}.howto li{margin:6px 0;line-height:1.6}.howto p{margin:8px 0 4px}

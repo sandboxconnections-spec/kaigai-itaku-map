@@ -22,7 +22,15 @@
    "start_date": "2026-08-01",
    "note": "",
    "company_id": "cs4",
-   "fiscal_year": 2026
+   "fiscal_year": 2026,
+   "survey_type": "売り込み型",
+   "type_check": {
+    "product": "yes",
+    "go": "yes",
+    "fit": "yes",
+    "rule": "yes",
+    "owner": "yes"
+   }
   },
   {
    "id": "pjs2",
@@ -123,7 +131,15 @@
    "amount_man": 100,
    "sales_org": "SandBoxConnections",
    "research_owner": "中村",
-   "note": "同じ企業の、年度・国ちがいの調査（架空）"
+   "note": "同じ企業の、年度・国ちがいの調査（架空）",
+   "survey_type": "現地化型",
+   "type_check": {
+    "product": "yes",
+    "go": "yes",
+    "fit": "no",
+    "rule": "no",
+    "owner": "yes"
+   }
   },
   {
    "id": "pjs7",

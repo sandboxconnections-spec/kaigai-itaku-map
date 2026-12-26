@@ -18,6 +18,7 @@ writeFileSync(join(site, "config.js"), "// 確かめ用：空＝デモモード\
 for (const f of readdirSync(join(ROOT, "dev-data"))) cpSync(join(ROOT, "dev-data", f), join(site, "data", f));
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon" };
+const shot = async (page, name) => { if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, `${name}.png`), fullPage: true }); };
 const server = createServer((req, res) => {
   let p = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^(\.\.[/\\])+/, "");
   let file = join(site, p);
@@ -123,6 +124,33 @@ for (const role of ["admin", "partner"]) {
     await page.click('[data-ecv="fill"]');
     if (!(await page.locator('[data-ec="csv"]').isDisabled())) problems.push("④ admin › EC：確かめる前なのに書き出せる");
     // 長い画面を分けた所：切り替えを全部押し、1つだけ出ることと、打ちかけの文字が残ることを見る
+    // 調査の型（v36）：最初の確認 → すすめる型 → 確認事項 → 型の計画 → 保存 → 調査の記録
+    page.here = "④ admin › 調査の型";
+    await goTab("cases", "projects");
+    if ((await page.locator(".mkt3 .mktc").count()) !== 3) problems.push("④ admin › 参加企業：調査の型が3つ出ない");
+    if (!/調査の型がまだ/.test(await page.innerText("#viewProjects"))) problems.push("④ admin › 参加企業：型が未定の企業のお知らせが出ない");
+    await page.evaluate(() => { document.querySelector(".mkt3").open = true; }); await shot(page, "types");
+    const openEd = async () => { await page.locator('[data-plan="pjs2"]').first().click(); await settle(page, 400); };
+    await page.click('.pviews [data-pview="steps"]'); await settle(page, 300); await openEd();
+    const gate = (k, v) => page.check(`#pjTypeBox input[name="gt_${k}"][value="${v}"]`);
+    await gate("product", "no"); await gate("go", "yes"); await gate("fit", "yes");
+    if (!/まだ型に入れない/.test(await page.innerText("#pjTypeHint")) || (await page.locator("[data-tyuse]").count())) problems.push("④ 調査の型：商品が未定なのに型をすすめている");
+    await gate("product", "yes"); await gate("go", "no"); await gate("rule", "no"); await gate("owner", "yes");
+    if (!/すすめる型：見極め型/.test(await page.innerText("#pjTypeHint"))) problems.push("④ 調査の型：行くか未定なのに見極め型をすすめない");
+    await page.click("[data-tytask]"); await settle(page, 300);
+    if (!/確認事項に入っている/.test(await page.innerText("#pjTypeHint"))) problems.push("④ 調査の型：確認事項に入らない");
+    await page.click("[data-tyuse]"); await shot(page, "type-editor");
+    if ((await page.innerText("#pjStdPlan")) !== "見極め型の計画を入れる") problems.push("④ 調査の型：計画のボタンが型の名前にならない");
+    await page.click("#pjStdPlan"); await settle(page, 400);
+    const nPlan = await page.locator("#pjRPlan tr[data-pi]").count(); if (nPlan !== 6) problems.push(`④ 調査の型：見極め型の計画が ${nPlan} 行（6 のはず）`);
+    await page.click("#pjSave"); await settle(page, 500);
+    await page.locator('[data-recpid="pjs2"]').first().click(); await settle(page, 500); await openEd();
+    if ((await page.inputValue("#pjType")) !== "見極め型" || !(await page.isChecked('#pjTypeBox input[name="gt_go"][value="no"]'))) problems.push("④ 調査の型：保存して開きなおすと消えている");
+    await page.locator("#dProject .dhead button").click(); await settle(page, 300); await shot(page, "type-records");
+    if (!/見極め型で要るもの/.test(await page.innerText(".rmeter")) || (await page.locator(".rmeter > .rmgrid .rmi").count()) !== 7 || (await page.locator(".rmrest .rmi").count()) !== 8) problems.push("④ 調査の型：報告書の項目が、型で要る7つと後回し8つに分かれない");
+    await page.click('[data-svnew="pjs2"]'); await settle(page, 300); await page.click("[data-qtpl]"); await settle(page, 300);
+    if (!/最近1年で/.test(await page.inputValue("#dSurvey .qJa >> nth=0"))) problems.push("④ 調査の型：聞き取り票のひな形が型のものにならない");
+    await page.locator("#dSurvey [data-svclose]").first().click(); await settle(page, 200); opened += 4;
     page.here = "④ admin › 学生の切り替え";
     await goTab("stu", "students");
     for (const v of ["who", "learn", "notice", "day"]) {
@@ -195,6 +223,9 @@ for (const role of ["admin", "partner"]) {
     await settle(page);
     opened++;
   }
+  page.here = "③ 課題の聞き方・まとめ方";
+  { let ok = false; for (const t of await page.$$eval("#tabbar [data-tab]", (els) => els.map((e) => e.dataset.tab))) { await page.click(`#tabbar [data-tab="${t}"]`); await settle(page, 400); if (await page.locator("#taskCard .howto").count()) { ok = /輸入できるか/.test(await page.innerText("#taskCard")); await shot(page, "student-task"); break; } }
+    if (!ok) problems.push("③：いま取り組む課題に、型の「聞くこと・見ること」が出ない"); opened++; }
   page.here = "③ アカウント";
   await page.click("#acct");
   await settle(page);

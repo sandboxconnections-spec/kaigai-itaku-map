@@ -4,6 +4,7 @@
 import { esc } from './worldmap.js';
 import { hasContact } from './contacts.js';
 import { PAGES, MARKS, buildReport, fileNameOf, statusOf } from './report_ku.js';
+import { typeOf } from './mkt_types.js';
 import { renderReport } from './report_ku_pptx.js';
 import { pptxBlob } from './zip_clean.js';
 
@@ -57,11 +58,12 @@ function paint(msg = '') {
     <h3 class="dsec">2. 写真を選ぶ</h3>
     <p class="note">報告書に使う写真：<b>${photos}</b>枚（店頭の競合商品のページに3枚まで入る）。${canEdit() ? '<button type="button" class="chip" data-rkphoto>写真を選ぶ</button> 選んだあとは「読み直す」。' : ''}</p>
     <h3 class="dsec">3. 文を直す</h3>
+    ${typeOf(R.project) ? `<p class="mktend"><b>${esc(typeOf(R.project).id)}の結論の書き方</b>${esc(typeOf(R.project).end)}<br><small>サマリーの1行目に書く。聞いた結果を並べず、分かった課題 → 根拠の数字 → 次にやること、の順にする。</small></p>` : ''}
     <div class="rkgrid">${pages.map(pageEd).join('')}</div>
     <h4>仮説3案（事前調査・Appendix A2）</h4>
     ${c.hypotheses.slice(0, 3).map((h, i) => `<div class="row rkh" data-hi="${i}"><label class="chk"><input type="radio" name="rkChosen" value="${i}"${h.chosen ? ' checked' : ''}${ro}> 選ぶ</label><input class="rkht" maxlength="120" placeholder="仮説${'ABC'[i]}：ねらう人・使う場面・価格" value="${esc(h.text || '')}"${ro}></div>`).join('')}
     <h4>仮説の検証（◯△× と根拠）</h4>
-    ${c.checks.slice(0, 4).map((x, i) => `<div class="row rkk" data-ki="${i}"><input class="rkki" maxlength="40" placeholder="要素（例：ねらう人）" value="${esc(x.item || '')}"${ro}><select class="rkkm"${ro}>${MARKS.map((k) => `<option${k === (x.mark || '△') ? ' selected' : ''}>${k}</option>`).join('')}</select><input class="rkkb" maxlength="80" placeholder="根拠（数字）" value="${esc(x.basis || '')}"${ro}></div>`).join('')}
+    ${c.checks.slice(0, 4).map((x, i) => `<div class="row rkk" data-ki="${i}"><input class="rkki" maxlength="40" placeholder="${esc(typeOf(R.project)?.checks[i] ? `例：${typeOf(R.project).checks[i]}` : '要素（例：ねらう人）')}" value="${esc(x.item || '')}"${ro}><select class="rkkm"${ro}>${MARKS.map((k) => `<option${k === (x.mark || '△') ? ' selected' : ''}>${k}</option>`).join('')}</select><input class="rkkb" maxlength="80" placeholder="根拠（数字）" value="${esc(x.basis || '')}"${ro}></div>`).join('')}
     <h4>確認事項（次のステップに入る。打ち合わせの「次の一歩」は自動で入る）</h4>
     ${c.todo.slice(0, 3).map((x, i) => `<div class="row rkt" data-ti="${i}"><input class="rktw" maxlength="40" placeholder="だれが" value="${esc(x.who || '')}"${ro}><input class="rkta" maxlength="120" placeholder="何を" value="${esc(x.what || '')}"${ro}><input class="rktd" type="date" value="${esc(x.due || '')}"${ro}></div>`).join('')}
     ${canEdit() ? `<h3 class="dsec">4. 書き出す</h3>

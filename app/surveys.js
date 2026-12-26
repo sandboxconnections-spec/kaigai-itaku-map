@@ -3,6 +3,7 @@
 import { esc } from './worldmap.js';
 import { hasContact } from './contacts.js';
 import { LANGS, TYPES, TEMPLATE, UI, CHARTS, chartOf, langOfCountry, optCount, optLabelJa, summarize, csvRows, toCsv } from './survey_core.js';
+import { typeOf } from './mkt_types.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const pct = (x) => `${Math.round(x * 100)}%`;
@@ -79,7 +80,7 @@ export function openSurveyEditor(opts) {
     const t = e.target;
     if (t.closest('[data-svclose]')) { d.close(); return; }
     if (t.closest('[data-qadd]')) { read(); E.s.questions.push({ id: nextId(), type: 'scale5', ja: '', local: '' }); paint(); return; }
-    if (t.closest('[data-qtpl]')) { read(); for (const x of TEMPLATE) E.s.questions.push({ id: nextId(), type: x.type, ja: x.ja, local: '', ...(x.options ? { options: x.options.map((o) => ({ ja: o, local: '' })) } : {}) }); paint('ひな形を入れた。「〇〇」は商品に合わせて直す。'); return; }
+    if (t.closest('[data-qtpl]')) { read(); for (const x of typeOf(project)?.survey || TEMPLATE) E.s.questions.push({ id: nextId(), type: x.type, ja: x.ja, local: '', ...(x.options ? { options: x.options.map((o) => ({ ja: o, local: '' })) } : {}) }); paint(`${typeOf(project) ? `${typeOf(project).id}の` : ''}ひな形を入れた。「〇〇」は商品に合わせて直す。`); return; }
     const del = t.closest('[data-qdel]'); if (del) { read(); E.s.questions.splice(+del.dataset.qdel, 1); paint(); return; }
     const up = t.closest('[data-qup]'); if (up) { read(); const i = +up.dataset.qup; [E.s.questions[i - 1], E.s.questions[i]] = [E.s.questions[i], E.s.questions[i - 1]]; paint(); return; }
     const tr = t.closest('[data-svtr],[data-svtrall]');
