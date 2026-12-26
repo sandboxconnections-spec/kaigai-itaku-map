@@ -156,7 +156,7 @@ scripts/
 - 調査の記録の一覧：1件ずつ「そのまま使える／あと1つ／足りない」を出し、差し戻すと理由の下書きが入る。「足りない記録だけ」で絞れる
 - 報告書（新しい型）：「数字から下書きを入れる」で、数えた数字と判定から、空いている所だけに文と◯△×を入れる（`app/report_fill.js`・決まりだけで作り AI は使わない）。人が書いた文は上書きしない。入れただけでは保存されず、確認済みにもならない。人数が少なく言い切れないものは、線に届いていても △
 - 本番に流す手順（中村さんが承認してから・この順で）：`supabase/checks/v39_prod_status.sql`（読むだけ）→ `supabase/v39_project_goals.sql` → もう一度 `v39_prod_status.sql`（表「ある・RLS on」・決まり 1・関数「ある」・ログインなしの権限「なし」・調査の件数が前と同じ）。v35 のあとならよい
-- 流すまで：「成果」の画面は準備がまだと出て、学生アプリの1文は出ない。情報の質（足りないものの表示）は、画面を出した時から動く
+- 流すまで：「成果」の切り替えと、学生アプリの1文は出ない。情報の質（足りないものの表示）は、画面を出した時から動く
 - 戻すとき：`drop table public.project_goals;` と `drop function public.my_research_purpose(), public.goal_touch(), public.goal_lines(jsonb), public.goal_kpis_ok(jsonb);`（決めた目標は消える）
 - 試験：`node supabase/checks/goal_check.mjs`・`supabase/checks/v39_check.sql`（手元の DB）・`scripts/smoke.mjs`
 

@@ -907,6 +907,7 @@ function render() {
   $('#pjDoneBox').hidden = P.view !== 'tasks'; $('#pjOrgBox').hidden = P.view === 'ov' || P.view === 'rec';
   for (const el of [$('#pjNudge'), $('#pjSteps'), $('#pjSteps').previousElementSibling]) el.hidden = P.view === 'month' || (P.view === 'goal' && el.id !== 'pjNudge');   // 会議で見せる画面には、社内の「今日の確認」を出さない
   const cchip = document.querySelector('.pviews [data-pview="cost"]'); if (cchip) cchip.hidden = !P.ctx.internal();
+  const gchip = document.querySelector('.pviews [data-pview="goal"]'); if (gchip) gchip.hidden = !P.goalReady;   // v39 の表ができるまで出さない
   // 絞り込んだ言葉に当たる企業が、いま出していない年度・段階にもあるとき、気づけるようにする
   const rest = P.q && P.view === 'steps' ? nCo(list) - nCo(yearFilter(list)) : 0;
   $('#pjElse').innerHTML = rest > 0 ? `<p class="else" role="status">「${esc(P.q)}」は、いま出していない年度・段階にも<b>${rest}社</b>ある。<button type="button" class="btn sm" data-find="${esc(P.q)}">すべての中から見る</button></p>` : '';

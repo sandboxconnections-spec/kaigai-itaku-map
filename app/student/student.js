@@ -12,7 +12,7 @@ import { activityHtml, esText, aiMarkdown, openPortfolio, demoLog, REFL } from '
 import { noticeCard, NOTICE_CSS } from '../notice_card.js';
 import { VENUES, INTEREST, INTEREST_HINT, COND, NEXT, CONSENT, hasMeeting } from '../meeting.js';
 import { willMask } from '../contacts.js';
-import { guideFor, TALK_RULES } from '../mkt_types.js';
+import { guideFor, TALK_RULES, STUDENT_TEXT_OK } from '../mkt_types.js';
 import { saveDraft, loadDraft, clearDraft, draftHasContent } from './draft.js';
 const CFG = window.APP_CONFIG || {};
 // ?demo を付けると、本番の設定があっても見本のデータだけで動く（本番のデータには触れない）
@@ -438,6 +438,7 @@ const openAssigns = () => S.assigns.filter((a) => a.status === '出した');
 const asDays = (a) => daysTo(a.due_on);
 // 課題ごとの聞き方・まとめ方（調査の型・mkt_types.js）。まとめと前提知識には出さない
 function guideHtml(t) {
+  if (!DEMO && !STUDENT_TEXT_OK) return '';   // 文の確認が済むまで、本番の学生には出さない（デモでは見られる）
   const g = guideFor(t); if (!g) return '';
   return `<details class="mat howto" open><summary>聞くこと・見ること</summary><ol>${g.ask.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></details>
     <details class="mat howto"><summary>まとめ方</summary><p>${esc(g.sum)}</p></details>
