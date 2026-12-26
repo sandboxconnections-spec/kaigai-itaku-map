@@ -13,7 +13,7 @@
    "stage": "STEP5",
    "sales_org": "日本エージェンシー",
    "sales_owner": "見本 次郎（例）",
-   "research_owner": "中村",
+   "research_owner": "担当A",
    "referral": "",
    "contact_person": "代表取締役 見本 太郎",
    "hypothesis": "バンコクの30〜40代女性は、焼き魚・鶏肉のつけだれとして、150バーツまでなら購入する",
@@ -35,8 +35,8 @@
    "amount_man": 100,
    "stage": "STEP2",
    "sales_org": "SandBoxConnections",
-   "sales_owner": "岡本",
-   "research_owner": "中村",
+   "sales_owner": "担当B",
+   "research_owner": "担当A",
    "referral": "",
    "contact_person": "",
    "hypothesis": "",
@@ -78,7 +78,7 @@
    "amount_man": 500,
    "stage": "個別相談",
    "sales_org": "SandBoxConnections",
-   "sales_owner": "岡本",
+   "sales_owner": "担当B",
    "research_owner": "",
    "referral": "",
    "contact_person": "",
@@ -122,7 +122,7 @@
    "alibaba": "なし",
    "amount_man": 100,
    "sales_org": "SandBoxConnections",
-   "research_owner": "中村",
+   "research_owner": "担当A",
    "note": "同じ企業の、年度・国ちがいの調査（架空）"
   },
   {
@@ -139,7 +139,7 @@
    "alibaba": "なし",
    "amount_man": 100,
    "sales_org": "SandBoxConnections",
-   "research_owner": "中村",
+   "research_owner": "担当A",
    "note": "同じ企業の、年度・国ちがいの調査（架空）"
   },
   {
@@ -155,7 +155,7 @@
    "alibaba": "なし",
    "amount_man": 100,
    "sales_org": "SandBoxConnections",
-   "research_owner": "中村",
+   "research_owner": "担当A",
    "note": "同じ企業の、年度・国ちがいの調査（架空）"
   },
   {
@@ -172,7 +172,7 @@
    "alibaba": "なし",
    "amount_man": 100,
    "sales_org": "SandBoxConnections",
-   "research_owner": "中村",
+   "research_owner": "担当A",
    "note": "同じ企業の、年度・国ちがいの調査（架空）"
   }
  ],
@@ -271,7 +271,7 @@
    "step": 5,
    "title": "営業資料の最終確認・ディストリビューターへの送付",
    "side": "調査担当",
-   "owner_name": "中村",
+   "owner_name": "担当A",
    "due": "2026-12-25",
    "status": "対応中"
   },

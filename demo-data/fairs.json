@@ -1,0 +1,226 @@
+{
+ "note": "公開のデモ用の見本。名前・日付・金額はすべて架空。本物の調査データ（dev-data の seed・fairs・importers）は入れない",
+ "meta": {
+  "asOf": "2026-12-26",
+  "sources": [
+   {
+    "label": "見本（架空）",
+    "url": "https://example.com/"
+   }
+  ]
+ },
+ "fairs": [
+  {
+   "id": "df01",
+   "name": "バンコク食品見本市（架空）",
+   "cats": [
+    "農林水産物・食品"
+   ],
+   "kind": "展示会",
+   "city": "バンコク",
+   "start": "2027-05-25",
+   "end": "2027-05-29",
+   "recruit": "2027年1月",
+   "status": "",
+   "jetro": "",
+   "url": "https://example.com/",
+   "tags": [
+    "味噌",
+    "調味料",
+    "菓子",
+    "冷凍食品"
+   ],
+   "note": "見本：食品の卸・小売のバイヤーが集まる",
+   "market": "",
+   "src": "見本（架空）",
+   "country": "タイ",
+   "iso": 764,
+   "region": "ASEAN",
+   "lat": 13.76,
+   "lng": 100.5,
+   "market_region": "",
+   "contact": ""
+  },
+  {
+   "id": "df02",
+   "name": "ホーチミン日本食品商談会（架空）",
+   "cats": [
+    "農林水産物・食品"
+   ],
+   "kind": "商談会",
+   "city": "ホーチミン",
+   "start": "2027-06-10",
+   "end": "2027-06-11",
+   "recruit": "2027年2月",
+   "status": "",
+   "jetro": "",
+   "url": "https://example.com/",
+   "tags": [
+    "酒",
+    "茶",
+    "菓子"
+   ],
+   "note": "見本：1日で複数社と商談する",
+   "market": "",
+   "src": "見本（架空）",
+   "country": "ベトナム",
+   "iso": 704,
+   "region": "ASEAN",
+   "lat": 10.78,
+   "lng": 106.7,
+   "market_region": "",
+   "contact": ""
+  },
+  {
+   "id": "df03",
+   "name": "シンガポール食の祭典（架空）",
+   "cats": [
+    "農林水産物・食品"
+   ],
+   "kind": "展示会",
+   "city": "シンガポール",
+   "start": "2027-09-07",
+   "end": "2027-09-10",
+   "recruit": "2027年3月",
+   "status": "",
+   "jetro": "",
+   "url": "https://example.com/",
+   "tags": [
+    "水産物",
+    "調味料",
+    "飲料"
+   ],
+   "note": "見本：周辺国のバイヤーも来る",
+   "market": "",
+   "src": "見本（架空）",
+   "country": "シンガポール",
+   "iso": 702,
+   "region": "ASEAN",
+   "lat": 1.35,
+   "lng": 103.82,
+   "market_region": "",
+   "contact": ""
+  },
+  {
+   "id": "df04",
+   "name": "台北デザイン雑貨展（架空）",
+   "cats": [
+    "デザイン（日用品）"
+   ],
+   "kind": "展示会",
+   "city": "台北",
+   "start": "2027-10-14",
+   "end": "2027-10-17",
+   "recruit": "2027年4月",
+   "status": "",
+   "jetro": "",
+   "url": "https://example.com/",
+   "tags": [
+    "工芸品",
+    "雑貨",
+    "木工"
+   ],
+   "note": "見本：生活雑貨の専門店が中心",
+   "market": "",
+   "src": "見本（架空）",
+   "country": "台湾",
+   "iso": 158,
+   "region": "東アジア",
+   "lat": 25.03,
+   "lng": 121.57,
+   "market_region": "",
+   "contact": ""
+  },
+  {
+   "id": "df05",
+   "name": "パリ工芸とくらし展（架空）",
+   "cats": [
+    "デザイン（日用品）"
+   ],
+   "kind": "展示会",
+   "city": "パリ",
+   "start": "2027-09-02",
+   "end": "2027-09-06",
+   "recruit": "2027年2月",
+   "status": "",
+   "jetro": "",
+   "url": "https://example.com/",
+   "tags": [
+    "漆器",
+    "陶磁器",
+    "木工"
+   ],
+   "note": "見本：インテリア店・百貨店のバイヤー向け",
+   "market": "",
+   "src": "見本（架空）",
+   "country": "フランス",
+   "iso": 250,
+   "region": "欧州",
+   "lat": 48.86,
+   "lng": 2.35,
+   "market_region": "",
+   "contact": ""
+  },
+  {
+   "id": "df06",
+   "name": "ニューヨーク冬の食品展（架空）",
+   "cats": [
+    "農林水産物・食品"
+   ],
+   "kind": "展示会",
+   "city": "ニューヨーク",
+   "start": "2028-01-16",
+   "end": "2028-01-18",
+   "recruit": "2027年6月",
+   "status": "",
+   "jetro": "",
+   "url": "https://example.com/",
+   "tags": [
+    "ビーガン",
+    "調味料",
+    "茶"
+   ],
+   "note": "見本：健康志向の商品の区画がある",
+   "market": "",
+   "src": "見本（架空）",
+   "country": "米国",
+   "iso": 840,
+   "region": "北米",
+   "lat": 40.71,
+   "lng": -74.0,
+   "market_region": "",
+   "contact": ""
+  },
+  {
+   "id": "df07",
+   "name": "デリー日本製品フェア（架空）",
+   "cats": [
+    "農林水産物・食品",
+    "デザイン（日用品）"
+   ],
+   "kind": "販促・テスト販売",
+   "city": "デリー",
+   "start": "2027-11-20",
+   "end": "2027-11-28",
+   "recruit": "2027年7月",
+   "status": "",
+   "jetro": "",
+   "url": "https://example.com/",
+   "tags": [
+    "茶",
+    "菓子",
+    "雑貨"
+   ],
+   "note": "見本：店頭で試し売りをする",
+   "market": "",
+   "src": "見本（架空）",
+   "country": "インド",
+   "iso": 356,
+   "region": "南アジア",
+   "lat": 28.61,
+   "lng": 77.21,
+   "market_region": "",
+   "contact": ""
+  }
+ ]
+}

@@ -134,6 +134,7 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
 - ただしリポジトリは公開なので、`supabase/*.sql` と `dev-data/` の調査データ（どれも公開情報から集めたもの）は GitHub 上で見える。隠したいときはリポジトリを非公開にし、GitHub Pro か Cloudflare Pages で公開する（要確認）。
 - 展示会：`scripts/fairs/jetro_tradefair_20261128.txt`（ジェトロ「展示会・商談会」全116件）と年間予定を `build_fairs.py` で統合。
 - インポーター：`scripts/importers/build_importers.py` にジェトロ食品輸出商談会の参加バイヤー一覧（5回分・77社）を入れている。一覧は他の商談会（関西・東海・広島・酒類・陶磁器・テキスタイルなど）にもあり、追加できる。
+- 公開のデモ（`?demo`・`?demo=partner`、ログイン不要）には、**架空の見本だけ**を置く：`demo-data/`（公募・展示会・インポーター）と `dev-data/*_sample.json`（企業・商品・EC）。公開のときに `.github/workflows/pages.yml` が `app/data/` へ写す。本物の調査データは写さない（`scripts/smoke.mjs` が見張る）。
 - 手元で画面を試すときは `dev-data/*.json` を `app/data/` に写し、`config.js` を空にしてデモモードで開く。
 - 自動の確認（2026-12-18）：作業ブランチに push するかプルリクエストを出すと、GitHub Actions「画面の確認」（`.github/workflows/check.yml`）が、JS の文法と、デモ版で画面を開く確かめ（`scripts/smoke.mjs`：④の admin／partner のタブ全部と、③の見本の学生のタブ全部）を走らせる。本番の設定は使わず、公開もしない。手元では `cd scripts && npm ci && node smoke.mjs`（Chrome の場所は `CHROME_PATH`）。新しいタブを足したら自動で対象になる
 

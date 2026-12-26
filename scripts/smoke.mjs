@@ -56,6 +56,29 @@ async function newPage(viewport) {
 }
 const settle = (page, ms = 700) => page.waitForTimeout(ms);
 
+// 公開のデモ（ログイン不要）：架空の見本だけを置く決まりと、日本エージェンシーの見え方で中身が出るか
+{
+  const yml = readFileSync(join(ROOT, ".github/workflows/pages.yml"), "utf8");
+  const line = yml.match(/run: cp (.+) app\/data\//)?.[1] || "";
+  if (line !== "demo-data/*.json dev-data/projects_sample.json dev-data/companies_sample.json dev-data/ec_sample.json") problems.push(`公開のデモ：写すファイルが決まりとちがう（${line}）`);
+  const pub = join(site, "pub"); cpSync(join(ROOT, "app"), pub, { recursive: true }); cpSync(join(site, "config.js"), join(pub, "config.js"));
+  for (const f of readdirSync(join(ROOT, "demo-data"))) cpSync(join(ROOT, "demo-data", f), join(pub, "data", f));
+  for (const f of ["projects_sample.json", "companies_sample.json", "ec_sample.json"]) cpSync(join(ROOT, "dev-data", f), join(pub, "data", f));
+  const read = (f) => JSON.parse(readFileSync(join(pub, "data", f), "utf8"));
+  const names = [...read("seed.json").cases.map((c) => c.org), ...read("fairs.json").fairs.map((f) => f.name), ...read("importers.json").importers.map((i) => i.name), ...read("projects_sample.json").projects.map((p) => p.client_name), ...read("companies_sample.json").companies.map((c) => c.name)];
+  for (const n of names) if (!n.includes("（架空）")) problems.push(`公開のデモ：「（架空）」と書いていない名前がある：${n}`);
+  const page = await newPage({ width: 390, height: 844 });
+  await page.goto(`${BASE}/pub/index.html?demo=partner`, { waitUntil: "networkidle" });
+  for (const [g, t, text] of [["cases", "projects", "サンプル食品株式会社"], ["cases", "map", "サンプル県"], ["cases", "fairs", "バンコク食品見本市"], ["cases", "importers", "Sample Siam Foods"], ["goods", "companies", "米麹みそ"], ["goods", "intel", "メニュー"]]) {
+    page.here = `公開のデモ › ${t}`; opened++;
+    await page.evaluate((x) => { location.hash = x; }, t); await settle(page, 900);
+    const view = page.locator(`#view${t[0].toUpperCase()}${t.slice(1)}`);
+    if (!(await view.innerText()).includes(text)) problems.push(`公開のデモ › ${t}：「${text}」が出ない`);
+    if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, `demo-${t}.png`), fullPage: true });
+  }
+  await page.context().close();
+}
+
 // ④ 社内ツール：admin と partner の見え方で、見えているタブを全部押す
 for (const role of ["admin", "partner"]) {
   const page = await newPage({ width: 1366, height: 900 });

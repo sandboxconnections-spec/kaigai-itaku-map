@@ -1,0 +1,179 @@
+{
+ "note": "公開のデモ用の見本。名前・日付・金額はすべて架空。本物の調査データ（dev-data の seed・fairs・importers）は入れない",
+ "asOf": "2026-12-26",
+ "importers": [
+  {
+   "id": "di01",
+   "name": "Sample Siam Foods（架空）",
+   "country": "タイ",
+   "city": "バンコク",
+   "region": "ASEAN",
+   "lat": 13.76,
+   "lng": 100.5,
+   "category": "食品・飲料",
+   "buyer_types": [
+    "商社・卸売業"
+   ],
+   "interests": [
+    "調味料・食用油・ドレッシング・スパイス",
+    "菓子類",
+    "冷凍食品"
+   ],
+   "detail": "見本：日本食材を小売店と飲食店に卸す",
+   "url": "https://example.com/",
+   "source": "見本（架空）",
+   "source_url": "https://example.com/"
+  },
+  {
+   "id": "di02",
+   "name": "Sample Bangkok Market（架空）",
+   "country": "タイ",
+   "city": "バンコク",
+   "region": "ASEAN",
+   "lat": 13.74,
+   "lng": 100.56,
+   "category": "食品・飲料",
+   "buyer_types": [
+    "小売業"
+   ],
+   "interests": [
+    "菓子類",
+    "飲料",
+    "調味料・食用油・ドレッシング・スパイス"
+   ],
+   "detail": "見本：日系スーパーの棚を持つ",
+   "url": "https://example.com/",
+   "source": "見本（架空）",
+   "source_url": "https://example.com/"
+  },
+  {
+   "id": "di03",
+   "name": "Sample Saigon Trading（架空）",
+   "country": "ベトナム",
+   "city": "ホーチミン",
+   "region": "ASEAN",
+   "lat": 10.78,
+   "lng": 106.7,
+   "category": "食品・飲料",
+   "buyer_types": [
+    "商社・卸売業"
+   ],
+   "interests": [
+    "飲料",
+    "酒類",
+    "菓子類"
+   ],
+   "detail": "見本：酒と菓子を扱う",
+   "url": "https://example.com/",
+   "source": "見本（架空）",
+   "source_url": "https://example.com/"
+  },
+  {
+   "id": "di04",
+   "name": "Sample Lion Kitchen（架空）",
+   "country": "シンガポール",
+   "city": "シンガポール",
+   "region": "ASEAN",
+   "lat": 1.35,
+   "lng": 103.82,
+   "category": "食品・飲料",
+   "buyer_types": [
+    "外食"
+   ],
+   "interests": [
+    "調味料・食用油・ドレッシング・スパイス",
+    "魚介類",
+    "冷凍食品"
+   ],
+   "detail": "見本：和食店を展開する",
+   "url": "https://example.com/",
+   "source": "見本（架空）",
+   "source_url": "https://example.com/"
+  },
+  {
+   "id": "di05",
+   "name": "Sample Delhi Imports（架空）",
+   "country": "インド",
+   "city": "デリー",
+   "region": "南アジア",
+   "lat": 28.61,
+   "lng": 77.21,
+   "category": "食品・飲料",
+   "buyer_types": [
+    "商社・卸売業"
+   ],
+   "interests": [
+    "飲料",
+    "菓子類"
+   ],
+   "detail": "見本：茶と菓子の輸入",
+   "url": "https://example.com/",
+   "source": "見本（架空）",
+   "source_url": "https://example.com/"
+  },
+  {
+   "id": "di06",
+   "name": "Sample Taipei Living（架空）",
+   "country": "台湾",
+   "city": "台北",
+   "region": "東アジア",
+   "lat": 25.03,
+   "lng": 121.57,
+   "category": "陶磁器・生活用品",
+   "buyer_types": [
+    "小売業"
+   ],
+   "interests": [
+    "陶磁器",
+    "漆器"
+   ],
+   "detail": "見本：生活雑貨の専門店",
+   "url": "https://example.com/",
+   "source": "見本（架空）",
+   "source_url": "https://example.com/"
+  },
+  {
+   "id": "di07",
+   "name": "Sample Paris Maison（架空）",
+   "country": "フランス",
+   "city": "パリ",
+   "region": "欧州",
+   "lat": 48.86,
+   "lng": 2.35,
+   "category": "陶磁器・生活用品",
+   "buyer_types": [
+    "商社・卸売業"
+   ],
+   "interests": [
+    "陶磁器",
+    "木製品"
+   ],
+   "detail": "見本：インテリア店に卸す",
+   "url": "https://example.com/",
+   "source": "見本（架空）",
+   "source_url": "https://example.com/"
+  },
+  {
+   "id": "di08",
+   "name": "Sample NY Vegan Foods（架空）",
+   "country": "米国",
+   "city": "ニューヨーク",
+   "region": "北米",
+   "lat": 40.71,
+   "lng": -74.0,
+   "category": "食品・飲料",
+   "buyer_types": [
+    "商社・卸売業",
+    "小売業"
+   ],
+   "interests": [
+    "調味料・食用油・ドレッシング・スパイス",
+    "飲料"
+   ],
+   "detail": "見本：ビーガン向けの食品を扱う",
+   "url": "https://example.com/",
+   "source": "見本（架空）",
+   "source_url": "https://example.com/"
+  }
+ ]
+}

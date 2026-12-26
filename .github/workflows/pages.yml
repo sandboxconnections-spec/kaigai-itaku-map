@@ -2,7 +2,7 @@ name: 公開（GitHub Pages）
 on:
   push:
     branches: [main]
-    paths: ["app/**", ".github/workflows/pages.yml"]
+    paths: ["app/**", "demo-data/**", "dev-data/*_sample.json", ".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,6 +24,9 @@ jobs:
           cat > app/config.js <<EOF
           window.APP_CONFIG = { supabaseUrl: "${{ vars.SUPABASE_URL }}", supabaseAnonKey: "${{ vars.SUPABASE_ANON_KEY }}", vapidPublicKey: "${{ vars.VAPID_PUBLIC_KEY }}" };
           EOF
+      # デモ（?demo）の見本。架空のものだけを置く。本物の調査データ（dev-data の seed・fairs・importers）は、ログインした人だけに見せるので置かない
+      - name: デモの見本を置く
+        run: cp demo-data/*.json dev-data/projects_sample.json dev-data/companies_sample.json dev-data/ec_sample.json app/data/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
