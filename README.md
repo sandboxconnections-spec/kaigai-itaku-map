@@ -126,6 +126,18 @@ scripts/
 - 定期チェックはジェトロのイベント情報から「出展募集」の展示会も拾い、新着候補に入れる（ジェトロのサイトが GitHub Actions から読めるかは要確認）。
 - 世界地図は Natural Earth（world-atlas 110m）を Natural Earth I 図法で描いている。ジェトロの見本市データベース（J-messe）は、2026年11月時点でジェトロのサイトが暫定運用中で開けなかった。
 
+
+## v38：月1回の共有と、納品前の確認
+
+- 参加企業の「月1回の共有」：調査中の企業を、遅れている順に1画面に並べる（進み具合・その月の記録・分かったこと・確認事項・次にやること）。日本エージェンシーとの月1回の打ち合わせで見せる。金額・学生の名前・社内の「今日の確認」は出さない
+- 手で書くのは「見つかった課題」と「会議で決まったこと」だけ（`month_notes`・調査と月で1行）。もう少し調べたいことは、その場で確認事項に足せる。「会議のあとに送る文をコピー」で文にできる
+- 「納品前の確認」：企業に出す前に、SandBoxConnections と日本エージェンシーが同じ5つを見る（`delivery_checks`・会社ごとに1行）。付けられるのは自分の会社の欄だけ（DB でも断る）。そろわないまま「納品完了」にすると1回止めて知らせる（もう一度押せば進める）
+- 決まりは `app/monthly.js`（並び・遅れ・文）と `app/delivery.js`（確認の5つ）。5つを変えるときは DB の `delivery_items_ok` も同じにする（試験で確かめる）
+- 本番に流す手順（中村さんが承認してから・この順で）：`supabase/checks/v38_prod_status.sql`（読むだけ）→ `supabase/v38_share_and_delivery.sql` → もう一度 `v38_prod_status.sql`（表2つ「ある・RLS on」・決まり 4・ログインなしの権限「なし」・調査の件数が前と同じ）。v36・v37 と順番が前後してもよい
+- 流すまで：「月1回の共有」は見られるが、メモの欄と「納品前の確認」は出ない
+- 戻すとき：`drop table public.month_notes, public.delivery_checks;`（書いたメモと確認は消える）と `drop function public.my_delivery_side(), public.delivery_items_ok(text[]), public.share_touch();`
+- 試験：`supabase/checks/v38_check.sql`（手元の DB で23項目）・`node supabase/checks/monthly_check.mjs`（9本）・`scripts/smoke.mjs`
+
 ## v2（2026年11月28日）：全ページをメンバー限定に
 
 SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → `supabase/importers_seed.sql` の順に実行する。
