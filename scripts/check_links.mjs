@@ -36,7 +36,7 @@ async function main() {
   else {
     need('SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY');
     try { cases = await rest('cases?select=id,title,url,link_state&order=id'); }
-    catch (err) { if (/link_state/.test(err.message)) { console.log('v37 がまだなので、リンクの確かめは飛ばす'); return; } throw err; }
+    catch (err) { if (/column [\w."]*link_state/.test(err.message)) { console.log('v37 がまだなので、リンクの確かめは飛ばす'); return; } throw err; }
   }
   const by = new Map(); // 同じ URL は1回だけ開く
   for (const c of cases) if (/^https:\/\//.test(c.url || '')) by.set(c.url, [...(by.get(c.url) || []), c]);

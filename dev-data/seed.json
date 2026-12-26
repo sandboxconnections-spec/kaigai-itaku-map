@@ -272,6 +272,8 @@
 "yr": "R8",
 "fit": 3,
 "url": "https://www.city.sapporo.jp/keizai/tradeinfo/asean-renkei/documents/indokokuzi.pdf",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "展示会は2026年9〜12月。公募時期は要確認",
 "winner": ""
 },
@@ -362,6 +364,8 @@
 "yr": "R7",
 "fit": 2,
 "url": "https://www.pref.miyagi.jp/documents/52890/bosyuur7hoya.pdf",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "",
 "winner": ""
 },
@@ -377,6 +381,8 @@
 "yr": "R8",
 "fit": 2,
 "url": "https://www.pref.fukushima.lg.jp/uploaded/attachment/752216.pdf",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "公募 6/24〜7/9",
 "winner": ""
 },
@@ -482,6 +488,8 @@
 "yr": "R8",
 "fit": 3,
 "url": "https://www.pref.tochigi.lg.jp/g03/r8tounannaziapromo.html",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "",
 "winner": ""
 },
@@ -557,6 +565,8 @@
 "yr": "R8",
 "fit": 3,
 "url": "https://www.pref.niigata.lg.jp/sec/sangyoseisaku/2026usmarketing.html",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "公募 4/22",
 "winner": ""
 },
@@ -617,6 +627,8 @@
 "yr": "R6",
 "fit": 3,
 "url": "https://www.pref.ishikawa.lg.jp/kinyuu/densan/densankaigai2024/documents/01bosyuukoukokur1.pdf",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "公募 7/4",
 "winner": ""
 },
@@ -662,6 +674,8 @@
 "yr": "R8",
 "fit": 3,
 "url": "https://www.pref.fukui.lg.jp/doc/021033/ryutsu-group/mexico_d/fil/02.pdf",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "公告 4/6。バイヤー招へいと商談会を含む",
 "winner": ""
 },
@@ -677,6 +691,8 @@
 "yr": "R7",
 "fit": 3,
 "url": "https://www.pref.fukui.lg.jp/doc/021033/ryutsu-group/renkei_d/fil/bosyu.pdf",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "現地レストランでのメニューフェア",
 "winner": ""
 },
@@ -692,6 +708,8 @@
 "yr": "R8",
 "fit": 1,
 "url": "https://www.pref.fukui.lg.jp/doc/kokusai/usasalesrep_d/fil/koukoku.pdf",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "公示 3/26",
 "winner": ""
 },
@@ -707,6 +725,8 @@
 "yr": "R8",
 "fit": 2,
 "url": "https://www.pref.fukui.lg.jp/doc/kokusai/hokuriku_lomeeting_d/fil/youryou.pdf",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "公表 8/28",
 "winner": ""
 },
@@ -857,6 +877,8 @@
 "yr": "R8",
 "fit": 2,
 "url": "https://www.pref.aichi.jp/soshiki/kokusai-kanko/toukaigaikyaku-r8.html",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "告示 7/2",
 "winner": ""
 },
@@ -887,6 +909,8 @@
 "yr": "R8・R9",
 "fit": 2,
 "url": "https://www.city.osaka.lg.jp/templates/proposal_hattyuuannkenn/cmsfiles/contents/0000686/686832/01-bosyuuyoukou.pdf",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "R9分も公募済み",
 "winner": ""
 },
@@ -932,6 +956,8 @@
 "yr": "R8",
 "fit": 2,
 "url": "https://www.pref.wakayama.lg.jp/prefg/061000/d00222767.html",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "公開 8/26〜9/28",
 "winner": ""
 },
@@ -947,6 +973,8 @@
 "yr": "R8",
 "fit": 2,
 "url": "https://www.pref.hiroshima.lg.jp/uploaded/attachment/673182.pdf",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "結果通知 7/14まで",
 "winner": ""
 },
@@ -962,6 +990,8 @@
 "yr": "R8",
 "fit": 1,
 "url": "https://www.pref.hiroshima.lg.jp/uploaded/attachment/654089.pdf",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "環境・エネルギー分野",
 "winner": ""
 },
@@ -977,6 +1007,8 @@
 "yr": "R8",
 "fit": 1,
 "url": "https://www.pref.hiroshima.lg.jp/uploaded/attachment/655601.pdf",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "審査 3/30",
 "winner": ""
 },
@@ -1127,6 +1159,8 @@
 "yr": "R7",
 "fit": 3,
 "url": "https://www.pref.nagasaki.jp/shared/uploads/2025/04/1744335276.pdf",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "バイヤー招へい・工場視察・商談支援",
 "winner": ""
 },
@@ -1142,6 +1176,8 @@
 "yr": "R8",
 "fit": 3,
 "url": "https://www.city.kumamoto.jp/kiji00362837/3_62837_496969_up_zgpa41vd.pdf",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "商談会・セミナーを含む",
 "winner": ""
 },
@@ -1202,6 +1238,8 @@
 "yr": "R8",
 "fit": 3,
 "url": "https://www.pref.okinawa.jp/_res/projects/default_project/_page_/001/038/735/siyousyo.pdf",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "ハンズオン支援と補助金事務を一体で受託",
 "winner": ""
 },
@@ -1217,6 +1255,8 @@
 "yr": "R8",
 "fit": 3,
 "url": "https://www.pref.okinawa.lg.jp/_res/projects/default_project/_page_/001/038/345/r8boshuyoryo.pdf",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "R8〜R10の3か年。公募 2/24〜",
 "winner": ""
 },
@@ -1232,6 +1272,8 @@
 "yr": "R8",
 "fit": 2,
 "url": "https://www.pref.okinawa.jp/shigoto/nyusatsukeiyaku/1015342/1025075/1041085.html",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "募集 8/13〜8/27",
 "winner": ""
 },
@@ -1247,6 +1289,8 @@
 "yr": "R8",
 "fit": 2,
 "url": "https://www.pref.okinawa.jp/shigoto/nyusatsukeiyaku/1015342/1025074/1037587/1041171.html",
+"link_state": "gone",
+"link_checked_at": "2026-12-26T07:25:00Z",
 "note": "募集 8/27〜9/9",
 "winner": ""
 }
