@@ -1,6 +1,7 @@
 // CrossBorder for Student（調査アプリ）— 学生専用。社内ツールとは別のURL・別のログイン
 // 指示書 v1.1 付録A：S-2 ログイン番号とパスワード（初回に自分で決める）／C-1 毎朝の活動報告／C-2 予定表／C-3 調査課題／C-4 出張の申請／C-5 書式の一覧／C-6 前提知識の学習キットと要点の提出／C-7 記録する
 // 学生の操作を増やさない。画面の言葉は業務の丁寧な言い方にする（「！」は使わない）。
+import { quality } from '../quality.js';
 import { startCapture, canRecord, canTranscribe, MAX_SECONDS } from './recorder.js';
 import { classify, LABEL, MATERIAL_MARK, toResearchRecord, shrinkPhoto, currentPosition, maskContacts } from './records.js';
 import { draftTrip, missingOf, FIELD_LABEL } from './trip.js';
@@ -11,6 +12,7 @@ import { activityHtml, esText, aiMarkdown, openPortfolio, demoLog, REFL } from '
 import { noticeCard, NOTICE_CSS } from '../notice_card.js';
 import { VENUES, INTEREST, INTEREST_HINT, COND, NEXT, CONSENT, hasMeeting } from '../meeting.js';
 import { willMask } from '../contacts.js';
+import { guideFor, TALK_RULES, STUDENT_TEXT_OK } from '../mkt_types.js';
 import { saveDraft, loadDraft, clearDraft, draftHasContent } from './draft.js';
 const CFG = window.APP_CONFIG || {};
 // ?demo を付けると、本番の設定があっても見本のデータだけで動く（本番のデータには触れない）
@@ -21,7 +23,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const daysTo = (d) => (d ? Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000) : null);
 const jdate = (d) => (d ? `${Number(d.slice(5, 7))}月${Number(d.slice(8, 10))}日` : '');
-const S = { sb: null, user: null, me: null, projects: [], deadlines: [], materials: [], subs: [], reports: [], tasks: [], records: [], photos: [], trips: [], assigns: [], surveys: [], notices: [], act: null, alog: null, refl: null, forceTask: '', push: 'unknown', seenSent: false, trip: null, showReport: false, rc: { cap: null, result: null, files: [], msg: '', busy: false, sec: 0 }, rep: { mode: 'idle', cap: null, result: null, text: '', sec: 0, msg: '' } };
+const S = { sb: null, user: null, me: null, projects: [], deadlines: [], materials: [], subs: [], reports: [], tasks: [], records: [], photos: [], trips: [], assigns: [], surveys: [], notices: [], purpose: {}, act: null, alog: null, refl: null, forceTask: '', push: 'unknown', seenSent: false, trip: null, showReport: false, rc: { cap: null, result: null, files: [], msg: '', busy: false, sec: 0 }, rep: { mode: 'idle', cap: null, result: null, text: '', sec: 0, msg: '' } };
 // 学生の現地の日付（日付は現地時間で区切る。データベースも同じ区切りで日付を付ける）
 const localToday = () => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: S.me?.timezone || 'Asia/Bangkok' }).format(new Date()); } catch { return today(); } };
 const hm = (iso) => { try { return new Intl.DateTimeFormat('ja-JP', { timeZone: S.me?.timezone || 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch { return ''; } };
@@ -42,7 +44,7 @@ const demo = {
   subs: [],
   tasks: [
     { seq: 1, task_key: 'learning', project_id: null, client_name: '', kind: '前提知識', target: '', topic: '学習キットを読み、要点を話して提出する', goal: 1, record_count: 1, status: '確認済み', review_note: '', is_current: false },
-    { seq: 2, task_key: 'rpD1', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: '机上調査', target: '', topic: '市場の大きさ・規制・競合を、公開の統計とジェトロの情報で確かめる', goal: 3, record_count: 1, status: '取り組み中', review_note: '', is_current: true },
+    { seq: 2, task_key: 'rpD1', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: '机上調査', target: '', topic: '輸入の決まり・表示・関税を、いちばん先に確かめる', goal: 2, record_count: 1, status: '取り組み中', review_note: '', is_current: true },
     { seq: 3, task_key: 'rpD3', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: 'インタビュー', target: '消費者', topic: '使う場面・買う理由・払ってよい価格を聞く', goal: 5, record_count: 0, status: '未開放', review_note: '', is_current: false },
     { seq: 4, task_key: 'rpD2', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: '店頭調査', target: '小売店・バイヤー', topic: '同じ分野の日本の商品と現地の商品の、売場・価格・輸入者を記録する', goal: 5, record_count: 0, status: '未開放', review_note: '', is_current: false },
     { seq: 5, task_key: 'rpD4', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', kind: '打ち合わせ', target: '小売店・バイヤー', topic: '小売店の仕入れの担当に見本を見せ、取り扱いの条件と次の一歩を聞く', goal: 3, record_count: 0, status: '未開放', review_note: '', is_current: false },
@@ -61,6 +63,7 @@ const demo = {
     intro_local: 'คำถามสั้นๆ เกี่ยวกับมิโซะจากญี่ปุ่น (1 นาที) เราไม่ถามชื่อของคุณ', thanks_local: 'ขอบคุณมากค่ะ',
     questions: [{ id: 'q1', type: 'scale5', ja: '味はどうですか？', local: 'รสชาติเป็นอย่างไร' }, { id: 'q2', type: 'yesno', ja: '買ってみたいですか？', local: 'อยากลองซื้อไหม' },
       { id: 'q3', type: 'choice', ja: 'いくらなら買いますか？', local: 'ถ้าราคาเท่าไรจะซื้อ', options: [{ ja: '100バーツ未満', local: 'ต่ำกว่า 100 บาท' }, { ja: '100〜199バーツ', local: '100–199 บาท' }, { ja: '200バーツ以上', local: '200 บาทขึ้นไป' }] }] }],
+  purpose: { pjD1: 'タイで、どの売り場にいくらで出すか（デモ）' },
   assigns: [{ id: 'taD1', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', plan_item_id: 'rpD2', title: '競合商品と価格：同じ分野の商品・ブランド・価格帯', note: '市内のスーパー2店で、みそと調味料の棚の値札を撮ってください（デモ）', due_on: addDays(2), status: '出した', created_at: new Date().toISOString(), seen_at: null, rec_count: 0 }],
   reports: [{ id: 'drD0', report_date: addDays(-1), body: '昨日は机上調査で、タイのみその輸入の統計を確認しました。本日はスーパー2店の店頭調査です。', is_off: false, audio_path: '', transcribed_by: '端末の音声入力', masked: false, created_at: new Date(Date.now() - 86400000).toISOString() }],
 };
@@ -82,9 +85,9 @@ const api = {
   },
   async signOut() { if (DEMO) { demo.user = null; return; } await S.sb.auth.signOut(); },
   async load() {
-    if (DEMO) { Object.assign(S, { me: demo.me, projects: demo.projects, deadlines: demo.deadlines, materials: demo.materials, subs: demo.subs, reports: demo.reports, tasks: demo.tasks, records: demo.records, photos: demo.photos, trips: demo.trips, assigns: demo.assigns, surveys: demo.surveys, notices: demo.notices }); return; }
+    if (DEMO) { Object.assign(S, { me: demo.me, projects: demo.projects, deadlines: demo.deadlines, materials: demo.materials, subs: demo.subs, reports: demo.reports, tasks: demo.tasks, records: demo.records, photos: demo.photos, trips: demo.trips, assigns: demo.assigns, surveys: demo.surveys, notices: demo.notices, purpose: demo.purpose }); return; }
     const sb = S.sb;
-    const [me, p, d, m, s, r, t, rr, ph, tq, ta, sv, nt] = await Promise.all([
+    const [me, p, d, m, s, r, t, rr, ph, tq, ta, sv, nt, gp] = await Promise.all([
       // 呼ばれ方（nickname）は v25 から。まだ無ければ、無いまま読む（運営のメモなどほかの列は読まない）
       sb.from('students').select('id,login_no,display_name,nickname,return_date,timezone').maybeSingle().then((x) => (x.error && /nickname/.test(x.error.message) ? sb.from('students').select('id,login_no,display_name,return_date,timezone').maybeSingle() : x)),
       sb.rpc('student_projects'),
@@ -99,12 +102,13 @@ const api = {
       sb.rpc('my_assignments'),   // v21：運営から出た課題（無ければ出さない）
       sb.rpc('my_surveys'),       // v22：担当企業の聞き取り票（無ければ出さない）
       sb.rpc('public_notices', { p_app: 'survey' }),   // v26：企業からのお知らせ（無ければ出さない）
+      sb.rpc('my_research_purpose'),   // v39：この調査で決めること（無ければ出さない）
     ]);
     if (me.error || !me.data) throw new Error('このアカウントは学生用ではないか、利用が止まっています。運営にご連絡ください。');
     for (const x of [p, d, m, s, r]) if (x.error) throw new Error(x.error.message);
     // v14 がまだ流れていなくても、ほかの画面は使えるようにする
     Object.assign(S, { me: me.data, projects: p.data, deadlines: d.data, materials: m.data, subs: s.data, reports: r.data,
-      tasks: t.error ? [] : t.data, records: rr.error ? [] : rr.data, photos: ph.error ? [] : ph.data, trips: tq.error ? [] : tq.data, assigns: ta.error ? [] : ta.data, surveys: sv.error ? [] : sv.data, notices: nt.error ? [] : nt.data });
+      tasks: t.error ? [] : t.data, records: rr.error ? [] : rr.data, photos: ph.error ? [] : ph.data, trips: tq.error ? [] : tq.data, assigns: ta.error ? [] : ta.data, surveys: sv.error ? [] : sv.data, notices: nt.error ? [] : nt.data, purpose: gp.error ? {} : Object.fromEntries(gp.data.map((x) => [x.project_id, x.decide])) });
   },
   async submitSurvey(svId, answers, respondent, place) {
     if (DEMO) { const sv = demo.surveys.find((x) => x.id === svId); if (sv) sv.my_count += 1; return; }
@@ -432,6 +436,16 @@ function pastReports() {
 const currentTask = () => (S.forceTask && S.tasks.find((t) => t.task_key === S.forceTask)) || S.tasks.find((t) => t.is_current);
 const openAssigns = () => S.assigns.filter((a) => a.status === '出した');
 const asDays = (a) => daysTo(a.due_on);
+// 課題ごとの聞き方・まとめ方（調査の型・mkt_types.js）。まとめと前提知識には出さない
+function guideHtml(t) {
+  if (!DEMO && !STUDENT_TEXT_OK) return '';   // 文の確認が済むまで、本番の学生には出さない（デモでは見られる）
+  const g = guideFor(t); if (!g) return '';
+  return `<details class="mat howto" open><summary>聞くこと・見ること</summary><ol>${g.ask.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></details>
+    <details class="mat howto"><summary>まとめ方</summary><p>${esc(g.sum)}</p></details>
+    ${['インタビュー', '打ち合わせ'].includes(t.kind) ? `<details class="mat howto"><summary>聞くときの3つの約束</summary><ul>${TALK_RULES.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}`;
+}
+// この調査で決めること（v39）。何のために集めるかを、課題と記録の画面に出す
+const purposeHtml = (t) => (t && S.purpose[t.project_id] ? `<p class="purpose"><b>この調査で決めること</b>${esc(S.purpose[t.project_id])}<small>企業の方がこれを決めるための情報を集めます。良い答えも、良くない答えも、そのまま書いてください。</small></p>` : '');
 function tasksHtml() {
   if (!S.tasks.length) return '';
   const done = S.tasks.filter((t) => t.status === '確認済み');
@@ -446,12 +460,14 @@ function tasksHtml() {
       <p class="tk">いま取り組む課題 <span class="tag ${cur.status === '差し戻し' ? 'ng' : cur.status === '提出済み' ? 'ok' : ''}">${esc(cur.status)}</span></p>
       <p class="tt">${name(cur)}${cur.client_name ? `<span class="note">｜${esc(cur.client_name)}</span>` : ''}</p>
       <p>${esc(cur.topic)}</p>
+      ${purposeHtml(cur)}
       ${isLearning ? '<p class="note">下の「要点を提出する」から提出してください。運営が確認すると、次の課題が開きます。</p>'
         : isSummary ? '<p class="note">調査報告書の書式に沿ってまとめ、提出してください。</p>'
         : `<p class="note">記録 <b>${cur.record_count}</b>件／目標 ${cur.goal}件。「記録する」から入れた記録は、この課題に自動で付きます。</p>`}
       ${cur.status === '差し戻し' && cur.review_note ? `<p class="back"><b>差し戻しの理由：</b>${esc(cur.review_note)}</p>` : ''}
       ${cur.status === '提出済み' ? '<p class="note">提出済みです。運営が確認すると、次の課題が開きます。</p>' : ''}
       ${!isLearning && cur.status !== '提出済み' ? `<button type="button" class="btn primary" data-task="${esc(cur.task_key)}"${canSubmit ? '' : ' disabled'}>この課題を提出する</button>${canSubmit || isSummary ? '' : '<span class="note">記録を1件以上入れると提出できます。</span>'}` : ''}
+      ${guideHtml(cur)}
     </div>`;
   }
   return `<section class="card" id="taskCard">
@@ -493,6 +509,7 @@ function recordHtml() {
     ${R.result ? `<p class="note">録音 ${mmss(R.result.seconds)}${R.result.text ? '・文字にした内容は「発言」として保存します' : ''}</p><audio controls src="${esc(R.url || '')}" class="repaudio"></audio>` : ''}
     ${R.cap ? `<p class="live" id="rcLive">${esc(R.live || '') || '<span class="note">話した内容が、ここに文字で出ます。</span>'}</p>` : ''}
     <p class="judge" id="rJudge">${judgeHtml(type)}</p>
+    <div id="rQual">${qualHtml(type, text)}</div>
     <button type="button" class="btn primary wide" data-rc="save"${R.busy || R.cap ? ' disabled' : ''}>${R.busy ? '記録しています' : '記録する'}</button>
     <p class="msg ${R.ok ? 'ok' : 'err'}" role="status">${esc(R.msg)}</p>`;
 }
@@ -518,6 +535,17 @@ function readMeeting() {
 // いま入っているものから種類を決める（画面の「判定」と保存で同じものを使う）
 const recType = (text) => classify({ text, hasAudio: !!S.rc.result?.blob?.size, photoCount: S.rc.files.length, taskKind: currentTask()?.kind, meetingFilled: hasMeeting(S.rc.m) });
 const judgeHtml = (type) => (type === 'empty' ? '' : `判定：<b>${esc(LABEL[type])}</b>${type === 'meeting' && S.rc.files.length ? '（写真もこの記録に付きます）' : ''}`);
+// そのまま使える記録か（quality.js）。足りないものを、その場で足せるうちに伝える。送るのは止めない
+function qualOf(type, text) {
+  if (type === 'empty' || S.rc.cap) return null;
+  if (type === 'photo') { const ok = !!String($('#rStore')?.value ?? S.rc.store ?? '').trim(); return { items: [{ id: 'place', label: 'お店の名前', how: 'お店の名前を入れる', ok }], lack: ok ? [] : [{ id: 'place', label: 'お店の名前', how: 'お店の名前を入れる' }], usable: ok }; }
+  const cur = currentTask(); const rec = toResearchRecord(type, { text, transcript: S.rc.result?.text || '', respondent: String($('#rResp')?.value ?? S.rc.resp ?? '').trim(), taskKind: cur?.kind, meeting: type === 'meeting' ? readMeeting() : null });
+  return quality(rec);
+}
+function qualHtml(type, text) {
+  const q = qualOf(type, text); if (!q) return '';
+  return `<div class="qual${q.usable ? ' ok' : ''}"><b>${q.usable ? 'そのまま報告書に使えます' : `あと${q.lack.length}つ足すと、そのまま使えます`}</b><ul>${q.items.map((x) => `<li class="${x.ok ? 'on' : ''}"><span aria-hidden="true">${x.ok ? '✓' : '○'}</span>${esc(x.label)}${x.ok ? '<span class="sr">（入っている）</span>' : `<small>${esc(x.how)}</small>`}</li>`).join('')}</ul></div>`;
+}
 function renderRecord() { const el = $('#recCard'); if (el) el.innerHTML = recordHtml(); }
 function keepRecordInputs() { S.rc.text = $('#rText')?.value ?? S.rc.text; S.rc.resp = $('#rResp')?.value ?? S.rc.resp; S.rc.store = $('#rStore')?.value ?? S.rc.store; S.rc.m = readMeeting(); }
 const draftKey = () => 'record:' + (S.me?.login_no || '');
@@ -569,6 +597,9 @@ async function onRecord(e) {
     const text = R.text || ''; const type = recType(text);
     if (type === 'empty') { R.msg = '写真・録音・文字のどれかを入れてください。'; R.ok = false; renderRecord(); return; }
     if (type === 'meeting' && R.result?.blob?.size && !R.m?.consent?.recording) { R.msg = '録音を残すときは、相手に確かめて「録音してよい」に印を付けてください（確かめていなければ、録音を外してメモで残します）。'; R.ok = false; renderRecord(); return; }
+    // 足りないものがあれば、1回だけ止めて知らせる（もう一度押せば、そのまま送れる）
+    const q = qualOf(type, text);
+    if (q?.lack.length && !R.sure) { R.sure = true; R.ok = false; R.msg = `まだ入っていないもの：${q.lack.map((x) => x.label).join('・')}。聞けていなければ、もう一度「記録する」を押すとこのまま送ります。`; renderRecord(); return; }
     R.busy = true; R.msg = ''; renderRecord();
     try {
       const pos = geoPref() === 'yes' ? await currentPosition() : null;
@@ -1181,7 +1212,7 @@ function viewHome() {
   if (rc) {
     renderRecord();
     rc.addEventListener('click', onRecord);
-    rc.addEventListener('input', (e) => { if (e.target.id === 'rStore') { keepRecordInputs(); keepDraft(); return; } if (e.target.id !== 'rText' && e.target.id !== 'rResp' && !e.target.closest('.meet')) return; keepRecordInputs(); keepDraft(); $('#rJudge').innerHTML = judgeHtml(recType(S.rc.text)); });
+    rc.addEventListener('input', (e) => { const ql = () => { $('#rQual').innerHTML = qualHtml(recType(S.rc.text), S.rc.text); }; if (e.target.id === 'rStore') { keepRecordInputs(); keepDraft(); ql(); return; } if (e.target.id !== 'rText' && e.target.id !== 'rResp' && !e.target.closest('.meet')) return; keepRecordInputs(); keepDraft(); $('#rJudge').innerHTML = judgeHtml(recType(S.rc.text)); ql(); });
     rc.addEventListener('change', (e) => { if (e.target.closest('.meet')) { keepRecordInputs(); keepDraft(); return; } if (e.target.id !== 'rPhoto') return; keepRecordInputs(); S.rc.files = [...S.rc.files, ...e.target.files].slice(0, 6); renderRecord(); keepDraft(true); });
     restoreDraft();
   }

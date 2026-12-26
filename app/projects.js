@@ -4,9 +4,15 @@ import { esc, loadWorld, drawWorld, wirePins } from './worldmap.js';
 import { surveyBoxHtml, openSurveyEditor, downloadCsv } from './surveys.js';
 import { assemble, openReport } from './report.js';
 import { openShares } from './shares.js';
+import { monthRow, monthSort, monthText, monthLabel, shiftMonth, recDay } from './monthly.js';
+import { SIDES2, DITEMS, rowOf, sideDone, waiting, finishNote, stateText } from './delivery.js';
 import { curFY, norm, groupByCompany, surveyLabel, pickerHtml } from './company_pick.js';
 import { VENUES, INTEREST, COND, NEXT, CONSENT, cleanMeeting, meetingSummary } from './meeting.js';
 import { hasContact } from './contacts.js';
+import { evaluate, measure, goalLine, ownHighRate, defaultsOf } from './goal.js';
+import { goalCard, goalTiles, goalTable, openGoal } from './goal_ui.js';
+import { quality, backNote, STATE_TEXT, summary } from './quality.js';
+import { TYPES, TYPE_IDS, FRAME, GATE, GATE_TASKS, typeOf, suggest } from './mkt_types.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const LEAD = ['問い合わせ', '個別相談', '提案・見積', '契約'];
@@ -64,7 +70,7 @@ const NEXTS = ['', 'なし', '展示会パッケージ', 'アリババ掲載', '
 const NEXT_OK = ['展示会パッケージ', 'アリババ掲載', '商談中', '取引開始'];
 const man = (yen) => `${(Math.round(yen / 1000) / 10).toLocaleString()}万円`;
 
-const P = { ctx: null, menu: [], projects: [], companies: [], steps: [], tasks: [], overviews: [], plan: [], records: [], obs: [], surveys: [], sresp: [], ritems: [], riReady: false, obsOk: false, pstu: [], studs: [], assigns: [], asReady: false, pushReady: {}, costs: [], cready: true, costYr: 'すべて', rready: true, recPid: '', recKind: 'すべて', recSt: 'すべて', yr: '進行中', mapSel: '', ovInd: 'すべて', ovLevel: 'すべて', ovYr: 'すべて', ovMode: 'card', wloaded: false, view: 'steps', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
+const P = { recLack: false, goals: [], goalReady: false, goalF: '調査中', month: '', mnotes: [], dchecks: [], shareReady: false, saving: null, finOk: '', ctx: null, menu: [], projects: [], companies: [], steps: [], tasks: [], overviews: [], plan: [], records: [], obs: [], surveys: [], sresp: [], ritems: [], riReady: false, obsOk: false, pstu: [], studs: [], assigns: [], asReady: false, pushReady: {}, costs: [], cready: true, costYr: 'すべて', rready: true, recPid: '', recKind: 'すべて', recSt: 'すべて', yr: '進行中', mapSel: '', ovInd: 'すべて', ovLevel: 'すべて', ovYr: 'すべて', ovMode: 'card', wloaded: false, view: 'steps', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const md = (iso) => (iso ? `${+iso.slice(5, 7)}/${+iso.slice(8, 10)}` : '');
@@ -86,6 +92,41 @@ function progOf(pid) {
   return { items: items.length, goal, done, recs: recsOf(pid).length, back: recsOf(pid).filter((r) => r.status === '差し戻し').length, unchecked: recsOf(pid).filter((r) => r.status === '未確認').length };
 }
 const ovOf = (pid) => P.overviews.filter((o) => o.project_id === pid);
+// ---- 調査の型（v36）----
+const typeTag = (p) => { const t = typeOf(p); return t ? `<span class="tag mkt m${t.no}">${esc(t.id)}</span>` : ''; };
+const planRow = (x) => ({ step: x.step, kind: x.kind, target: x.target, topic: x.topic, goal: x.goal });   // 聞き方・まとめ方は表に入れず、mkt_types.js から出す
+const flowHtml = (t) => `<ol class="mktflow">${t.flow.map(([n, f, d]) => `<li class="s${n}"><small>STEP${n}</small><b title="${esc(FRAME[f] || '')}">${esc(f)}</b><span>${esc(d)}</span></li>`).join('')}</ol>`;
+function typesPanel() {
+  if (!P.typeReady) return '';
+  const live = P.projects.filter((p) => RUN.includes(p.stage)); const n = (id) => live.filter((p) => p.survey_type === id).length; const none = live.filter((p) => !typeOf(p)).length;
+  return `<details class="mkt3"><summary>調査の型（3つ）<span>${TYPES.map((t) => `${esc(t.id)} ${n(t.id)}件`).join('・')}${none ? `・<b>型が未定 ${none}件</b>` : ''}</span></summary>
+    <p class="note">企業の目的から型を選ぶと、調べること・聞き方・まとめ方・報告書の結論の書き方がそろう。型は「編集する」の「調査の型」で選ぶ。</p>
+    <div class="mktgrid">${TYPES.map((t) => `<section class="mktc m${t.no}"><h4>${esc(t.id)}</h4><p class="g">${esc(t.goal)}</p>${flowHtml(t)}<p><b>納めるもの</b>${esc(t.out)}</p><p><b>結論の書き方</b>${esc(t.end)}</p></section>`).join('')}</div>
+    <p class="note">${Object.entries(FRAME).map(([k, v]) => `<b>${esc(k)}</b>：${esc(v)}`).join('　')}</p></details>`;
+}
+// 編集画面の「調査の型」：最初の確認5つ → すすめる型 → 型を選ぶ
+function typeField(p) {
+  if (!P.typeReady) return '';
+  const a = p.type_check || {};
+  return `<fieldset class="wide mktpick" id="pjTypeBox"><legend>調査の型</legend>
+    <p class="note">最初の打ち合わせで5つ確かめると、合う型が出る。</p>
+    <div class="mktq">${GATE.map((g) => `<div data-gate="${g.id}"><span>${esc(g.q)}</span><span class="opts">${['yes', 'no'].map((k) => `<label><input type="radio" name="gt_${g.id}" value="${k}"${a[g.id] === k ? ' checked' : ''}> ${esc(g[k])}</label>`).join('')}</span></div>`).join('')}</div>
+    <p id="pjTypeHint" role="status"></p>
+    <label class="f" for="pjType">型</label><select id="pjType"><option value="">（未定）</option>${opts(TYPE_IDS, p.survey_type)}</select>
+    <div id="pjTypeInfo"></div></fieldset>`;
+}
+const readGate = () => Object.fromEntries(GATE.map((g) => [g.id, document.querySelector(`#pjTypeBox input[name="gt_${g.id}"]:checked`)?.value]).filter(([, v]) => v));
+function paintType(pid) {
+  const box = $('#pjTypeBox'); if (!box) return;
+  const s = suggest(readGate()); const sel = $('#pjType'); const t = typeOf(sel.value);
+  const todo = s.before.filter((k) => !pid || !tasksOf(pid).some((x) => x.title === GATE_TASKS[k].title));
+  $('#pjTypeHint').innerHTML = `<b>${s.type ? `すすめる型：${esc(s.type)}` : s.state === 'theme' ? 'まだ型に入れない' : '型はまだ出ない'}</b>　${esc(s.why)}${s.type && s.type !== sel.value ? ` <button type="button" class="chip" data-tyuse="${esc(s.type)}">この型にする</button>` : ''}
+    ${s.before.length ? `<br>始める前にやること：${s.before.map((k) => esc(GATE_TASKS[k].title)).join('／')}${pid && todo.length ? ` <button type="button" class="chip" data-tytask>確認事項に入れる</button>` : pid ? '（確認事項に入っている）' : ''}` : ''}`;
+  $('#pjTypeHint').className = s.state === 'theme' ? 'warnline' : '';
+  $('#pjTypeInfo').innerHTML = t ? `<p class="g">${esc(t.goal)}。納めるもの：${esc(t.out)}</p>${flowHtml(t)}` : '';
+  $('#pjHyp').placeholder = t ? `書き方：${t.hyp}` : '';
+  const b = $('#pjStdPlan'); if (b) b.textContent = t ? `${t.id}の計画を入れる` : '標準の計画を入れる';
+}
 // ---- 報告書の項目（v20）：記録がどの項目の材料か ----
 // 付けた項目 → 課題に付いた項目 → 営業資料の行き先と種類から推す、の順で決める
 const RITEMS_DEMO = [['調査の目的と仮説', '何を確かめる調査か（企業の仮説）', 1, '', '机上調査', ''], ['国の概況', '人口・経済・消費の傾向', 2, '国の概況', '机上調査', ''],
@@ -148,10 +189,11 @@ const db = {
       let d = null; try { d = JSON.parse(localStorage.getItem(LSK)); } catch { /* なし */ }
       if (!d) d = await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({ projects: [], steps: [], tasks: [] }));
       Object.assign(P, { projects: d.projects, steps: d.steps, tasks: d.tasks, plan: d.plan || [], records: d.records || [], costs: d.costs || [], obs: d.obs || [], surveys: d.surveys || [], sresp: d.sresp || [] });
-      P.svReady = true;
+      P.svReady = true; P.typeReady = true;
       P.companies = d.companies || (await fetch('data/companies_sample.json').then((r) => r.json()).catch(() => ({}))).companies || [];
       if (!P.overviews.length) P.overviews = d.overviews || (await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({}))).overviews || [];
       P.gapStu = 1;   // デモ：報告が途絶えた学生（架空）
+      P.shareReady = true; P.mnotes = d.mnotes || []; P.dchecks = d.dchecks || []; P.goalReady = true; P.goals = d.goals || [];
       if (!P.ritems.length) P.ritems = d.ritems || RITEMS_DEMO.map((x) => ({ ...x }));
       P.riReady = true;
       // デモ：担当学生（架空）。学生Aだけ通知がオン
@@ -164,6 +206,7 @@ const db = {
     const [a, b, c] = await Promise.all([sb.from('projects').select('*').order('updated_at', { ascending: false }), sb.from('project_steps').select('*'), sb.from('project_tasks').select('*').order('due')]);
     for (const r of [a, b, c]) if (r.error) throw r.error;
     Object.assign(P, { projects: a.data, steps: b.data, tasks: c.data });
+    P.typeReady = !!a.data[0] && 'survey_type' in a.data[0];   // v36 が無ければ、型の欄を出さない
     const co = await sb.from('companies').select('id,name,name_norm'); P.companies = co.error ? [] : co.data;
     const o = await sb.from('market_overviews').select('*').order('country').order('industry');
     P.overviews = o.error ? [] : o.data;
@@ -178,6 +221,11 @@ const db = {
     // 聞き取り票（v22・無ければ出さない）
     const [sv, sr] = await Promise.all([sb.from('surveys').select('*').order('created_at'), sb.from('survey_responses').select('id,survey_id,project_id,answers,respondent,place,created_at').order('created_at', { ascending: false }).limit(5000)]);
     P.svReady = !sv.error; P.surveys = sv.error ? [] : sv.data; P.sresp = sr.error ? [] : sr.data;
+    // 月1回の共有のメモ・納品前の確認（v38・無ければ欄を出さない）
+    const [mn, dc] = await Promise.all([sb.from('month_notes').select('*'), sb.from('delivery_checks').select('*')]);
+    P.shareReady = !mn.error && !dc.error; P.mnotes = mn.error ? [] : mn.data; P.dchecks = dc.error ? [] : dc.data;
+    const gl = await sb.from('project_goals').select('*');   // 成果の目標（v39・無ければ画面を出さない）
+    P.goalReady = !gl.error; P.goals = gl.error ? [] : gl.data;
     // 担当学生への課題（v21・運営だけ）
     if (P.ctx.internal()) {
       const [ps, st, ta, tp, pr] = await Promise.all([sb.from('project_students').select('project_id,student_id'), sb.from('students').select('id,display_name,active'),
@@ -197,7 +245,7 @@ const db = {
       P.lateStu = pg.error ? 0 : pg.data.filter((x) => x.late).length;
     }
   },
-  keep() { if (P.ctx.demo) try { localStorage.setItem(LSK, JSON.stringify({ projects: P.projects, companies: P.companies, steps: P.steps, tasks: P.tasks, plan: P.plan, records: P.records, costs: P.costs, ritems: P.ritems, obs: P.obs, assigns: P.assigns, surveys: P.surveys, sresp: P.sresp })); } catch { /* 保存できない環境 */ } },
+  keep() { if (P.ctx.demo) try { localStorage.setItem(LSK, JSON.stringify({ projects: P.projects, companies: P.companies, steps: P.steps, tasks: P.tasks, plan: P.plan, records: P.records, costs: P.costs, ritems: P.ritems, obs: P.obs, assigns: P.assigns, surveys: P.surveys, sresp: P.sresp, mnotes: P.mnotes, dchecks: P.dchecks, goals: P.goals })); } catch { /* 保存できない環境 */ } },
   async project(doc) {
     doc.updated_at = new Date().toISOString();
     if (P.ctx.demo) { if (!doc.id) doc.id = 'pj' + Date.now(); const i = P.projects.findIndex((p) => p.id === doc.id); if (i >= 0) P.projects[i] = { ...P.projects[i], ...doc }; else P.projects.unshift(doc); this.keep(); return proj(doc.id); }
@@ -218,6 +266,19 @@ const db = {
     if (!P.ctx.demo) { const { error } = await P.ctx.sb.from('project_steps').upsert(rows); if (error) throw error; }
     for (const r of rows) { const i = P.steps.findIndex((s) => s.project_id === r.project_id && s.step === r.step); if (i >= 0) P.steps[i] = r; else P.steps.push(r); }
     this.keep();
+  },
+  // 月1回の共有のメモ・納品前の確認（v38）。key で1行を決める。ほかの人が先に直していたら上書きせずに知らせる
+  async shared(table, list, key, doc) {
+    const at = P[list].findIndex((x) => Object.keys(key).every((k) => x[k] === key[k])); const old = P[list][at]; let row;
+    if (P.ctx.demo) row = { ...old, ...key, ...doc, updated_at: new Date().toISOString() };
+    else {
+      let q = P.ctx.sb.from(table);
+      if (old) { q = q.update(doc); for (const [k, v] of Object.entries(key)) q = q.eq(k, v); q = q.eq('updated_at', old.updated_at); } else q = q.insert({ ...key, ...doc });
+      const { data, error } = await q.select(); if (error && error.code !== '23505') throw error;
+      if (error || !data.length) throw new Error('ほかの人が先に直した。ページを読み直してから、もう一度入れる（今の文は控えておく）');
+      row = data[0];
+    }
+    if (old) P[list][at] = row; else P[list].push(row); this.keep(); return row;
   },
   async task(t) {
     t.updated_at = new Date().toISOString();
@@ -280,7 +341,7 @@ function runCard(p) {
   return `<article class="case pj" data-open="${esc(p.id)}" tabindex="0">
     <div class="org">${esc(p.country || '')}${p.city ? '・' + esc(p.city) : ''}｜${esc(p.plan)}${p.alibaba !== 'なし' ? `｜アリババ${esc(p.alibaba)}` : ''}</div>
     <h4>${esc(p.client_name)}${p.product_name ? `<small> / ${esc(p.product_name)}</small>` : ''}</h4>
-    ${bar(p)}${ovBadge(p)}
+    ${bar(p)}${typeTag(p)}${ovBadge(p)}
     <p><b>${k >= 0 ? `STEP${k + 1}　${STEP_NAME[k]}` : esc(p.stage)}</b>${nextReport(p) ? `｜${esc(nextReport(p))}` : ''}</p>
     <p class="who">営業 ${esc(p.sales_org === '日本エージェンシー' ? '日本エージェンシー' : 'SBC')}${p.sales_owner ? '・' + esc(p.sales_owner) : ''}｜調査 ${esc(p.research_owner || '未定')}</p>
     <p class="next ${late.length ? 'late' : ''}">確認事項 ${ot.length}件${late.length ? `（期限切れ ${late.length}件）` : ''}${next ? `｜次の期限 ${md(next.due)} ${esc(next.title)}（${esc(next.side)}）` : ''}</p>
@@ -347,11 +408,12 @@ function matrixView(list) {
   const card = (p, cg) => { const g = progOf(p.id); const ot = openTasks(p.id); const late = ot.filter((t) => dueCls(t) === 'late').length;
     return `<button class="mxc" data-open="${esc(p.id)}">${cg.surveys[0].id === p.id ? `<span class="nm">${esc(cg.name)}</span>` : ''}<span class="sub">${esc([p.fiscal_year ? `${p.fiscal_year}年度` : '', p.country, p.industry, p.product_name].filter(Boolean).join('・'))}</span>${ovBadge(p)}
       <span class="seg" aria-label="${esc(p.stage)}">${[1, 2, 3, 4, 5].map((n) => `<i class="s${n} ${stateOf(p, n)}">${n}</i>`).join('')}<b>${esc(p.stage === '納品完了' ? '完了' : p.stage)}</b></span>
+      ${typeOf(p) ? `<span class="rt">${typeTag(p)}</span>` : ''}
       ${g.items ? `<span class="rp"><span class="bar"><i style="width:${g.goal ? Math.round(g.done / g.goal * 100) : 0}%"></i></span>記録 ${g.done}/${g.goal}件${g.unchecked ? `・未確認 ${g.unchecked}` : ''}${g.back ? `・<em>差し戻し ${g.back}</em>` : ''}</span>` : RUN.includes(p.stage) ? '<span class="rp na">調査計画がまだ</span>' : ''}
       ${late ? `<span class="late">期限切れの確認事項 ${late}件</span>` : ''}</button>`; };
   return `${yearChips()}<p class="note">${gs.length}社・調査${rows.length}件。行を押すと詳細を開く。同じ企業は1つにまとめ、年度と国ごとの調査を中に並べる。2023・2024年度は当時のプログラム（ブラッシュアップシート・調査報告書）で完了したものを「完了」と表示。「調査の記録」は、調査計画の目標件数に対して記録が何件あるか（差し戻しは数えない）。</p>
   <div class="mxwrap"><table class="matrix"><thead><tr><th>参加企業</th><th>年度・国</th><th>業界</th>${STEP_NAME.map((t, i) => `<th class="s${i + 1}"><span>STEP${i + 1}</span><small>${esc(t)}</small></th>`).join('')}<th><span>調査の記録</span><small>実績／目標</small></th><th>状況</th></tr></thead>
-  <tbody>${gs.flatMap((g) => g.surveys.map((p, i) => `<tr data-open="${esc(p.id)}" tabindex="0"${i ? ' class="sub"' : ''}>${i ? '' : `<th scope="rowgroup" rowspan="${g.surveys.length}">${esc(g.name)}${g.surveys.length > 1 ? `<small>調査 ${g.surveys.length}件</small>` : ''}</th>`}<td class="svc">${p.fiscal_year ? `<small>${esc(p.fiscal_year)}年度</small>` : ''}${esc(p.country || '—')}${p.product_name ? `<small>${esc(p.product_name)}</small>` : ''}${ovBadge(p)}</td><td>${esc(p.industry || '—')}</td>${[1, 2, 3, 4, 5].map((n) => cell(p, n)).join('')}${prog(p)}<td class="stg">${esc(p.stage === '納品完了' ? (p.fiscal_year ? p.fiscal_year + '年度 完了' : '完了') : p.stage)}</td></tr>`)).join('') || '<tr><td colspan="10" class="empty">該当する企業がない。</td></tr>'}</tbody></table></div>
+  <tbody>${gs.flatMap((g) => g.surveys.map((p, i) => `<tr data-open="${esc(p.id)}" tabindex="0"${i ? ' class="sub"' : ''}>${i ? '' : `<th scope="rowgroup" rowspan="${g.surveys.length}">${esc(g.name)}${g.surveys.length > 1 ? `<small>調査 ${g.surveys.length}件</small>` : ''}</th>`}<td class="svc">${p.fiscal_year ? `<small>${esc(p.fiscal_year)}年度</small>` : ''}${esc(p.country || '—')}${p.product_name ? `<small>${esc(p.product_name)}</small>` : ''}${ovBadge(p)}${typeOf(p) ? `<br>${typeTag(p)}` : ''}</td><td>${esc(p.industry || '—')}</td>${[1, 2, 3, 4, 5].map((n) => cell(p, n)).join('')}${prog(p)}<td class="stg">${esc(p.stage === '納品完了' ? (p.fiscal_year ? p.fiscal_year + '年度 完了' : '完了') : p.stage)}</td></tr>`)).join('') || '<tr><td colspan="10" class="empty">該当する企業がない。</td></tr>'}</tbody></table></div>
   <ul class="mxcards">${gs.map((g) => `<li${g.surveys.length > 1 ? ' class="mxg"' : ''}>${g.surveys.map((p) => card(p, g)).join('')}</li>`).join('') || '<li class="empty">該当する企業がない。</li>'}</ul>`;
 }
 function countryStats(list) {
@@ -439,7 +501,8 @@ function recView() {
     .sort((a, b) => a.client_name.localeCompare(b.client_name, 'ja'));
   const pid = P.recPid && proj(P.recPid) ? P.recPid : '';
   const p = pid ? proj(pid) : null;
-  const rows = P.records.filter((r) => (!pid || r.project_id === pid) && (P.recKind === 'すべて' || r.kind === P.recKind) && (P.recSt === 'すべて' || r.status === P.recSt))
+  const lack = (r) => r.status !== '差し戻し' && !quality(r).usable;
+  const rows = P.records.filter((r) => (!pid || r.project_id === pid) && (P.recKind === 'すべて' || r.kind === P.recKind) && (P.recSt === 'すべて' || r.status === P.recSt) && (!P.recLack || lack(r)))
     .filter((r) => { const q = P.q.toLowerCase(); return !q || [r.place, r.respondent, r.findings, r.quotes, r.product, r.city, (proj(r.project_id) || {}).client_name].join(' ').toLowerCase().includes(q); })
     .sort((a, b) => (b.recorded_on || '').localeCompare(a.recorded_on || '') || (b.created_at || '').localeCompare(a.created_at || ''));
   const planBox = p ? (() => {
@@ -447,18 +510,22 @@ function recView() {
     if (!items.length) return `<div class="empty">${esc(p.client_name)}の調査計画はまだない。<button class="chip" data-plan="${esc(pid)}">計画を立てる</button></div>`;
     const g = progOf(pid);
     return `<section class="planbox"><h3>${esc(p.client_name)}の調査計画（${esc(surveyLabel(p, groupOf(p)))}）<span>${g.done}/${g.goal}件</span><button class="chip" data-plan="${esc(pid)}">計画を直す</button></h3>
+      ${typeOf(p) ? `<div class="mktline">${typeTag(p)}<span>${esc(typeOf(p).goal)}</span></div>${flowHtml(typeOf(p))}` : ''}
       ${p.hypothesis ? `<p class="hyp"><b>仮説</b>${esc(p.hypothesis)}</p>` : ''}
       <table class="stack plan"><thead><tr><th>STEP</th><th>種類</th><th>相手</th><th>調べること</th><th>実績／目標</th></tr></thead><tbody>${items.map((r) => { const d = doneOf(r); const pct = r.goal ? Math.min(100, Math.round(d / r.goal * 100)) : 0; return `<tr class="${d >= r.goal ? 'ok' : ''}"><td>${r.step || '—'}</td><td>${esc(r.kind)}</td><td>${esc(r.target || '—')}</td><td>${esc(r.topic)}</td><td class="rprog"><b>${d}</b>/${r.goal}<span class="bar"><i style="width:${pct}%"></i></span></td></tr>`; }).join('')}</tbody></table></section>`;
   })() : '';
   const meterBox = p && P.riReady ? (() => {
-    const m = meterOf(pid); const full = m.filter((x) => x.state === 'full').length;
+    // 型があるときは、その型で要る項目を先に出し、ほかの項目はたたむ（数え方は変えない）
+    const all = meterOf(pid); const ty = typeOf(p); const need = (x) => !ty || ty.items.includes(x.it.name);
+    const m = all.filter(need), rest = all.filter((x) => !need(x)); const full = m.filter((x) => x.state === 'full').length;
     const lbl = { full: '足りる', part: '足りない', empty: '空' };
-    return `<section class="rmeter" aria-label="報告書の埋まり具合"><h3>報告書の埋まり具合<span>${full}/${m.length}項目</span><button class="chip" data-rpdraft="${esc(pid)}">報告書の下書きを開く</button>${P.ctx.internal() ? `<button class="chip" data-share="${esc(pid)}">企業向けの進捗ページ</button><button class="chip" data-riedit>項目を直す</button>` : ''}</h3>
+    return `<section class="rmeter" aria-label="報告書の埋まり具合"><h3>報告書の埋まり具合<span>${full}/${m.length}項目${ty ? `（${esc(ty.id)}で要るもの）` : ''}</span><button class="chip" data-rpdraft="${esc(pid)}">報告書の下書きを開く</button>${P.ctx.internal() ? `<button class="chip" data-share="${esc(pid)}">企業向けの進捗ページ</button><button class="chip" data-riedit>項目を直す</button>` : ''}</h3>
       <p class="note">確認済みの記録の件数で数える（かっこ内は確認待ち）。空・足りない項目は「課題にする」で学生の課題に出せる。項目は仮のもの（岡本さんの確認で直す）。</p>
-      <div class="rmgrid">${m.map((x) => `<div class="rmi rm-${x.state}" title="${esc(x.it.hint)}"><b>${esc(x.it.name)}</b><span class="rmn">${x.ok}/${x.it.goal}${x.wait ? `<small>（確認待ち${x.wait}）</small>` : ''}</span><span class="tag ${x.state === 'full' ? 'ok' : x.state === 'empty' ? 'ng' : ''}">${lbl[x.state]}</span>${asLines(pid, x.it.id)}${x.state !== 'full' ? (P.ctx.internal() && P.asReady ? `<button class="chip" data-rtask="${esc(x.it.id)}">${assignsOfItem(pid, x.it.id).length ? 'ほかの学生にも出す' : '学生に課題を出す'}</button>` : x.task ? '<span class="note">課題にした</span>' : `<button class="chip" data-rtask="${esc(x.it.id)}">課題にする</button>`) : ''}</div>`).join('')}</div></section>`;
+      ${[m, rest].filter((g) => g.length).map((g) => `${g === rest ? `<details class="rmrest"><summary>この型では後回しでよい項目（${rest.length}）</summary>` : ''}<div class="rmgrid">${g.map((x) => `<div class="rmi rm-${x.state}" title="${esc(x.it.hint)}"><b>${esc(x.it.name)}</b><span class="rmn">${x.ok}/${x.it.goal}${x.wait ? `<small>（確認待ち${x.wait}）</small>` : ''}</span><span class="tag ${x.state === 'full' ? 'ok' : x.state === 'empty' ? 'ng' : ''}">${lbl[x.state]}</span>${asLines(pid, x.it.id)}${x.state !== 'full' ? (P.ctx.internal() && P.asReady ? `<button class="chip" data-rtask="${esc(x.it.id)}">${assignsOfItem(pid, x.it.id).length ? 'ほかの学生にも出す' : '学生に課題を出す'}</button>` : x.task ? '<span class="note">課題にした</span>' : `<button class="chip" data-rtask="${esc(x.it.id)}">課題にする</button>`) : ''}</div>`).join('')}</div>${g === rest ? '</details>' : ''}`).join('')}</section>`;
   })() : '';
   const priceBox = p ? priceHtml(pid) : '';
   const svBox = p && P.svReady ? surveyBoxHtml(p, P.surveys, P.sresp, { internal: P.ctx.internal(), itemName: (id) => (P.ritems.find((x) => x.id === id) || {}).name || '' }) : '';
+  const qual = (r) => { if (r.status === '差し戻し') return ''; const q = quality(r); return `<br><small class="ql q-${q.state}" title="${esc(q.lack.map((x) => x.how).join('／'))}">${STATE_TEXT[q.state]}${q.lack.length ? `：${esc(q.lack.map((x) => x.label).join('・'))}` : ''}</small>`; };
   const recRow = (r) => { const pp = proj(r.project_id) || {}; return `<tr class="st-${esc(r.status)}">
     <td>${r.recorded_on ? md(r.recorded_on) : '—'}</td>
     ${pid ? '' : `<td><button class="linkish" data-recpid="${esc(r.project_id)}">${esc(pp.client_name || '')}</button>${pp.id ? `<br><small>${esc(surveyLabel(pp, null))}</small>` : ''}</td>`}
@@ -467,12 +534,13 @@ function recView() {
     <td class="fnd">${r.product ? `<b>${esc(r.product)}</b>${r.price != null ? ` ${esc(r.price)} ${esc(r.currency)}` : ''}<br>` : ''}${esc((r.findings || '').slice(0, 140))}${(r.findings || '').length > 140 ? '…' : ''}</td>
     <td>${esc(r.deck_section || '—')}${P.riReady && itemOf(r) ? `<br><small class="rmlbl">報告書：${esc((P.ritems.find((x) => x.id === itemOf(r)) || {}).name || '')}${r.report_item_id ? '' : '（推定）'}</small>` : ''}</td>
     <td><span class="tag ${r.source === 'PASSAGE' || r.source === '調査アプリ' ? 'fit3' : ''}">${esc(r.source)}</span></td>
-    <td><select data-rst="${esc(r.id)}" aria-label="確認の状況">${opts(REC_ST, r.status)}</select>${r.status === '差し戻し' && r.review_note ? `<br><small class="back">${esc(r.review_note)}</small>` : ''}</td>
+    <td><select data-rst="${esc(r.id)}" aria-label="確認の状況">${opts(REC_ST, r.status)}</select>${r.status === '差し戻し' && r.review_note ? `<br><small class="back">${esc(r.review_note)}</small>` : ''}${qual(r)}</td>
     <td><button class="chip" data-redit="${esc(r.id)}">開く</button></td></tr>`; };
   return `<p class="note">学生が CrossBorder for Student（調査アプリ）で入れた記録と、社内で手入力した記録。確認して「確認済み」にするか、直してほしい点を書いて「差し戻し」にする。取材相手・学生の氏名や連絡先は入れない。</p>
     <div class="fctl"><div><label class="f" for="recPidCo">参加企業（年度と国は右で選ぶ）</label>${pickerHtml({ id: 'recPid', projects: p && !cands.includes(p) ? [...cands, p] : cands, companies: P.companies, value: pid, empty: 'すべての企業' })}</div>
     <div><span class="f">種類</span><div class="chips">${['すべて', ...RKINDS].map((k) => `<button class="chip" data-rkind="${esc(k)}" aria-pressed="${P.recKind === k}">${esc(k)}</button>`).join('')}</div></div>
     <div><span class="f">確認</span><div class="chips">${['すべて', ...REC_ST].map((k) => `<button class="chip" data-rstf="${esc(k)}" aria-pressed="${P.recSt === k}">${esc(k)}${k === 'すべて' ? '' : ` ${P.records.filter((r) => (!pid || r.project_id === pid) && r.status === k).length}`}</button>`).join('')}</div></div>
+    <div><span class="f">そのまま使えるか</span><div class="chips"><button class="chip" data-rlack aria-pressed="${P.recLack}">足りない記録だけ ${P.records.filter((r) => (!pid || r.project_id === pid) && lack(r)).length}</button></div></div>
     <div><button class="btn primary" data-radd="${esc(pid)}">＋ 記録を追加</button></div></div>
     ${planBox}
     ${meterBox}
@@ -487,13 +555,20 @@ function nudgeItems() {
   const unchecked = P.records.filter((r) => r.status === '未確認' && runIds.has(r.project_id)).length;
   const back = P.records.filter((r) => r.status === '差し戻し' && runIds.has(r.project_id)).length;
   const late = P.tasks.filter((t) => runIds.has(t.project_id) && dueCls(t) === 'late').length;
+  const dlv = P.shareReady ? P.projects.filter((p) => p.stage === 'STEP5' && !sideDone(rowOf(P.dchecks, p.id, mySide()))) : [];
   const weekAgo = addDays(today(), -7);
   const quiet = P.projects.filter((p) => ['STEP3', 'STEP4'].includes(p.stage) && planOf(p.id).length && !recsOf(p.id).some((r) => (r.recorded_on || (r.created_at || '').slice(0, 10)) >= weekAgo));
   const noplan = P.projects.filter((p) => ['STEP2', 'STEP3', 'STEP4'].includes(p.stage) && !planOf(p.id).length);
   const asLateN = P.asReady ? P.assigns.filter(asLate) : [];
   const rgap = P.riReady ? P.projects.filter((p) => ['STEP3', 'STEP4'].includes(p.stage) && planOf(p.id).length && meterOf(p.id).some((x) => x.state === 'empty' && !x.task)) : [];
   const inn = P.ctx.internal();
+  const notype = P.typeReady ? P.projects.filter((p) => ['STEP1', 'STEP2'].includes(p.stage) && !typeOf(p)) : [];
+  const live = P.goalReady ? P.projects.filter((p) => ['STEP2', 'STEP3', 'STEP4'].includes(p.stage)) : [];
+  const nogoal = live.filter((p) => !goalOf(p.id)); const pace = live.filter((p) => p.stage !== 'STEP2' && goalOf(p.id) && evalOf(p).late.length);
   return [
+    nogoal.length && { nd: 'nogoal', n: nCo(nogoal), unit: '社', label: '成果の目標（何を決めるか・いくつなら進むか）がまだ', title: nogoal.map((p) => p.client_name).join('、') },
+    pace.length && { nd: 'pace', n: nCo(pace), unit: '社', label: '今のペースだと情報が目標に足りない', warn: 1, title: pace.map((p) => p.client_name).join('、') },
+    notype.length && { nd: 'notype', n: nCo(notype), unit: '社', label: '調査の型がまだ（STEP1・2）', title: notype.map((p) => p.client_name).join('、') },
     unchecked && { nd: 'unchecked', n: unchecked, unit: '件', label: '確認待ちの記録' },
     back && { nd: 'back', n: back, unit: '件', label: '差し戻し中（学生が修正中）' },
     late && { nd: 'late', n: late, unit: '件', label: '期限切れの確認事項', warn: 1 },
@@ -501,6 +576,7 @@ function nudgeItems() {
     P.rready && noplan.length && { nd: 'noplan', n: nCo(noplan), unit: '社', label: '調査計画がまだ' },
     asLateN.length && { nd: 'aslate', pid: asLateN[0].project_id, n: asLateN.length, unit: '件', label: '学生に出した課題が期限切れ（記録なし）', warn: 1, title: [...new Set(asLateN.map((a) => studName(a.student_id)))].join('、') },
     rgap.length && { nd: 'rgap', pid: rgap[0].id, n: nCo(rgap), unit: '社', label: '報告書に空の項目がある（現地調査中）', warn: 1, title: rgap.map((p) => p.client_name).join('、') },
+    dlv.length && { nd: 'dlv', n: nCo(dlv), unit: '社', label: `納品前の確認がまだ（STEP5・${mySide()}の分）`, title: dlv.map((p) => p.client_name).join('、') },
     inn && P.gapStu && { tab: 'students', n: P.gapStu, unit: '人', label: '2日以上 報告がない学生（安否を確かめる）', warn: 1 },
     inn && P.unrep && { tab: 'students', n: P.unrep, unit: '人', label: '本日の活動報告がまだの学生' },
     inn && P.lateStu && { tab: 'students', n: P.lateStu, unit: '人', label: '調査課題が遅れている学生', warn: 1 },
@@ -535,6 +611,7 @@ export function preset(k, pid) {
   if (k === 'unchecked' || k === 'back') { P.view = 'rec'; P.recPid = ''; P.recKind = 'すべて'; P.recSt = k === 'back' ? '差し戻し' : '未確認'; }
   else if (k === 'rgap' || k === 'aslate') { P.view = 'rec'; P.recPid = pid || ''; P.recKind = 'すべて'; P.recSt = 'すべて'; }
   else if (k === 'late') P.view = 'tasks';
+  else if (k === 'dlv') P.view = 'month';
   else { P.view = 'steps'; P.yr = '進行中'; }
 }
 // 概況の小さなカード（要点を先に、本文は開いたときだけ）
@@ -567,7 +644,7 @@ function openDetail(pid) {
     <div class="row"><button type="button" class="chip" data-dadd="${esc(pid)}">＋ 別の年度・国の調査を足す</button></div>
     <h3 class="dsec">${esc(surveyLabel(p, co))}の調査</h3>
     <p class="dmeta">${[prog, p.industry, p.product_name].filter(Boolean).map(esc).join('｜')}</p>
-    <div class="row dact"><button class="btn primary" data-dedit="${esc(pid)}">編集する</button>${RUN.includes(p.stage) || g.items ? `<button class="btn" data-drec="${esc(pid)}">調査の記録（${g.done}/${g.goal}件）</button>` : ''}${/^https?:\/\//.test(p.report_url || '') ? `<a class="btn" href="${esc(p.report_url)}" target="_blank" rel="noopener">報告書・資料を開く</a>` : ''}${RUN.includes(p.stage) || p.stage === '納品完了' ? `<button class="btn" data-dsales="${esc(pid)}">営業資料（新しい型）</button><button class="btn ghost" data-ddeck="${esc(pid)}">営業資料（前の型・7ページ）</button>` : ''}${RUN.includes(p.stage) || p.stage === '納品完了' ? `<button class="btn" data-dreport="${esc(pid)}">報告書（新しい型）</button>` : ''}${P.ctx.internal() && (RUN.includes(p.stage) || p.stage === '納品完了') ? `<button class="btn" data-dphoto="${esc(pid)}">写真を選ぶ（報告書・営業資料）</button>` : ''}<button class="btn" data-dbrief="${esc(pid)}">概況ブリーフ（AI）</button></div>
+    <div class="row dact"><button class="btn primary" data-dedit="${esc(pid)}">編集する</button>${RUN.includes(p.stage) || g.items ? `<button class="btn" data-drec="${esc(pid)}">調査の記録（${g.done}/${g.goal}件）</button>` : ''}${/^https?:\/\//.test(p.report_url || '') ? `<a class="btn" href="${esc(p.report_url)}" target="_blank" rel="noopener">報告書・資料を開く</a>` : ''}${RUN.includes(p.stage) || p.stage === '納品完了' ? `<button class="btn" data-dsales="${esc(pid)}">営業資料（新しい型）</button><button class="btn ghost" data-ddeck="${esc(pid)}">営業資料（前の型・7ページ）</button>` : ''}${RUN.includes(p.stage) || p.stage === '納品完了' ? `<button class="btn" data-dreport="${esc(pid)}">報告書（新しい型）</button>` : ''}${P.ctx.internal() && (RUN.includes(p.stage) || p.stage === '納品完了') ? `<button class="btn" data-dphoto="${esc(pid)}">写真を選ぶ（報告書・営業資料）</button>` : ''}${P.shareReady && (RUN.includes(p.stage) || p.stage === '納品完了') ? `<button class="btn" data-ddlv="${esc(pid)}">納品前の確認</button>` : ''}<button class="btn" data-dbrief="${esc(pid)}">概況ブリーフ（AI）</button></div>
     <div class="dgrid">
       <section class="dmap" aria-label="調査した国"><svg id="dtWorld" class="wmap" preserveAspectRatio="xMidYMid slice" role="img" aria-label="調査した国：${esc(ctys.join('、') || '未記入')}"></svg>
         <p class="legend">調査した国：<b>${esc(ctys.join('、') || '未記入')}</b>${p.city ? `（${esc(p.city)}）` : ''}</p></section>
@@ -575,10 +652,12 @@ function openDetail(pid) {
         <h3>調査の進み具合</h3>${bar(p)}<p><b>${esc(p.stage === '納品完了' ? '納品・報告完了' : RUN.includes(p.stage) ? `STEP${RUN.indexOf(p.stage) + 1}　${STEP_NAME[RUN.indexOf(p.stage)]}` : p.stage)}</b></p>
         ${g.items ? `<p class="rprog">調査の記録 <b>${g.done}</b>/${g.goal}件<span class="bar"><i style="width:${g.goal ? Math.round(g.done / g.goal * 100) : 0}%"></i></span></p>` : ''}
         ${ot.length ? `<p class="${ot.some((t) => dueCls(t) === 'late') ? 'late' : ''}">確認事項 ${ot.length}件${ot.some((t) => dueCls(t) === 'late') ? `（期限切れ ${ot.filter((t) => dueCls(t) === 'late').length}件）` : ''}</p>` : ''}
+        ${typeOf(p) ? `<div class="mktline">${typeTag(p)}<span>納めるもの：${esc(typeOf(p).out)}</span></div>` : ''}
         ${p.hypothesis ? `<p class="hyp"><b>仮説</b>${esc(p.hypothesis)}</p>` : ''}
         ${p.summary ? `<p class="sum">${esc(p.summary)}</p>` : ''}
       </section>
     </div>
+    ${P.goalReady && (RUN.includes(p.stage) || p.stage === '納品完了') ? `<h3 class="dsec">成果の目標</h3>${goalRow(p)}` : ''}
     <h3 class="dsec">この企業の概況調査<span class="cnt">${own.length}件</span></h3>
     ${own.length ? `<div class="cgrid">${own.sort((a, b) => (a.level === '国の産業概況' ? -1 : 0) - (b.level === '国の産業概況' ? -1 : 0)).map(ovMini).join('')}</div>` : `<p class="note">この企業の報告書から取り出した概況はまだない。${RUN.includes(p.stage) ? '調査が進んだら、机上調査の記録や報告書から追加する。' : ''}</p>`}
     ${rel.length ? `<h3 class="dsec">同じ国・業界の概況（ほかの参加企業の調査から）<span class="cnt">${rel.length}件</span></h3>
@@ -596,12 +675,15 @@ function openDetail(pid) {
       if (e.target.closest('[data-dclose]')) { d.close(); return; }
       const sv = e.target.closest('[data-dsv]'); if (sv) { openDetail(sv.dataset.dsv); return; }
       const ad = e.target.closest('[data-dadd]'); if (ad) { const x = proj(ad.dataset.dadd); d.close(); openEditor(null, { client_name: groupOf(x).name, industry: x.industry || '', sales_org: x.sales_org || 'SandBoxConnections', country: '', stage: 'STEP1' }); return; }
+      const dv = e.target.closest('[data-ddlv]'); if (dv) { d.close(); openDelivery(dv.dataset.ddlv); return; }
       const ed = e.target.closest('[data-dedit]'); if (ed) { d.close(); openEditor(ed.dataset.dedit); return; }
-      const rc = e.target.closest('[data-drec]'); if (rc) { d.close(); P.view = 'rec'; P.recPid = rc.dataset.drec; render(); document.querySelector('.pviews')?.scrollIntoView({ block: 'start' }); return; }
+      const ge = e.target.closest('[data-goal]'); if (ge) { d.close(); editGoal(ge.dataset.goal); return; }
+      const gc = e.target.closest('[data-goalcopy]'); if (gc) { copyGoal(gc); return; }
+      const rc = e.target.closest('[data-drec],[data-recpid]'); if (rc) { d.close(); P.view = 'rec'; P.recPid = rc.dataset.drec || rc.dataset.recpid; render(); document.querySelector('.pviews')?.scrollIntoView({ block: 'start' }); return; }
       const og = e.target.closest('[data-ovgo]'); if (og) { d.close(); goOv(og.dataset.ovgo); }
       const bf = e.target.closest('[data-dbrief]'); if (bf) { const pj = proj(bf.dataset.dbrief); d.close(); import('./brief.js').then((m) => m.openBriefs(P.ctx, pj, countriesOf(pj))).catch((err) => alertNote('概況ブリーフを開けなかった：' + err.message)); }
       const sk = e.target.closest('[data-dsales]'); if (sk) { const pj = proj(sk.dataset.dsales); d.close(); import('./sales_tab.js').then((m) => m.openSales22(P.ctx, pj, { records: P.records, obs: P.obs, plan: P.plan, surveys: P.surveys, sresp: P.sresp })).catch((err) => alertNote('営業資料を開けなかった：' + err.message)); return; }
-      const rk = e.target.closest('[data-dreport]'); if (rk) { const pj = proj(rk.dataset.dreport); d.close(); import('./report_tab.js').then((m) => m.openReportKu(P.ctx, pj, { records: P.records, obs: P.obs, plan: P.plan, surveys: P.surveys, sresp: P.sresp })).catch((err) => alertNote('報告書を開けなかった：' + err.message)); return; }
+      const rk = e.target.closest('[data-dreport]'); if (rk) { const pj = proj(rk.dataset.dreport); d.close(); import('./report_tab.js').then((m) => m.openReportKu(P.ctx, pj, reportData(pj))).catch((err) => alertNote('報告書を開けなかった：' + err.message)); return; }
       const ph = e.target.closest('[data-dphoto]'); if (ph) { const pj = proj(ph.dataset.dphoto); d.close(); import('./photo_pick.js').then((m) => m.openPhotoPick(P.ctx, pj, { records: recsOf(pj.id), obs: P.obs.filter((o) => o.project_id === pj.id) })).catch((err) => alertNote('写真を開けなかった：' + err.message)); return; }
       const dk = e.target.closest('[data-ddeck]'); if (dk) { const pj = proj(dk.dataset.ddeck); d.close(); import('./deck.js').then((m) => m.openDeck(P.ctx, pj, recsOf(pj.id), countriesOf(pj))).catch((err) => alertNote('営業資料を開けなかった：' + err.message)); }
     });
@@ -694,6 +776,106 @@ async function saveCosts() {
     if (o && ['category', 'amount_yen', 'hours', 'spent_on', 'note'].some((k) => String(o[k] ?? '') !== String(r[k] ?? ''))) await db.cost(r);
   }
 }
+/* ---------- 成果の目標（v39）：計算は goal.js、画面は goal_ui.js ---------- */
+const goalOf = (pid) => (P.goals || []).find((g) => g.project_id === pid) || null;
+const evalOf = (p) => evaluate(goalOf(p.id), { project: p, records: P.records, obs: P.obs, plan: P.plan, surveys: P.surveys, sresp: P.sresp }, { today: today(), steps: stepsOf(p.id) });
+const reportData = (p) => ({ records: P.records, obs: P.obs, plan: P.plan, surveys: P.surveys, sresp: P.sresp, goal: goalOf(p.id), steps: stepsOf(p.id) });   // 報告書に渡す材料（判定も渡す）
+const goalRow = (p, open = true) => goalCard({ p, name: surveyName(p), goal: goalOf(p.id), e: evalOf(p), tag: `<span class="tag">${esc(p.stage)}</span>${typeTag(p)}`, open });
+const VORD = { unset: 0, wait: 1, stop: 2, fix: 3, go: 4 };
+function goalView() {
+  if (!P.goalReady) return '<div class="empty">データベースの準備がまだ。管理者が Supabase で <code>supabase/v39_project_goals.sql</code> を実行すると使えるようになる。</div>';
+  const all = visible().filter((p) => (P.goalF === '納品のあと' ? p.stage === '納品完了' && (goalOf(p.id) || p.outcome_next || p.outcome_meetings != null) : RUN.includes(p.stage)));
+  const rows = all.map((p) => ({ p, goal: goalOf(p.id), e: evalOf(p) })).sort((a, b) => (b.e.late.length - a.e.late.length) || (VORD[a.e.verdict.id] - VORD[b.e.verdict.id]) || a.p.client_name.localeCompare(b.p.client_name, 'ja'));
+  const extra = [];
+  if (P.ctx.internal() && P.cready !== false) { const c = all.filter((p) => costsOf(p.id).length); const ids = new Set(c.map((p) => p.id)); const use = summary(P.records.filter((x) => ids.has(x.project_id) && x.status === '確認済み'), P.obs.filter((o) => ids.has(o.project_id) && o.review_status === '確認済み')).ok + P.sresp.filter((x) => ids.has(x.project_id)).length;
+    const cost = c.reduce((a, p) => a + metricsOf(p).cost, 0); if (cost && use) extra.push(['使える情報1件あたりの費用', `${Math.round(cost / use).toLocaleString()}円`, `費用を入れた ${c.length}件の調査・情報 ${use}件（聞き取り票は1人1件）`]); }
+  return `<p class="note">企業の目標（KGI）から、答えの線、集める情報までを1本につなぐ。今の数字は記録から自動で数える。目標と線を決めるのは SandBoxConnections と日本エージェンシー、情報を集めるのは学生。</p>
+    <div class="chips pyears">${['調査中', '納品のあと'].map((y) => `<button type="button" class="chip" data-goalf="${y}" aria-pressed="${P.goalF === y}">${y}</button>`).join('')}</div>
+    ${rows.length ? `<div class="ctiles">${goalTiles(rows, extra)}</div>${rows.map((x) => goalRow(x.p)).join('')}
+    <p class="note">「幅」は、その人数だと本当の割合がどのあたりか（95%の目安）。通りがかりの人に聞いた調査では、選び方のかたよりまでは入っていない。見立ては材料で、決めるのは人。</p>` : '<div class="empty">対象の調査はない。</div>'}`;
+}
+async function copyGoal(b) {
+  const p = proj(b.dataset.goalcopy); try { await navigator.clipboard.writeText(goalTable(goalOf(p.id), evalOf(p))); b.textContent = 'コピーした'; } catch { b.textContent = 'コピーできなかった'; } setTimeout(() => { b.textContent = '判定の表をコピー'; }, 2000);
+}
+function editGoal(pid) {
+  const p = proj(pid); if (!p) return;
+  openGoal({ p, name: surveyName(p), type: p.survey_type || '', goal: goalOf(pid), m: measure({ project: p, records: P.records, obs: P.obs, plan: P.plan, surveys: P.surveys, sresp: P.sresp }), own: ownHighRate(P.records),
+    save: async (doc) => {
+      if (P.ctx.demo) { const L = (g) => JSON.stringify((g?.kpis || []).filter((k) => (k.id ? !['resp_n', 'plan_ok', 'quality', 'meet_n', 'deals', 'trade'].includes(k.id) : k.layer === 'answer')).map(({ actual, unit, ...k }) => k)); if (L(goalOf(pid)) !== L(doc)) doc.lines_set_at = new Date().toISOString(); }
+      await db.shared('project_goals', 'goals', { project_id: pid }, doc); render(); } });
+}
+/* ---------- 月1回の共有・納品前の確認（v38） ---------- */
+const mySide = () => (P.ctx.internal() ? SIDES2[0] : SIDES2[1]);
+const surveyName = (p) => `${p.client_name}（${surveyLabel(p, null)}）`;
+function monthRows() {
+  return visible().filter((p) => RUN.includes(p.stage)).map((p) => monthRow({ p, steps: P.steps.filter((s) => s.project_id === p.id), tasks: tasksOf(p.id), records: recsOf(p.id),
+    month: P.month, today: today(), note: P.mnotes.find((x) => x.project_id === p.id && x.month === P.month), checks: P.dchecks })).map((x) => ({ ...x, goal: P.goalReady && goalOf(x.p.id) ? goalLine(evalOf(x.p)) : '' })).sort(monthSort);
+}
+const dlvLine = (pid) => SIDES2.map((s) => { const r = rowOf(P.dchecks, pid, s); return `<span class="dlvs${sideDone(r) ? ' ok' : ''}">${esc(s)}：${esc(stateText(r))}</span>`; }).join('');
+function monthView() {
+  const now = today().slice(0, 7); if (!P.month || P.month > now) P.month = now;
+  const rows = monthRows(); const late = rows.filter((r) => r.lateDays).length;
+  const li = (t) => `<li class="${dueCls(t)}">${esc(t.title)}<small>${esc(t.side)}${t.due ? `・${md(t.due)}まで` : ''}${dueCls(t) === 'late' ? '・<b>期限切れ</b>' : ''}</small></li>`;
+  return `<div class="monbar"><button type="button" class="btn" data-mon="-1" aria-label="前の月">←</button><h2>${monthLabel(P.month)}</h2><button type="button" class="btn" data-mon="1" aria-label="次の月"${P.month >= now ? ' disabled' : ''}>→</button>
+    <span class="note">調査中 ${rows.length}件${late ? `・予定より遅れ <b>${late}件</b>` : ''}</span>${rows.length ? '<button type="button" class="btn" data-moncopy>会議のあとに送る文をコピー</button>' : ''}</div>
+  <p class="note">日本エージェンシーと SandBoxConnections の月1回の打ち合わせで見る画面。遅れている企業から並ぶ。記録の件数だけが選んだ月のもので、進み具合と確認事項は今日の状況。${P.shareReady ? '「見つかった課題」と「決まったこと」は、書いて欄の外を押すと保存される。' : ''}</p>
+  ${rows.length ? '' : '<div class="empty">調査中の企業はない。</div>'}
+  ${rows.map((r) => { const pid = r.p.id; const g = progOf(pid); const m = P.riReady ? meterOf(pid) : []; const full = m.filter((x) => x.state === 'full').length;
+    return `<article class="moncard" data-monpid="${esc(pid)}">
+    <header><h3>${esc(surveyName(r.p))}</h3>${r.p.product_name ? `<span class="tag">${esc(r.p.product_name)}</span>` : ''}${r.p.survey_type ? `<span class="tag">${esc(r.p.survey_type)}</span>` : ''}<button type="button" class="btn sm" data-open="${esc(pid)}">くわしく</button></header>
+    <div class="monnum"><div${r.lateDays ? ' class="late"' : ''}><small>進み具合</small><b>STEP${r.step}</b><span>${esc(STEP_NAME[r.step - 1])}${r.lateDays ? `<br><em>予定より${r.lateDays}日遅れ</em>` : r.end ? `<br>${md(r.end)}まで` : ''}</span></div>
+      <div><small>${+P.month.slice(5)}月の記録</small><b>${r.count}件</b><span>確認済み ${r.ok}件${g.items ? `<br>全体 ${g.done}/${g.goal}件` : ''}</span></div>
+      ${m.length ? `<div><small>報告書の材料</small><b>${full}/${m.length}</b><span>そろった項目${m.length - full ? `<br>${esc(m.filter((x) => x.state !== 'full').slice(0, 2).map((x) => x.it.name).join('・'))}${m.length - full > 2 ? 'ほか' : ''}がまだ` : ''}</span></div>` : ''}</div>
+    ${P.goalReady ? `<div class="mongoal"><b>成果の目標</b>${r.goal ? `<span>${goalOf(pid).kgi ? `${esc(goalOf(pid).kgi)}　` : ''}${esc(r.goal)}</span>` : '<span class="na">まだ決めていない</span>'}<button type="button" class="btn sm" data-goalgo="${esc(pid)}">${r.goal ? '成果で見る' : '目標を決める'}</button></div>` : ''}
+    <div class="moncols"><section><h4>${+P.month.slice(5)}月に分かったこと</h4>${r.found.length ? `<ul>${r.found.slice(0, 3).map((x) => `<li>${esc(x.findings)}<small>${md(recDay(x))}・${esc(x.kind)}</small></li>`).join('')}</ul>${r.found.length > 3 ? `<button type="button" class="linkish" data-recpid="${esc(pid)}">ほか${r.found.length - 3}件</button>` : ''}` : '<p class="note">この月の確認済みの記録はない。</p>'}</section>
+      <section><h4>確認事項</h4>${r.lateTasks.length + r.nextTasks.length ? `<ul>${[...r.lateTasks, ...r.nextTasks].slice(0, 5).map(li).join('')}</ul>${r.lateTasks.length + r.nextTasks.length > 5 ? `<p class="note">ほか${r.lateTasks.length + r.nextTasks.length - 5}件</p>` : ''}` : '<p class="note">残っていない。</p>'}${r.p.next_action ? `<p><b>次にやること</b>　${esc(r.p.next_action)}${r.p.next_action_date ? `（${md(r.p.next_action_date)}）` : ''}</p>` : ''}</section></div>
+    ${P.shareReady ? `<div class="moncols"><label><span class="f">見つかった課題（1行に1つ）</span><textarea data-mnote="issues" rows="3" maxlength="2000" placeholder="例：店頭価格が競合の1.5倍になる">${esc(r.issues)}</textarea></label>
+      <label><span class="f">会議で決まったこと（1行に1つ）</span><textarea data-mnote="decided" rows="3" maxlength="2000" placeholder="例：小さい容量でも聞いてみる">${esc(r.decided)}</textarea></label></div>` : ''}
+    <div class="monask"><label><span class="f">もう少し調べたいこと・頼むこと</span><input data-ask="title" maxlength="200" placeholder="例：日本食の店でも3店に聞く"></label><label><span class="f">担当</span><select data-ask="side">${opts(SIDES, '調査担当')}</select></label><label><span class="f">期限</span><input type="date" data-ask="due" value="${addDays(today(), 14)}"></label><button type="button" class="btn" data-askadd>確認事項に足す</button></div>
+    ${P.shareReady && r.wait ? `<div class="mondlv"><b>納品前の確認</b>${dlvLine(pid)}<button type="button" class="btn sm" data-dlv="${esc(pid)}">確認する</button></div>` : ''}
+    <p class="note" data-monmsg role="status"></p></article>`; }).join('')}`;
+}
+async function saveNote(el) {
+  const card = el.closest('[data-monpid]'); const pid = card.dataset.monpid; const msg = card.querySelector('[data-monmsg]'); const month = P.month;
+  const v = (k) => card.querySelector(`[data-mnote="${k}"]`).value.trim(); const doc = { issues: v('issues'), decided: v('decided') };
+  if (hasContact(doc.issues) || hasContact(doc.decided)) { msg.textContent = '保存していない：メールアドレスか電話番号が入っている。消してから、もう一度欄の外を押す。'; return; }
+  msg.textContent = '保存中…';
+  try { await db.shared('month_notes', 'mnotes', { project_id: pid, month }, doc); msg.textContent = '保存した。'; } catch (err) { msg.textContent = '保存できなかった：' + (err.message || ''); }
+}
+async function addAsk(btn) {
+  const card = btn.closest('[data-monpid]'); const msg = card.querySelector('[data-monmsg]'); const g = (k) => card.querySelector(`[data-ask="${k}"]`).value.trim(); const title = g('title'); const pid = card.dataset.monpid;
+  if (!title) { msg.textContent = '頼むことを書いてから押す。'; return; }
+  if (hasContact(title)) { msg.textContent = 'メールアドレスか電話番号が入っている。消してから、もう一度押す。'; return; }
+  btn.disabled = true;
+  try { await db.task({ project_id: pid, step: +String(proj(pid).stage).replace('STEP', '') || null, title, side: g('side'), owner_name: '', due: g('due') || null, status: '要確認' }); await P.saving; const keep = msg.textContent; if (/保存できなかった|保存していない/.test(keep)) { msg.textContent = `確認事項に足した：${title}　／　${keep}`; card.querySelector('[data-ask="title"]').value = ''; btn.disabled = false; return; } render(); const m2 = document.querySelector(`[data-monpid="${CSS.escape(pid)}"] [data-monmsg]`); if (m2) m2.textContent = `確認事項に足した：${title}`; }
+  catch (err) { btn.disabled = false; msg.textContent = '足せなかった：' + (err.message || ''); }
+}
+// 納品前の確認：自分の会社の欄だけを付けられる（DB でも同じ決まり）
+function openDelivery(pid) {
+  const p = proj(pid); if (!p) return; const me = mySide();
+  let d = $('#dDelivery'); if (!d) { d = document.createElement('dialog'); d.id = 'dDelivery'; d.className = 'wide'; d.setAttribute('aria-label', '納品前の確認'); document.body.appendChild(d); }
+  const col = (side) => { const r = rowOf(P.dchecks, pid, side); const mine = side === me;
+    return `<section class="dlvc"><h3>${esc(side)}<span class="dlvs${sideDone(r) ? ' ok' : ''}">${esc(stateText(r))}${r ? `（${md(recDay({ created_at: r.updated_at }))}）` : ''}</span></h3>
+      ${DITEMS.map((x) => `<label class="chk"><input type="checkbox"${mine ? ` name="dlv" value="${x.id}"` : ' disabled'}${r?.items?.includes(x.id) ? ' checked' : ''}> ${esc(x.label)}</label>`).join('')}
+      ${mine ? `<label><span class="f">直してほしい所・気づいたこと</span><textarea id="dlvNote" rows="3" maxlength="1000">${esc(r?.note || '')}</textarea></label>` : r?.note ? `<p class="sum"><b>直してほしい所・気づいたこと</b><br>${esc(r.note).replace(/\n/g, '<br>')}</p>` : ''}</section>`; };
+  d.innerHTML = `<div class="dhead"><h2>納品前の確認</h2><button class="btn" data-dlx aria-label="閉じる">×</button></div><p><b>${esc(surveyName(p))}</b></p>
+    <p class="note">企業に出す前に、調査報告書と営業資料を両方の会社で見る。付けられるのは自分の会社（${esc(me)}）の欄だけ。付けたあとに資料を直したら、外して見直す。</p>
+    <div class="row dact"><button type="button" class="btn" data-dlrep>報告書を開く</button><button type="button" class="btn" data-dlsal>営業資料を開く</button></div>
+    <div class="moncols">${col(me)}${col(SIDES2.find((s) => s !== me))}</div>
+    <div class="row"><span class="note" id="dlvMsg" role="status"></span><button type="button" class="btn primary" data-dlsave>自分の会社の確認を保存する</button></div>`;
+  d.onclick = async (e) => {
+    if (e.target.closest('[data-dlx]')) { d.close(); return; }
+    const mat = { records: P.records, obs: P.obs, plan: P.plan, surveys: P.surveys, sresp: P.sresp };
+    if (e.target.closest('[data-dlrep]')) { d.close(); import('./report_tab.js').then((m) => m.openReportKu(P.ctx, p, reportData(p))).catch((err) => alertNote('報告書を開けなかった：' + err.message)); return; }
+    if (e.target.closest('[data-dlsal]')) { d.close(); import('./sales_tab.js').then((m) => m.openSales22(P.ctx, p, mat)).catch((err) => alertNote('営業資料を開けなかった：' + err.message)); return; }
+    const sv = e.target.closest('[data-dlsave]'); if (!sv) return;
+    const msg = $('#dlvMsg'); const note = $('#dlvNote').value.trim(); if (hasContact(note)) { msg.textContent = 'メールアドレスか電話番号が入っている。消してから保存する。'; return; }
+    sv.disabled = true; msg.textContent = '保存中…';
+    try { await db.shared('delivery_checks', 'dchecks', { project_id: pid, side: me }, { items: [...d.querySelectorAll('[name="dlv"]:checked')].map((x) => x.value), note }); await P.saving; render(); openDelivery(pid); const w = waiting(P.dchecks, pid); $('#dlvMsg').textContent = `保存した。${w.length ? `まだ：${w.join('・')}` : '両方の確認がそろった。企業に出せる。'}`; }
+    catch (err) { sv.disabled = false; msg.textContent = '保存できなかった：' + (err.message || ''); }
+  };
+  if (!d.open) d.showModal();
+}
 function tasksTable() {
   const ids = new Set(visible().map((p) => p.id));
   const rows = P.tasks.filter((t) => ids.has(t.project_id) && (P.showDone || t.status !== '完了'))
@@ -723,12 +905,14 @@ function render() {
   document.querySelectorAll('#viewProjects [data-pview]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.pview === P.view));
   document.querySelectorAll('#viewProjects [data-porg]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.porg === P.org));
   $('#pjDoneBox').hidden = P.view !== 'tasks'; $('#pjOrgBox').hidden = P.view === 'ov' || P.view === 'rec';
+  for (const el of [$('#pjNudge'), $('#pjSteps'), $('#pjSteps').previousElementSibling]) el.hidden = P.view === 'month' || (P.view === 'goal' && el.id !== 'pjNudge');   // 会議で見せる画面には、社内の「今日の確認」を出さない
   const cchip = document.querySelector('.pviews [data-pview="cost"]'); if (cchip) cchip.hidden = !P.ctx.internal();
+  const gchip = document.querySelector('.pviews [data-pview="goal"]'); if (gchip) gchip.hidden = !P.goalReady;   // v39 の表ができるまで出さない
   // 絞り込んだ言葉に当たる企業が、いま出していない年度・段階にもあるとき、気づけるようにする
   const rest = P.q && P.view === 'steps' ? nCo(list) - nCo(yearFilter(list)) : 0;
   $('#pjElse').innerHTML = rest > 0 ? `<p class="else" role="status">「${esc(P.q)}」は、いま出していない年度・段階にも<b>${rest}社</b>ある。<button type="button" class="btn sm" data-find="${esc(P.q)}">すべての中から見る</button></p>` : '';
   const box = $('#pjList');
-  $('#pjSteps').innerHTML = stepsPanel();
+  const tOpen = $('#pjSteps .mkt3')?.open; $('#pjSteps').innerHTML = stepsPanel() + typesPanel(); if (tOpen) $('#pjSteps .mkt3').open = true;
   $('#pjNudge').innerHTML = nudge();
   if (P.view === 'steps') box.innerHTML = matrixView(list);
   else if (P.view === 'map') { box.innerHTML = mapView(list); if (!P.wloaded) loadWorld().then(() => { P.wloaded = true; paintMap(visible()); }); else paintMap(list); }
@@ -738,6 +922,8 @@ function render() {
   else if (P.view === 'lead') box.innerHTML = `<div class="kanban">${LEAD.map((s) => { const c = leads.filter((p) => p.stage === s); return `<section class="col"><h3>${esc(s)}<span>${c.length}</span></h3>${c.map(leadCard).join('') || '<p class="empty">なし</p>'}</section>`; }).join('')}</div>`;
   else if (P.view === 'run') box.innerHTML = runs.length ? `<div class="cgrid">${runs.sort((a, b) => RUN.indexOf(b.stage) - RUN.indexOf(a.stage)).map(runCard).join('')}</div>` : '<div class="empty">調査中の企業はない。「見込み客」で契約に進んだら「STEP1を始める」を押す。</div>';
   else if (P.view === 'tasks') box.innerHTML = tasksTable();
+  else if (P.view === 'month') box.innerHTML = monthView();
+  else if (P.view === 'goal') box.innerHTML = goalView();
   else box.innerHTML = pastView(ends);
 }
 
@@ -777,6 +963,7 @@ function openEditor(id, preset = {}) {
     <div class="wide"><label class="f" for="pjNext">次にやること</label><input id="pjNext" maxlength="200" value="${esc(p.next_action || '')}"></div>
     <div><label class="f" for="pjNextDate">その期限</label><input id="pjNextDate" type="date" value="${esc(p.next_action_date || '')}"></div>
     <div><label class="f" for="pjStart">STEP1の開始日</label><input id="pjStart" type="date" value="${esc(p.start_date || '')}"></div>
+    ${typeField(p)}
     <div class="wide"><label class="f" for="pjHyp">決定した仮説（STEP2）</label><textarea id="pjHyp" rows="2" maxlength="400">${esc(p.hypothesis || '')}</textarea></div>
     <div><label class="f" for="pjInd">業界</label><select id="pjInd"><option value="">（未分類）</option>${opts(INDUSTRIES, p.industry)}${p.industry && !INDUSTRIES.includes(p.industry) ? `<option selected>${esc(p.industry)}</option>` : ''}</select></div>
     <div><label class="f" for="pjFy">年度</label><input id="pjFy" type="number" min="2015" max="2100" value="${esc(p.fiscal_year ?? '')}"></div>
@@ -824,8 +1011,22 @@ function openEditor(id, preset = {}) {
    <div class="row dfoot"><button class="btn primary" value="save" id="pjSave">保存する</button>${p.id ? '<button type="button" class="btn ghost" id="pjDel">この参加企業を削除</button>' : ''}</div>
   </form>`;
   if (p.id) { paintTasks(p.id); paintPlan(p.id); if (P.ctx.internal()) paintCosts(p.id); }
-  wirePlanPrice(); wireCompany(p);
+  wirePlanPrice(); wireCompany(p); wireType(p.id);
   d.showModal();
+}
+function wireType(pid) {
+  const box = $('#pjTypeBox'); if (!box) return;
+  paintType(pid); box.onchange = () => paintType(pid);
+  box.onclick = async (e) => {
+    const u = e.target.closest('[data-tyuse]'); if (u) { $('#pjType').value = u.dataset.tyuse; paintType(pid); return; }
+    if (e.target.closest('[data-tytask]')) {
+      const st = stepsOf(pid); const msg = $('#pjMsg');
+      try {
+        for (const k of suggest(readGate()).before) { const x = GATE_TASKS[k]; if (!tasksOf(pid).some((y) => y.title === x.title)) await db.task({ project_id: pid, step: x.step, title: x.title, side: x.side, due: [addDays(st[0].start_date || today(), 7), addDays(today(), 7)].sort()[1], status: '要確認', owner_name: '' }); }
+        paintTasks(pid); paintType(pid); render(); msg.textContent = '確認事項に入れた。';
+      } catch (err) { msg.textContent = '入れられなかった：' + err.message; }
+    }
+  };
 }
 // 企業名の欄：登録済みの企業を選ぶか、無いときだけ新しく作る。打っているあいだ、どちらになるかを下に出す
 // 調査がまだ1件も無い企業（「関連企業・商品」にだけある企業）も候補に入れる
@@ -1129,7 +1330,7 @@ function readForm() {
   return { client_name: v('pjClient'), product_name: v('pjProduct'), country: v('pjCountry'), city: v('pjCity'), stage: v('pjStage'), plan: v('pjPlan'),
     amount_man: amt === '' ? null : Number(amt), alibaba: v('pjAli'), sales_org: v('pjOrg'), sales_owner: v('pjSales'), research_owner: v('pjResearch'),
     referral: v('pjRef'), contact_person: v('pjContact'), next_action: v('pjNext'), next_action_date: v('pjNextDate') || null, start_date: v('pjStart') || null,
-    hypothesis: v('pjHyp'), note: v('pjNote'), fiscal_year: v('pjFy') ? Number(v('pjFy')) : null, program: v('pjProg'), report_url: v('pjReport'), summary: v('pjSum'), industry: v('pjInd'), ...outcomeForm() };
+    hypothesis: v('pjHyp'), note: v('pjNote'), fiscal_year: v('pjFy') ? Number(v('pjFy')) : null, program: v('pjProg'), report_url: v('pjReport'), summary: v('pjSum'), industry: v('pjInd'), ...($('#pjTypeBox') ? { survey_type: v('pjType'), type_check: readGate() } : {}), ...outcomeForm() };
 }
 // コストと成果の欄（既存の参加企業の編集画面にだけある）
 function outcomeForm() {
@@ -1149,6 +1350,9 @@ async function save(e) {
   const doc = readForm();
   if (!doc.client_name) { msg.textContent = '企業名は必須。'; return; }
   if (doc.report_url && !/^https?:\/\//.test(doc.report_url)) { msg.textContent = '報告書のリンクは http(s):// で始まるものだけ。'; return; }
+  const fin = P.shareReady && P.editing ? finishNote(P.dchecks, P.editing, proj(P.editing)?.stage, doc.stage) : '';
+  if (fin && P.finOk !== P.editing) { P.finOk = P.editing; msg.textContent = fin; return; }
+  P.finOk = '';
   try {
     const co = await companyForSave(doc, P.editing ? proj(P.editing) : null, msg); if (!co) return;
     Object.assign(doc, co);
@@ -1179,7 +1383,17 @@ export async function show(ctx) {
     $('#pjDone').addEventListener('change', (e) => { P.showDone = e.target.checked; render(); });
     $('#pjNew').addEventListener('click', () => openEditor(null));
     const root = $('#viewProjects'); const dlg = $('#dProject');
+    root.addEventListener('change', (e) => { if (e.target.matches('[data-mnote]')) { const el = e.target; P.saving = Promise.resolve(P.saving).then(() => saveNote(el)); } });
     root.addEventListener('click', async (e) => {
+      const mo = e.target.closest('[data-mon]'); if (mo) { await P.saving; const ng = [...document.querySelectorAll('[data-monmsg]')].find((x) => /保存できなかった|保存していない/.test(x.textContent)); if (ng) { ng.scrollIntoView({ block: 'center' }); return; } P.month = shiftMonth(P.month, +mo.dataset.mon); render(); return; }
+      const ak = e.target.closest('[data-askadd]'); if (ak) { addAsk(ak); return; }
+      const dv = e.target.closest('[data-dlv]'); if (dv) { openDelivery(dv.dataset.dlv); return; }
+      const ge = e.target.closest('[data-goal]'); if (ge) { editGoal(ge.dataset.goal); return; }
+      const gy = e.target.closest('[data-goalcopy]'); if (gy) { copyGoal(gy); return; }
+      const gf = e.target.closest('[data-goalf]'); if (gf) { P.goalF = gf.dataset.goalf; render(); return; }
+      const gg = e.target.closest('[data-goalgo]'); if (gg) { await P.saving; const id = gg.dataset.goalgo; P.view = 'goal'; P.goalF = '調査中'; render(); if (goalOf(id)) document.querySelector(`#pjList [data-goalpid="${id}"]`)?.scrollIntoView({ block: 'start' }); else editGoal(id); return; }
+      const mc = e.target.closest('[data-moncopy]');
+      if (mc) { await P.saving; try { await navigator.clipboard.writeText(monthText(monthRows(), P.month, surveyName)); mc.textContent = 'コピーした'; } catch { mc.textContent = 'コピーできなかった'; } setTimeout(() => { mc.textContent = '会議のあとに送る文をコピー'; }, 2000); return; }
       const v = e.target.closest('[data-pview]'); if (v) { P.view = v.dataset.pview; render(); return; }
       const o = e.target.closest('[data-porg]'); if (o) { P.org = o.dataset.porg; render(); return; }
       const yy = e.target.closest('[data-pyear]'); if (yy) { P.year = yy.dataset.pyear; render(); return; }
@@ -1197,6 +1411,8 @@ export async function show(ctx) {
         if (k === 'unchecked' || k === 'back') { P.view = 'rec'; P.recPid = ''; P.recKind = 'すべて'; P.recSt = k === 'back' ? '差し戻し' : '未確認'; }
         else if (k === 'rgap' || k === 'aslate') { P.view = 'rec'; P.recPid = nd.dataset.ndpid; P.recKind = 'すべて'; P.recSt = 'すべて'; render(); $('.rmeter')?.scrollIntoView({ block: 'start' }); return; }
         else if (k === 'late') { P.view = 'tasks'; }
+        else if (k === 'dlv') { P.view = 'month'; }
+        else if (k === 'nogoal' || k === 'pace') { P.view = 'goal'; P.goalF = '調査中'; }
         else { P.view = 'steps'; P.yr = '進行中'; }
         render(); document.querySelector('.pviews')?.scrollIntoView({ block: 'start' }); return;
       }
@@ -1247,6 +1463,7 @@ export async function show(ctx) {
         const blob = new Blob(['\ufeff' + priceTable(pcv.dataset.pcsv).map((r) => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' });
         const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `価格表_${(pj.client_name || '企業').replace(/[\\/:*?"<>|]/g, '')}_${today()}.csv` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return;
       }
+      if (e.target.closest('[data-rlack]')) { P.recLack = !P.recLack; render(); return; }
       const rsf = e.target.closest('[data-rstf]'); if (rsf) { P.recSt = rsf.dataset.rstf; render(); return; }
       const ra = e.target.closest('[data-radd]'); if (ra) { openRecord(null, ra.dataset.radd); return; }
       const re = e.target.closest('[data-redit]'); if (re) { openRecord(re.dataset.redit); return; }
@@ -1275,7 +1492,7 @@ export async function show(ctx) {
       if (e.target.id === 'priceOk') { P.priceOk = e.target.checked; render(); return; }
       const s = e.target.closest('select[data-rst]'); if (!s) return;
       const r = P.records.find((x) => x.id === s.dataset.rst);
-      if (s.value === '差し戻し') { const prev = r.status; s.value = prev; openRecord(r.id, null, { status: '差し戻し' }); $('#rcSt').value = '差し戻し'; return; }
+      if (s.value === '差し戻し') { const prev = r.status; s.value = prev; openRecord(r.id, null, { status: '差し戻し' }); $('#rcSt').value = '差し戻し'; if (!$('#rcNote').value.trim()) { $('#rcNote').value = backNote(quality(r)); if ($('#rcNote').value) $('#rcMsg').textContent = '足りないものから理由の下書きを入れた。直してから保存する。'; } return; }
       try { await db.record({ id: r.id, status: s.value, reviewed_by: P.ctx.email() || '', reviewed_at: new Date().toISOString() }); render(); } catch (err) { s.value = r.status; }
     });
     dlg.addEventListener('submit', (e) => { if (e.submitter?.value === 'save') save(e); });
@@ -1308,9 +1525,10 @@ export async function show(ctx) {
         try {
           await savePlan();
           const have = planOf(pid); let n = have.length;
-          const add = e.target.id === 'pjStdPlan' ? STD_PLAN.filter((x) => !have.some((h) => h.topic === x.topic)) : [{ step: 3, kind: 'インタビュー', target: '消費者', topic: '', goal: 5 }];
+          const ty = typeOf($('#pjType')?.value || '');
+          const add = e.target.id === 'pjStdPlan' ? (ty ? ty.plan.map(planRow) : STD_PLAN).filter((x) => !have.some((h) => h.topic === x.topic)) : [{ step: 3, kind: 'インタビュー', target: '消費者', topic: '', goal: 5 }];
           for (const x of add) await db.planItem({ project_id: pid, ...x, sort: n++ });
-          paintPlan(pid); render(); msg.textContent = e.target.id === 'pjStdPlan' ? '標準の計画を入れた。件数と内容を直して「保存する」。' : '行を追加した。';
+          paintPlan(pid); render(); msg.textContent = e.target.id === 'pjStdPlan' ? `${ty ? `${ty.id}の` : '標準の'}計画を入れた。件数と内容を直して「保存する」。` : '行を追加した。';
         } catch (err) { msg.textContent = '入れられなかった：' + err.message; }
       }
       const pdel = e.target.closest('[data-pidel]');

@@ -4,6 +4,9 @@
 import { esc } from './worldmap.js';
 import { hasContact } from './contacts.js';
 import { PAGES, MARKS, buildReport, fileNameOf, statusOf } from './report_ku.js';
+import { typeOf } from './mkt_types.js';
+import { evaluate } from './goal.js';
+import { fillReport } from './report_fill.js';
 import { renderReport } from './report_ku_pptx.js';
 import { pptxBlob } from './zip_clean.js';
 
@@ -57,11 +60,13 @@ function paint(msg = '') {
     <h3 class="dsec">2. 写真を選ぶ</h3>
     <p class="note">報告書に使う写真：<b>${photos}</b>枚（店頭の競合商品のページに3枚まで入る）。${canEdit() ? '<button type="button" class="chip" data-rkphoto>写真を選ぶ</button> 選んだあとは「読み直す」。' : ''}</p>
     <h3 class="dsec">3. 文を直す</h3>
+    ${typeOf(R.project) ? `<p class="mktend"><b>${esc(typeOf(R.project).id)}の結論の書き方</b>${esc(typeOf(R.project).end)}<br><small>サマリーの1行目に書く。聞いた結果を並べず、分かった課題 → 根拠の数字 → 次にやること、の順にする。</small></p>` : ''}
+    ${canEdit() ? `<p><button type="button" class="btn" data-rkfill>数字から下書きを入れる</button> <span class="note">空いている所だけに、数えた数字${R.data.goal ? 'と、決めておいた線の判定' : ''}から文を入れる。AI は使わない。読んで直してから保存する。${R.data.goal ? '' : '「成果の目標」を決めておくと、結論と◯△×の下書きも入る。'}</span></p>` : ''}
     <div class="rkgrid">${pages.map(pageEd).join('')}</div>
     <h4>仮説3案（事前調査・Appendix A2）</h4>
     ${c.hypotheses.slice(0, 3).map((h, i) => `<div class="row rkh" data-hi="${i}"><label class="chk"><input type="radio" name="rkChosen" value="${i}"${h.chosen ? ' checked' : ''}${ro}> 選ぶ</label><input class="rkht" maxlength="120" placeholder="仮説${'ABC'[i]}：ねらう人・使う場面・価格" value="${esc(h.text || '')}"${ro}></div>`).join('')}
     <h4>仮説の検証（◯△× と根拠）</h4>
-    ${c.checks.slice(0, 4).map((x, i) => `<div class="row rkk" data-ki="${i}"><input class="rkki" maxlength="40" placeholder="要素（例：ねらう人）" value="${esc(x.item || '')}"${ro}><select class="rkkm"${ro}>${MARKS.map((k) => `<option${k === (x.mark || '△') ? ' selected' : ''}>${k}</option>`).join('')}</select><input class="rkkb" maxlength="80" placeholder="根拠（数字）" value="${esc(x.basis || '')}"${ro}></div>`).join('')}
+    ${c.checks.slice(0, 4).map((x, i) => `<div class="row rkk" data-ki="${i}"><input class="rkki" maxlength="40" placeholder="${esc(typeOf(R.project)?.checks[i] ? `例：${typeOf(R.project).checks[i]}` : '要素（例：ねらう人）')}" value="${esc(x.item || '')}"${ro}><select class="rkkm"${ro}>${MARKS.map((k) => `<option${k === (x.mark || '△') ? ' selected' : ''}>${k}</option>`).join('')}</select><input class="rkkb" maxlength="80" placeholder="根拠（数字）" value="${esc(x.basis || '')}"${ro}></div>`).join('')}
     <h4>確認事項（次のステップに入る。打ち合わせの「次の一歩」は自動で入る）</h4>
     ${c.todo.slice(0, 3).map((x, i) => `<div class="row rkt" data-ti="${i}"><input class="rktw" maxlength="40" placeholder="だれが" value="${esc(x.who || '')}"${ro}><input class="rkta" maxlength="120" placeholder="何を" value="${esc(x.what || '')}"${ro}><input class="rktd" type="date" value="${esc(x.due || '')}"${ro}></div>`).join('')}
     ${canEdit() ? `<h3 class="dsec">4. 書き出す</h3>
@@ -141,6 +146,11 @@ export async function openReportKu(ctx, project, data) {
     if (e.target.closest('[data-rkphoto]')) { import('./photo_pick.js').then((m) => m.openPhotoPick(R.ctx, R.project, { records: R.data.records.filter((r) => r.project_id === R.project.id), obs: R.data.obs.filter((o) => o.project_id === R.project.id) })); return; }
     // 写真の選択を読み直す（入れた文はそのまま）
     if (e.target.closest('[data-rkreload]')) { readForm(); const keep = R.draft; await load(); R.draft = keep; rebuild(); paint('読み直した（入れた文はそのまま）。'); return; }
+    if (e.target.closest('[data-rkfill]')) {
+      readForm(); const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+      const ev = R.data.goal ? evaluate(R.data.goal, { project: R.project, ...R.data }, { today: day, steps: R.data.steps || [] }) : null;
+      const f = fillReport({ model: R.model, e: ev, content: R.draft.content }); R.draft.content = normalize({ content: f.content }).content; rebuild();
+      paint(f.n ? `${f.n}か所に下書きを入れた（まだ保存していない）。読んで直してから「下書きを保存」を押す。` : '入れられる所がない。数字がまだか、もう文が入っている。'); $('#dReportKu .rkgrid')?.scrollIntoView({ block: 'start' }); return; }
     if (e.target.closest('[data-rksave]')) { const was = R.draft.status; try { await save(); rebuild(); paint(was === '確認済み' && R.model.status !== '確認済み' ? '保存した。足りないものがあるので「下書き」に戻した。' : was === '確認済み' ? '保存した（確認済みのまま）。' : '下書きを保存した。'); } catch (err) { msg('保存できなかった：' + (err.message || '')); } return; }
     if (e.target.closest('[data-rkok]')) {
       readForm(); rebuild();

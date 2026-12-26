@@ -131,6 +131,35 @@ scripts/
 - 定期チェックはジェトロのイベント情報から「出展募集」の展示会も拾い、新着候補に入れる（ジェトロのサイトが GitHub Actions から読めるかは要確認）。
 - 世界地図は Natural Earth（world-atlas 110m）を Natural Earth I 図法で描いている。ジェトロの見本市データベース（J-messe）は、2026年11月時点でジェトロのサイトが暫定運用中で開けなかった。
 
+
+## v38：月1回の共有と、納品前の確認
+
+- 参加企業の「月1回の共有」：調査中の企業を、遅れている順に1画面に並べる（進み具合・その月の記録・分かったこと・確認事項・次にやること）。日本エージェンシーとの月1回の打ち合わせで見せる。金額・学生の名前・社内の「今日の確認」は出さない
+- 手で書くのは「見つかった課題」と「会議で決まったこと」だけ（`month_notes`・調査と月で1行）。もう少し調べたいことは、その場で確認事項に足せる。「会議のあとに送る文をコピー」で文にできる
+- 「納品前の確認」：企業に出す前に、SandBoxConnections と日本エージェンシーが同じ5つを見る（`delivery_checks`・会社ごとに1行）。付けられるのは自分の会社の欄だけ（DB でも断る）。そろわないまま「納品完了」にすると1回止めて知らせる（もう一度押せば進める）
+- 決まりは `app/monthly.js`（並び・遅れ・文）と `app/delivery.js`（確認の5つ）。5つを変えるときは DB の `delivery_items_ok` も同じにする（試験で確かめる）
+- 本番に流す手順（中村さんが承認してから・この順で）：`supabase/checks/v38_prod_status.sql`（読むだけ）→ `supabase/v38_share_and_delivery.sql` → もう一度 `v38_prod_status.sql`（表2つ「ある・RLS on」・決まり 4・ログインなしの権限「なし」・調査の件数が前と同じ）。v36・v37 と順番が前後してもよい
+- 流すまで：「月1回の共有」は見られるが、メモの欄と「納品前の確認」は出ない
+- 戻すとき：`drop table public.month_notes, public.delivery_checks;`（書いたメモと確認は消える）と `drop function public.my_delivery_side(), public.delivery_items_ok(text[]), public.share_touch();`
+- 試験：`supabase/checks/v38_check.sql`（手元の DB で23項目）・`node supabase/checks/monthly_check.mjs`（9本）・`scripts/smoke.mjs`
+
+## v39：成果の目標（KGI・KPI）と、情報の質
+
+- 役割：目的・決めること・判定の線を決めるのは SandBoxConnections と日本エージェンシー、情報を集めるのは学生（12/26 の打ち合わせ）
+- 参加企業の「成果（KGI・KPI）」：企業の目標（KGI）→ 成果（商談・取引）→ 答え（買いたい人の割合など・判定の線）→ 情報（人数・計画・そのまま使える形）を1つのカードにつなぐ。今の数字は、調査の記録・聞き取り票・値札の写真から自動で数える
+- 決まり：`app/goal.js`（数え方・判定・見立て・逆算）、`app/quality.js`（そのまま使える記録か。社内ツールと学生アプリで同じ）、`app/goal_ui.js`（画面）
+  - 型ごとの初めの数字は**目安**（業界の決まった数字ではない）。企業と決めて直す
+  - 割合は人数による幅（95%・Wilson）で見て、線をまたぐときは「参考」「まだ言い切れない」と出す。通りがかりの人への調査の、選び方のかたよりは入っていない
+  - 判定の線を調査が始まったあとに変えると、その日が出る（時刻は DB が入れる）。見立ては材料で、決めるのは人
+  - 「使える情報1件あたりの費用」は社内（SandBoxConnections）だけに出る
+- 学生アプリ：課題に「この調査で決めること」の1文を出す。記録するときに、足りないもの（相手の属性・相手の言葉・理由・出どころなど）をその場で出し、足りなければ1回だけ止まる（もう一度押せば送れる）。企業の目標の数字と判定の線は、学生に出さない（答えを寄せないため）
+- 調査の記録の一覧：1件ずつ「そのまま使える／あと1つ／足りない」を出し、差し戻すと理由の下書きが入る。「足りない記録だけ」で絞れる
+- 報告書（新しい型）：「数字から下書きを入れる」で、数えた数字と判定から、空いている所だけに文と◯△×を入れる（`app/report_fill.js`・決まりだけで作り AI は使わない）。人が書いた文は上書きしない。入れただけでは保存されず、確認済みにもならない。人数が少なく言い切れないものは、線に届いていても △
+- 本番に流す手順（中村さんが承認してから・この順で）：`supabase/checks/v39_prod_status.sql`（読むだけ）→ `supabase/v39_project_goals.sql` → もう一度 `v39_prod_status.sql`（表「ある・RLS on」・決まり 1・関数「ある」・ログインなしの権限「なし」・調査の件数が前と同じ）。v35 のあとならよい
+- 流すまで：「成果」の切り替えと、学生アプリの1文は出ない。情報の質（足りないものの表示）は、画面を出した時から動く
+- 戻すとき：`drop table public.project_goals;` と `drop function public.my_research_purpose(), public.goal_touch(), public.goal_lines(jsonb), public.goal_kpis_ok(jsonb);`（決めた目標は消える）
+- 試験：`node supabase/checks/goal_check.mjs`・`supabase/checks/v39_check.sql`（手元の DB）・`scripts/smoke.mjs`
+
 ## v2（2026年11月28日）：全ページをメンバー限定に
 
 SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → `supabase/importers_seed.sql` の順に実行する。
@@ -187,6 +216,16 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
   5. 公開の画面（GitHub Pages）が新しくなったら、運営のアカウントで「EC」を開き、5行を1つ保存 → 文言の案を1回 → 記入代行を1回。日本エージェンシーのアカウントで「EC」のタブが出ないことも見る
   - 戻すとき：Edge Function は前の版を貼り直す。表は中身が空のうちなら `drop table public.ec_fields, public.ec_copies, public.ec_items;`（中身があるときは消さずに相談）
 - 試験：`supabase/checks/v35_check.sql`（手元の DB で22項目）、`supabase/checks/ocr_ec_check.ts`（偽物の AI で11本）、`scripts/smoke.mjs`（デモで EC の3画面・文言の案・下書きを押す）
+
+## v36：調査の型（売り込み型・現地化型・見極め型）
+
+- 中身は `app/mkt_types.js` だけに書く（計画・聞き方・まとめ方・聞き取り票のひな形・報告書の結論の書き方）。社内ツールと学生アプリが同じものを読む。直すときはここだけ直す
+- 参加企業の「編集する」→「調査の型」：最初の確認5つに答えると、すすめる型が出る。商品が決まっていないうちは型をすすめない。規制・関税と企業の担当者が「まだ」なら、確認事項に入れられる
+- 型を選ぶと変わる所：調査計画のボタン、仮説の書き方、聞き取り票のひな形、「報告書の埋まり具合」で先に出す項目（数え方は変えない。企業向けの進捗ページは15項目のまま）、報告書の結論の書き方、学生の課題の「聞くこと・まとめ方」（課題の文を直したときは、種類に合う共通のもの）
+- `supabase/v36_survey_types.sql` を v35 のあとに一度実行する（何度流しても同じ結果）。`projects` に列を2つ足すだけ。流すまでは、型の欄は出ず、これまでどおり動く
+- 本番に流す手順（中村さんが承認してから・この順で）：`supabase/checks/v36_prod_status.sql`（読むだけ）→ `supabase/v36_survey_types.sql` → もう一度 `v36_prod_status.sql`（列2つが「ある」・決まり 2・調査の件数が前と同じ）
+- 戻すとき：`alter table public.projects drop column survey_type, drop column type_check;`（選んだ型と答えは消える）
+- 試験：`supabase/checks/v36_check.sql`（手元の DB で10項目）、`node supabase/checks/mkt_types_check.mjs`（10本）、`scripts/smoke.mjs`
 
 ## v4：案件ボード・見込み客（日本エージェンシーと共同）
 
