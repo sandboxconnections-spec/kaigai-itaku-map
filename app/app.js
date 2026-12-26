@@ -87,12 +87,18 @@ const pname = (c) => (c === '00' ? '国' : S.prefs[+c - 1] || '');
 const stOf = (c) => S.tracking[c.id]?.status || '未検討';
 const base = () => all().filter((c) => (S.cat === 'all' || c.cat === S.cat) && c.fit >= S.fit
   && (S.st === 'all' || !S.member || stOf(c) === S.st)
-  && (!S.q || [c.title, c.org, c.mkt, c.note, pname(c.pref), S.tracking[c.id]?.owner_name].join(' ').toLowerCase().includes(S.q))
+  && (!S.q || [c.title, c.org, c.mkt, c.note, pname(c.pref), S.tracking[c.id]?.owner_name, isGone(c) ? '公募ページなし リンク切れ' : ''].join(' ').toLowerCase().includes(S.q))
   && (!S.mon || c.month === S.mon));
 const view = () => base().filter((c) => !S.sel || c.pref === S.sel);
 const bin = (n) => (n <= 0 ? 0 : n === 1 ? 1 : n === 2 ? 2 : n <= 4 ? 3 : 4);
 const money = (b) => (b || b === 0 ? Number(b).toLocaleString('ja-JP') : '');
 const link = (u) => (/^https?:\/\//.test(u || '') ? `<a href="${esc(u)}" target="_blank" rel="noopener">公募ページ</a>` : '');
+// 案件の公募ページ。役所側で無くなっていたら（定期の確かめで 404・v37）、開けないリンクの代わりに探し方を出す
+const isGone = (c) => c.link_state === 'gone';
+const goneOn = (c) => { const d = c.link_checked_at ? new Date(c.link_checked_at) : null; return d && !Number.isNaN(+d) ? `（${d.getMonth() + 1}/${d.getDate()}に確認）` : ''; };
+const caseLink = (c) => { if (!isGone(c) || !/^https?:\/\//.test(c.url || '')) return link(c.url);
+  const q = encodeURIComponent(`${c.org} ${c.title} 公募`);
+  return `<span class="gonebox"><b>公募ページは役所側で無くなっている</b>${goneOn(c)}<span class="golinks"><a href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener">同じ公募を検索する</a><a href="https://web.archive.org/web/2026/${esc(c.url)}" target="_blank" rel="noopener">当時の写しを探す</a></span></span>`; };
 const daysLeft = (d) => { if (!d) return null; const t = new Date(d + 'T00:00:00'); return Math.round((t - TODAY) / 86400000); };
 const dlText = (d) => { const n = daysLeft(d); if (n === null) return ''; return n < 0 ? `締切 ${d}（終了）` : n === 0 ? `締切 ${d}（今日）` : `締切 ${d}（あと${n}日）`; };
 const state = (t) => { $('#state').textContent = t; };
@@ -146,24 +152,25 @@ function memberBlock(c) {
   const bits = [t.owner_name ? `<span>担当：${esc(t.owner_name)}</span>` : '', c.deadline ? `<b>${esc(dlText(c.deadline))}</b>` : '', t.memo ? '<span>メモあり</span>' : ''].filter(Boolean);
   if (!S.internal) return bits.length ? `<div class="track">${bits.join('')}</div>` : '';   // partner は担当・締切だけ（メモと編集は SBC だけ）
   return `${bits.length ? `<div class="track">${bits.join('')}</div>` : ''}
-  <details class="edit" data-id="${esc(c.id)}"><summary>担当・締切・メモ</summary>
+  <details class="edit" data-id="${esc(c.id)}"><summary>担当・締切・メモ・公募ページ</summary>
    <div class="g"><label><span class="f">担当者</span>${ownerField(c)}</label>
    <label><span class="f">締切日</span><input type="date" data-f="deadline" value="${esc(c.deadline || '')}"></label></div>
    <label><span class="f">メモ（メンバーだけが見る）</span><textarea data-f="memo" maxlength="2000">${esc(t.memo || '')}</textarea></label>
+   <label><span class="f">公募ページのURL${isGone(c) ? '（新しいページが見つかったら入れ替える）' : ''}</span><input type="url" data-f="url" maxlength="500" value="${esc(c.url || '')}"></label>
    <div class="row"><span class="note" data-msg></span><button class="btn" data-save="${esc(c.id)}">保存する</button></div>
   </details>`;
 }
 function list() {
   const v = view().sort((a, b) => (b.fit - a.fit) || ((a.month ?? 13) - (b.month ?? 13)));
   $('#selName').textContent = S.sel ? pname(S.sel) : '全国';
-  $('#selCount').textContent = `${v.length}件` + (S.mon ? `（${S.mon}月に公募）` : ''); $('#monClear').hidden = !S.mon;
+  $('#selCount').textContent = `${v.length}件` + (S.mon ? `（${S.mon}月に公募）` : '') + (v.some(isGone) ? `・うち公募ページが無くなったもの ${v.filter(isGone).length}件` : ''); $('#monClear').hidden = !S.mon;
   const open = new Set([...document.querySelectorAll('#list details.edit[open]')].map((d) => d.dataset.id));
   $('#list').innerHTML = v.length ? v.map((c) => `<article class="case${c.fit === 3 ? ' hi' : ''}">
   <div class="org">${esc(pname(c.pref))}｜${esc(c.org)}</div>
   <h4>${esc(c.title)}</h4>
   <div class="tags"><span class="tag">${esc(c.cat)}</span>${c.mkt ? `<span class="tag">${esc(c.mkt)}</span>` : ''}${c.budget ? `<span class="tag money">${money(c.budget)}万円</span>` : ''}${c.month ? `<span class="tag">例年${c.month}月ごろ</span>` : ''}<span class="tag${c.fit === 3 ? ' fit3' : ''}">${FITL[c.fit] || ''}</span>${c.yr ? `<span class="tag">${esc(c.yr)}</span>` : ''}</div>
   ${c.note || c.winner ? `<p>${esc(c.note)}${c.winner ? `${c.note ? '。' : ''}受託：${esc(c.winner)}` : ''}</p>` : ''}
-  <div class="row">${link(c.url)}${S.member ? statusSel(c) : ''}</div>${memberBlock(c)}</article>`).join('')
+  <div class="row">${caseLink(c)}${S.member ? statusSel(c) : ''}</div>${memberBlock(c)}</article>`).join('')
     : '<div class="empty">この条件の案件はまだない。条件を広げてほしい。</div>';
   for (const id of open) document.querySelector(`#list details.edit[data-id="${CSS.escape(id)}"]`)?.setAttribute('open', '');
 }
@@ -172,7 +179,7 @@ function table() {
   if (S.member) cols.push(['締切', 'deadline'], ['担当'], ['状況']);
   $('#thead').innerHTML = cols.map(([t, k]) => `<th>${k ? `<button data-s="${k}">${t}</button>` : t}</th>`).join('');
   const v = view().sort((a, b) => { const k = S.sort; const av = a[k] ?? (S.dir > 0 ? '~' : -1); const bv = b[k] ?? (S.dir > 0 ? '~' : -1); return av === bv ? ((a.month ?? 13) - (b.month ?? 13)) : (av < bv ? -1 : 1) * S.dir; });
-  $('#tbody').innerHTML = v.map((c) => `<tr><td>${esc(pname(c.pref))}</td><td><b>${esc(c.title)}</b><br><span class="note">${esc(c.org)}</span> ${link(c.url)}</td><td>${esc(c.cat)}</td><td class="num">${money(c.budget)}</td><td class="num">${c.month ? c.month + '月' : ''}</td><td>${c.fit === 3 ? '<b>高</b>' : c.fit === 2 ? '中' : '低'}</td>${S.member ? `<td class="num">${esc(c.deadline || '')}</td><td>${esc(S.tracking[c.id]?.owner_name || '')}</td><td>${statusSel(c)}</td>` : ''}</tr>`).join('');
+  $('#tbody').innerHTML = v.map((c) => `<tr><td>${esc(pname(c.pref))}</td><td><b>${esc(c.title)}</b><br><span class="note">${esc(c.org)}</span> ${caseLink(c)}</td><td>${esc(c.cat)}</td><td class="num">${money(c.budget)}</td><td class="num">${c.month ? c.month + '月' : ''}</td><td>${c.fit === 3 ? '<b>高</b>' : c.fit === 2 ? '中' : '低'}</td>${S.member ? `<td class="num">${esc(c.deadline || '')}</td><td>${esc(S.tracking[c.id]?.owner_name || '')}</td><td>${statusSel(c)}</td>` : ''}</tr>`).join('');
 }
 function cal() {
   const n = Array(13).fill(0);
@@ -337,12 +344,15 @@ async function saveEdit(id, box) {
   const msg = box.querySelector('[data-msg]'); const ownerEl = box.querySelector('[data-f="owner"]');
   const owner = ownerEl.value; const email = ownerEl.selectedOptions?.[0]?.dataset.email || '';
   const deadline = box.querySelector('[data-f="deadline"]').value || null; const memo = box.querySelector('[data-f="memo"]').value;
+  const url = box.querySelector('[data-f="url"]').value.trim();
+  if (url && !/^https:\/\//.test(url)) { msg.textContent = 'URLは https:// で始まるものだけ登録できる。'; return; }
   msg.textContent = '保存中…';
   try {
     S.tracking[id] = await api.saveTracking(id, { owner_name: owner, owner_email: email, memo });
     const c = S.cases.find((x) => x.id === id);
     if (c && (c.deadline || null) !== deadline) { await api.updateCase(id, { deadline }); c.deadline = deadline; }
-    state('担当・締切・メモを保存した。'); render();
+    if (c && (c.url || '') !== url) { await api.updateCase(id, S.demo ? { url, link_state: '' } : { url }); c.url = url; if ('link_state' in c) c.link_state = ''; } // 本番の link_state は DB が空に戻す（v37）
+    state('担当・締切・メモ・公募ページを保存した。'); render();
   } catch (err) { msg.textContent = '保存できなかった：' + (err.message || ''); }
 }
 
