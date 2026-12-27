@@ -362,6 +362,9 @@ for (const role of ["admin", "partner"]) {
   opened++;
   page.here = "③ ホームの「すぐ記録する」";
   await page.click('#tabbar [data-tab="home"]'); await settle(page, 500);
+  // 今週の目安（v40）：ホームに出て、「記録する」でその課題が選ばれた記録の画面が開く
+  if (!/あと\s*\d+\s*(件|人)/.test(await page.innerText(".card.week"))) problems.push("③：ホームに今週の目安が出ない"); await shot(page, "student-home");
+  { const k = await page.getAttribute(".card.week [data-recgo]", "data-recgo"); await page.click(".card.week [data-recgo]"); await settle(page, 400); if ((await page.inputValue("#rTask")) !== k) problems.push("③：今週の目安の「記録する」で、課題が選ばれない"); await page.click('#tabbar [data-tab="home"]'); await settle(page, 400); }
   await page.click('[data-quick="memo"]'); await settle(page, 500);
   if (!(await page.locator("#rText").count())) problems.push("③：ホームの「メモ」から記録の画面が開かない");
   page.here = "③ 記録の下書き";

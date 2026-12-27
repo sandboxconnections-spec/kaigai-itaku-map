@@ -370,3 +370,4 @@ html[data-fontsize="l"] body{zoom:1.12}html[data-fontsize="xl"] body{zoom:1.25}
 .qual .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
 #rTask{width:100%;min-height:48px;font-size:16px;margin-bottom:8px}.recguide{margin:0 0 10px}.recguide .howto{margin-left:4px}.locked li.can{display:block;color:var(--ink,#1F2937);padding:12px 0}.locked li.can::before{display:none}.locked li.can small{display:block;color:var(--sub)}.locked li.can p{margin:4px 0 8px;line-height:1.6}
+.week ul{list-style:none;margin:8px 0;padding:0}.week li{display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.week li small{display:block;color:var(--sub);font-size:13px}.week .wk{text-align:right}.week .wk>b{font-size:24px;margin:0 2px}.week li.on .wk>b{font-size:16px;color:#2E8B57}@media(max-width:360px){.week li{grid-template-columns:1fr auto}.week li .btn{grid-column:1/-1}}
