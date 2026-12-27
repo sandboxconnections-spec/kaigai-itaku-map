@@ -867,8 +867,8 @@ function introHtml() {
 function assignHtml() {
   const a = openAssigns(); if (!a.length) return '';
   return `<section class="card assign" aria-label="運営からの課題"><h2>運営からの課題 <span class="pill">${a.length}件</span></h2>
-    ${a.map((x) => { const d = asDays(x); const cls = d < 0 ? 'late' : d <= 1 ? 'soon' : '';
-      return `<div class="asitem ${cls}"><p class="asdue">${d < 0 ? `期限を${-d}日過ぎています` : d === 0 ? '今日まで' : `あと${d}日`}<span>（${esc(jdate(x.due_on))}まで）</span>${x.seen_at ? '' : '<span class="tag ng">新着</span>'}</p>
+    ${a.map((x) => { const d = asDays(x); const got = x.rec_count > 0; const cls = got ? '' : d < 0 ? 'late' : d <= 1 ? 'soon' : '';   // 記録を入れてあれば、期限のあとでも赤くしない（運営が「済み」にすると消える）
+      return `<div class="asitem ${cls}"><p class="asdue">${d < 0 ? (got ? '記録が届いています。運営が確かめます' : `期限を${-d}日過ぎています`) : d === 0 ? '今日まで' : `あと${d}日`}<span>（${esc(jdate(x.due_on))}まで）</span>${x.seen_at ? '' : '<span class="tag ng">新着</span>'}</p>
         <p class="ast">${esc(x.title)}</p><p class="note">${esc(x.client_name || '')}</p>
         ${x.note ? `<p class="asnote">${esc(x.note)}</p>` : ''}
         <p class="note">この課題の記録 <b>${x.rec_count || 0}</b>件</p>
@@ -1157,7 +1157,7 @@ function learnTabHtml() {
 }
 
 function navHtml() {
-  const badge = { home: !todayReport() || openAssigns().some((a) => !a.seen_at || asDays(a) < 0), tasks: S.tasks.some((t) => t.is_current && t.status === '差し戻し'), plan: S.trips.some((t) => t.status === '差し戻し'), learn: S.subs.some((s) => s.status === '差し戻し') };
+  const badge = { home: !todayReport() || openAssigns().some((a) => !a.seen_at || (asDays(a) < 0 && !(a.rec_count > 0))), tasks: S.tasks.some((t) => t.is_current && t.status === '差し戻し'), plan: S.trips.some((t) => t.status === '差し戻し'), learn: S.subs.some((s) => s.status === '差し戻し') };
   return `<nav class="tabbar" aria-label="画面の切り替え">${TABS.map(([k, label, ic]) => k === 'record'
     ? `<button type="button" class="tab fab${S.tab === k ? ' on' : ''}" data-tab="${k}" aria-current="${S.tab === k ? 'page' : 'false'}"><span class="fab-in">${icon(ic)}</span><span class="tab-l">${label}</span></button>`
     : `<button type="button" class="tab${S.tab === k ? ' on' : ''}" data-tab="${k}" aria-current="${S.tab === k ? 'page' : 'false'}">${icon(ic)}<span class="tab-l">${label}</span>${badge[k] ? '<i class="badge" aria-label="お知らせあり"></i>' : ''}</button>`).join('')}</nav>`;
