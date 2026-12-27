@@ -69,13 +69,18 @@ for (const role of ["admin", "partner"]) {
   opened++;
   // 上のまとまりを順に押し、下に出る画面を全部開く
   const groups = await page.$$eval(".nav [data-group]", (els) => els.filter((e) => !e.hidden).map((e) => e.dataset.group));
+  // 左のメニュー：広い画面では固定・狭い画面では上に戻る・どちらでも同じ数の画面が並ぶ
+  { const n = () => page.$$eval(".nav .tab", (els) => els.length); const wide = await n(); if (!(await page.evaluate(() => document.body.classList.contains("side") && getComputedStyle(document.querySelector(".nav")).position === "fixed"))) problems.push(`④ ${role}：広い画面で左のメニューにならない`);
+    await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 300); if ((await page.evaluate(() => document.body.classList.contains("side"))) || (await n()) !== wide) problems.push(`④ ${role}：狭い画面でメニューが上に戻らない`); if ((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) > 1) problems.push(`④ ${role} › ホーム：スマホの幅で横にはみ出す`);
+    await page.setViewportSize({ width: 1366, height: 900 }); await settle(page, 300); }
   if (groups.length < 3) problems.push(`④ ${role}：メニューのまとまりが ${groups.length} 個しか見えない`);
   const seen = new Set();
   for (const g of groups) {
     page.here = `④ ${role} › ${g}`;
     await page.click(`.nav [data-group="${g}"]`);
     await settle(page);
-    const tabs = await page.$$eval(".nav [data-tab]", (els) => els.filter((e) => e.offsetParent !== null).map((e) => e.dataset.tab));
+    // 広い画面では全部の画面が左に並ぶので、そのまとまりの下にあるものだけを見る
+    const tabs = await page.$$eval(".nav [data-tab]", (els, g) => els.filter((e) => { if (e.offsetParent === null) return false; let p = e; while (p && !p.matches(".gtab")) p = p.previousElementSibling; return !p || p.dataset.group === g; }).map((e) => e.dataset.tab), g);
     for (const t of tabs.length ? tabs : []) {
       if (seen.has(t)) continue; seen.add(t);
       page.here = `④ ${role} › ${g} › ${t}`;
@@ -93,6 +98,10 @@ for (const role of ["admin", "partner"]) {
     }
     if (!tabs.length) opened++;
   }
+  // スマホの幅で、全部の画面が横にはみ出さない
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const t of ["home", ...seen]) { page.here = `④ ${role} › スマホ › ${t}`; await page.evaluate((x) => { const b = document.querySelector(x === "home" ? '.nav [data-group="home"]' : `.nav [data-tab="${x}"]`); b.click(); }, t); await settle(page, 500); const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 1) problems.push(`${page.here}：横にはみ出す ${over}px`); }
+  await page.setViewportSize({ width: 1366, height: 900 }); await settle(page, 300);
   // ホームのカードを押すと、その画面が開く
   page.here = `④ ${role} › ホームのカード`;
   await page.click('.nav [data-group="home"]'); await settle(page, 800);

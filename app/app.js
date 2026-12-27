@@ -254,16 +254,27 @@ const groupOf = (t) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(t)) ||
 const lastIn = {};
 const tabBtn = (t) => document.querySelector(`.nav .tab[data-tab="${t}"]`);
 const tabOn = (t) => t === 'home' ? !!S.member : !!tabBtn(t) && !tabBtn(t).hidden;
+// 広い画面では、メニューを左に固定して全部の画面を並べる。狭い画面では今までどおり上に2段（同じボタンを移すだけ）
+const wideNav = window.matchMedia('(min-width:1080px)');
+function placeTabs(side) {
+  if (document.body.classList.contains('side') === side) return;
+  document.body.classList.toggle('side', side);
+  if (side) for (const [g, list] of Object.entries(GROUPS)) { if (list.length > 1) document.querySelector(`.nav [data-group="${g}"]`).after(...list.map(tabBtn)); }
+  else $('#subnav .wrap').append(...Object.values(GROUPS).flat().map(tabBtn).filter(Boolean));
+}
+wideNav.addEventListener('change', () => syncNav());
 function syncNav() {
+  const side = wideNav.matches && !!S.member; placeTabs(side);
   const cur = groupOf(S.tab);
   document.querySelectorAll('.nav .gtab').forEach((b) => {
     const g = b.dataset.group;
     b.hidden = !S.member || !GROUPS[g].some(tabOn);
     b.setAttribute('aria-current', g === cur ? 'page' : 'false');
+    b.classList.toggle('solo', GROUPS[g].length < 2);
   });
   const mine = GROUPS[cur].filter(tabOn);
-  document.querySelectorAll('.nav .tab').forEach((b) => b.classList.toggle('off', !GROUPS[cur].includes(b.dataset.tab)));
-  $('#subnav').hidden = !S.member || mine.length < 2;
+  document.querySelectorAll('.nav .tab').forEach((b) => b.classList.toggle('off', side ? GROUPS[groupOf(b.dataset.tab)].length < 2 : !GROUPS[cur].includes(b.dataset.tab)));
+  $('#subnav').hidden = !S.member || side || mine.length < 2;
   const n = (id) => ($(id).hidden ? 0 : +$(id).textContent || 0);
   const cases = n('#inboxN'), adm = n('#mbN');
   $('#gbCases').hidden = !cases; $('#gbCases').textContent = cases;
@@ -515,7 +526,7 @@ async function refreshPrivate() {
   if (S.demo) S.internal = DEMO_ROLE !== 'partner';
   document.querySelectorAll('.nav .tab').forEach((b) => { b.hidden = !S.member || (b.id === 'tabInbox' && !S.internal) || (b.hasAttribute('data-internal') && !S.internal); });
   if (!S.member) document.querySelectorAll('.nav .gtab').forEach((b) => { b.hidden = true; });
-  if (!S.member) $('#subnav').hidden = true;
+  if (!S.member) { placeTabs(false); $('#subnav').hidden = true; }
   $('#bFind').hidden = !S.member;
   authUi();
   if (!S.member) { S.cases = []; S.tracking = {}; S.candidates = []; showGate(); return; }
