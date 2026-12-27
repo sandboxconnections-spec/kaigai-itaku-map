@@ -89,7 +89,9 @@ const planOf = (pid) => P.plan.filter((r) => r.project_id === pid).sort((a, b) =
 const recsOf = (pid) => P.records.filter((r) => r.project_id === pid);
 // 計画があるのに、どの課題の記録かが付いていない記録。計画の実績にも、成果の数字にも入らない
 const noItem = (r) => r.status !== '差し戻し' && !r.plan_item_id && P.plan.some((x) => x.project_id === r.project_id);
-const doneOf = (item) => P.records.filter((r) => r.plan_item_id === item.id && r.status !== '差し戻し').length;
+// 値札の写真も同じ（学生アプリの課題の件数・成果の数字は、写真も数える）
+const noItemObs = (o) => o.review_status !== '差し戻し' && !o.plan_item_id && P.plan.some((x) => x.project_id === o.project_id);
+const doneOf = (item) => P.records.filter((r) => r.plan_item_id === item.id && r.status !== '差し戻し').length + P.obs.filter((o) => o.plan_item_id === item.id && o.review_status !== '差し戻し').length;
 function progOf(pid) {
   const items = planOf(pid);
   const goal = items.reduce((a, r) => a + (+r.goal || 0), 0);
@@ -315,11 +317,11 @@ const db = {
     P.merges = P.merges.filter((x) => x !== m); this.keep();
   },
   // 課題をまとめて付ける・外す。今の値が from のままの記録だけを変え、変えられた id を返す（ほかの人が先に直した分は上書きしない）
-  async tagPlan(ids, to, from) {
+  async tagPlan(ids, to, from, table = 'research_records', list = 'records') {
     let ok; const now = new Date().toISOString();
-    if (P.ctx.demo) ok = P.records.filter((r) => ids.includes(r.id) && (r.plan_item_id || null) === from).map((r) => r.id);
-    else { const q = P.ctx.sb.from('research_records').update({ plan_item_id: to, updated_at: now }).in('id', ids); const { data, error } = await (from ? q.eq('plan_item_id', from) : q.is('plan_item_id', null)).select('id'); if (error) throw error; ok = data.map((r) => r.id); }
-    P.records.forEach((r, i) => { if (ok.includes(r.id)) P.records[i] = { ...r, plan_item_id: to, updated_at: now }; }); this.keep(); return ok;
+    if (P.ctx.demo) ok = P[list].filter((r) => ids.includes(r.id) && (r.plan_item_id || null) === from).map((r) => r.id);
+    else { const q = P.ctx.sb.from(table).update({ plan_item_id: to, updated_at: now }).in('id', ids); const { data, error } = await (from ? q.eq('plan_item_id', from) : q.is('plan_item_id', null)).select('id'); if (error) throw error; ok = data.map((r) => r.id); }
+    P[list].forEach((r, i) => { if (ok.includes(r.id)) P[list][i] = { ...r, plan_item_id: to, updated_at: now }; }); this.keep(); return ok;
   },
   ritem(doc) { return this.row('report_items', 'ritems', doc, 'ri'); },
   cost(doc) { return this.row('project_costs', 'costs', doc, 'pc'); },
@@ -528,7 +530,7 @@ function recView() {
   const pid = P.recPid && proj(P.recPid) ? P.recPid : '';
   const p = pid ? proj(pid) : null;
   const lack = (r) => r.status !== '差し戻し' && !quality(r).usable;
-  const inPid = (r) => !pid || r.project_id === pid; const wait = P.records.filter((r) => inPid(r) && r.status === '未確認').length; const noItemN = P.records.filter((r) => inPid(r) && noItem(r)).length;
+  const inPid = (r) => !pid || r.project_id === pid; const wait = P.records.filter((r) => inPid(r) && r.status === '未確認').length; const noItemN = P.records.filter((r) => inPid(r) && noItem(r)).length; const noItemP = P.obs.filter((o) => inPid(o) && noItemObs(o)).length;
   const rows = P.records.filter((r) => (!P.recNoItem || noItem(r)) && (!pid || r.project_id === pid) && (P.recKind === 'すべて' || r.kind === P.recKind) && (P.recSt === 'すべて' || r.status === P.recSt) && (!P.recLack || lack(r)))
     .filter((r) => { const q = P.q.toLowerCase(); return !q || [r.place, r.respondent, r.findings, r.quotes, r.product, r.city, (proj(r.project_id) || {}).client_name].join(' ').toLowerCase().includes(q); })
     .sort((a, b) => (b.recorded_on || '').localeCompare(a.recorded_on || '') || (b.created_at || '').localeCompare(a.created_at || ''));
@@ -568,7 +570,7 @@ function recView() {
     <div><span class="f">種類</span><div class="chips">${['すべて', ...RKINDS].map((k) => `<button class="chip" data-rkind="${esc(k)}" aria-pressed="${P.recKind === k}">${esc(k)}</button>`).join('')}</div></div>
     <div><span class="f">確認</span><div class="chips">${['すべて', ...REC_ST].map((k) => `<button class="chip" data-rstf="${esc(k)}" aria-pressed="${P.recSt === k}">${esc(k)}${k === 'すべて' ? '' : ` ${P.records.filter((r) => (!pid || r.project_id === pid) && r.status === k).length}`}</button>`).join('')}</div></div>
     <div><span class="f">そのまま使えるか</span><div class="chips"><button class="chip" data-rlack aria-pressed="${P.recLack}">足りない記録だけ ${P.records.filter((r) => (!pid || r.project_id === pid) && lack(r)).length}</button>${noItemN || P.recNoItem ? `<button class="chip" data-rnoitem aria-pressed="${P.recNoItem}">課題が付いていない記録だけ ${noItemN}</button>` : ''}</div></div>
-    <div class="row">${noItemN ? `<button class="btn${P.recNoItem ? ' primary' : ''}" data-rbulk="${esc(pid)}">まとめて課題を付ける（${noItemN}件）</button>` : ''}${wait ? `<button class="btn${P.recNoItem && noItemN ? '' : ' primary'}" data-rreview="${esc(pid)}">続けて確認する（${wait}件）</button>` : ''}<button class="btn${wait ? '' : ' primary'}" data-radd="${esc(pid)}">＋ 記録を追加</button></div></div>
+    <div class="row">${noItemN || noItemP ? `<button class="btn${P.recNoItem ? ' primary' : ''}" data-rbulk="${esc(pid)}">まとめて課題を付ける（${[noItemN && `記録${noItemN}件`, noItemP && `写真${noItemP}件`].filter(Boolean).join('・')}）</button>` : ''}${wait ? `<button class="btn${P.recNoItem && (noItemN || noItemP) ? '' : ' primary'}" data-rreview="${esc(pid)}">続けて確認する（${wait}件）</button>` : ''}<button class="btn${wait ? '' : ' primary'}" data-radd="${esc(pid)}">＋ 記録を追加</button></div></div>
     ${planBox}
     ${meterBox}
     ${priceBox}
@@ -588,7 +590,7 @@ function nudgeItems() {
   const noplan = P.projects.filter((p) => ['STEP2', 'STEP3', 'STEP4'].includes(p.stage) && !planOf(p.id).length);
   // 計画に現地の調査があるのに、店頭・聞き取り・打ち合わせの記録も、値札の写真も、聞き取り票の回答も0件
   const field0 = P.projects.filter((p) => ['STEP3', 'STEP4'].includes(p.stage) && planOf(p.id).some(isField) && !recsOf(p.id).some((r) => isField(r) || r.respondent) && ![...P.obs, ...P.sresp].some((x) => x.project_id === p.id));
-  const noItemRun = P.records.filter((r) => runIds.has(r.project_id) && noItem(r)).length;
+  const noItemPh = P.obs.filter((o) => runIds.has(o.project_id) && noItemObs(o)).length; const noItemRun = P.records.filter((r) => runIds.has(r.project_id) && noItem(r)).length + noItemPh;
   const asLateN = P.asReady ? P.assigns.filter(asLate) : [];
   const rgap = P.riReady ? P.projects.filter((p) => ['STEP3', 'STEP4'].includes(p.stage) && planOf(p.id).length && meterOf(p.id).some((x) => x.state === 'empty' && !x.task)) : [];
   const inn = P.ctx.internal();
@@ -601,7 +603,7 @@ function nudgeItems() {
     notype.length && { nd: 'notype', n: nCo(notype), unit: '社', label: '調査の型がまだ（STEP1・2）', title: notype.map((p) => p.client_name).join('、') },
     P.rready && field0.length && { nd: 'field0', pid: field0[0].id, n: nCo(field0), unit: '社', label: '現地の調査がまだ0件（店頭・聞き取り）', warn: 1, title: field0.map((p) => p.client_name).join('、') },
     unchecked && { nd: 'unchecked', n: unchecked, unit: '件', label: '確認待ちの記録' },
-    noItemRun && { nd: 'noitem', n: noItemRun, unit: '件', label: '課題が付いていない記録（計画の実績に入らない）', warn: 1 },
+    noItemRun && { nd: 'noitem', n: noItemRun, unit: '件', label: `課題が付いていない記録${noItemPh ? '・値札の写真' : ''}（計画の実績に入らない）`, warn: 1 },
     back && { nd: 'back', n: back, unit: '件', label: '差し戻し中（学生が修正中）' },
     late && { nd: 'late', n: late, unit: '件', label: '期限切れの確認事項', warn: 1 },
     quiet.length && { nd: 'quiet', n: nCo(quiet), unit: '社', label: 'この7日間 記録がない（現地調査中）', title: quiet.map((p) => p.client_name).join('、') },
@@ -1136,12 +1138,22 @@ const mergeCtx = (after) => ({
   merge: (k, d, g) => db.mergePlan(k, d, g), undo: (id) => db.undoMerge(id), close: () => { after?.(); render(); },
 });
 const dupNote = (pid) => { const n = dupOf(pid).length; const m = P.mergeReady && P.merges.some((x) => x.project_id === pid); return n ? `<div class="dupnote"><span>同じことを調べる課題が重なっている（${n}組）。目標の件数が二重になっている。</span><button type="button" class="btn sm" data-dup="${esc(pid)}">重なりをまとめる</button></div>` : m && P.ctx.internal() ? `<p class="note"><button type="button" class="linkish" data-dup="${esc(pid)}">まとめた課題を見る・戻す</button></p>` : ''; };
+// 値札の写真を、記録と同じ形の行にする（id の頭に印を付けて見分ける。写真そのものは「学生」タブで見る）
+const OBS = 'photo:';
+const obsRow = (o) => ({ id: OBS + o.id, _obs: true, project_id: o.project_id, kind: '店頭調査', target: '', status: o.review_status || '未確認', city: o.city, place: o.store, recorded_on: new Date(Date.parse(o.captured_at || o.created_at) + 9 * 3600e3).toISOString().slice(0, 10),
+  findings: `${o.product_name || '（商品名がまだ無い）'}${o.brand ? `・${o.brand}` : ''}　${o.price != null ? `${Number(o.price).toLocaleString()} ${o.currency || ''}` : '価格がまだ入っていない'}` });
 // まとめて課題を付ける（bulk_plan.js）に渡すもの。進行中の調査を先に、件数が多い順
 const bulkCtx = () => ({
-  projects: () => P.projects.map((p) => ({ id: p.id, run: RUN.includes(p.stage), co: p.client_name, label: surveyLabel(p, null), rows: recsOf(p.id).filter(noItem) })).filter((x) => x.rows.length)
+  projects: () => P.projects.map((p) => ({ id: p.id, run: RUN.includes(p.stage), co: p.client_name, label: surveyLabel(p, null), rows: [...recsOf(p.id).filter(noItem), ...obsOf(p.id).filter(noItemObs).map(obsRow)] })).filter((x) => x.rows.length)
     .map((x, _, all) => ({ ...x, name: all.filter((y) => y.co === x.co).length > 1 ? `${x.co}（${x.label}）` : x.co })).sort((a, b) => b.run - a.run || b.rows.length - a.rows.length),   // 年度と国は、同じ企業の調査が2つ以上並ぶときだけ添える
-  items: planOf, done: doneOf, tag: (ids, to, from) => db.tagPlan(ids, to, from), close: () => render(), dup: dupNote, merge: (pid, after) => openMerge(mergeCtx(after), pid),
-  meta: (r) => [r.recorded_on ? md(r.recorded_on) : '', r.kind, r.target, [r.city, r.place].filter(Boolean).join('・'), r.respondent, r.status].filter(Boolean).join('｜'),
+  items: planOf, done: doneOf, close: () => render(),
+  // 記録と写真は表が別なので、分けて保存する
+  tag: async (ids, to, from) => {
+    const ph = ids.filter((id) => id.startsWith(OBS)), rec = ids.filter((id) => !id.startsWith(OBS));
+    const a = rec.length ? await db.tagPlan(rec, to, from) : [];
+    try { return [...a, ...(ph.length ? (await db.tagPlan(ph.map((id) => id.slice(OBS.length)), to, from, 'field_observations', 'obs')).map((id) => OBS + id) : [])]; } catch (err) { err.done = a; throw err; }
+  }, dup: dupNote, merge: (pid, after) => openMerge(mergeCtx(after), pid),
+  meta: (r) => [r.recorded_on ? md(r.recorded_on) : '', r._obs ? '値札の写真' : r.kind, r.target, [r.city, r.place].filter(Boolean).join('・'), r.respondent, r.status].filter(Boolean).join('｜'),
 });
 // 続けて確認する：確認待ちの記録を1件ずつ全文で見て、課題を付け、確認済みか差し戻しにする
 // 使える記録から先に出す（早く実績になる順）。おすすめの課題は文から推したもので、決めるのは人
