@@ -217,6 +217,14 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
   - 戻すとき：Edge Function は前の版を貼り直す。表は中身が空のうちなら `drop table public.ec_fields, public.ec_copies, public.ec_items;`（中身があるときは消さずに相談）
 - 試験：`supabase/checks/v35_check.sql`（手元の DB で22項目）、`supabase/checks/ocr_ec_check.ts`（偽物の AI で11本）、`scripts/smoke.mjs`（デモで EC の3画面・文言の案・下書きを押す）
 
+## 概況報告（インテリジェンスの納品物）の型（2026-12-28・DB の変更なし）
+
+- 「メニュー・インテリジェンス」→「概況報告」。下書き・確かめ・紙の見た目の決まりは `app/overview_report.js` だけに書く
+- 型：見出しは「題：結論」／要約は 結論・理由・もっとも（リスク）／前回の見立てとの差／国ごとの概況／御社への影響／リスクと見ておく兆し／打ち手（守り・攻め、だれが・いつまでに）／予定／前提と出所。4ページ以上の契約では「場合分け」も付く
+- 使う材料は、期間の中の**確認済み**の記録・値札・AIの下調べだけ。業界の概況は、その企業の調査と「国の産業概況」だけ（ほかの参加企業の調査は、企業に渡す紙に入れない）
+- 黄色の［書く：…］が残っているあいだは「確認済み」「納品済み」にならない。「印刷・PDFにする」で A4 になる
+- 試験：`node supabase/checks/overview_report_check.mjs`（15本）、`scripts/smoke.mjs`
+
 ## v41：重なっている課題をまとめる
 
 - 同じことを調べる課題が調査計画に2つ以上あると知らせ、運営が残す課題とまとめる課題を選んで1つにする（`app/plan_merge.js`・見つけ方は `app/plan_match.js` の `overlapGroups`）。知らせが出るのは「調査の記録」の計画・計画の編集・「まとめて課題を付ける」
