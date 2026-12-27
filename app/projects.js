@@ -66,7 +66,7 @@ const STD_PLAN = [
 
 // 1社あたりの調査コストと成果（v9）。費用の明細はSandBoxConnectionsだけが見る
 const COST_CATS = ['学生への謝礼・日当', '現地の交通費', '宿泊費', '通訳・翻訳', 'サンプル・送料', '社内の人件費', '日本エージェンシーへの配分', 'その他'];
-const COST_COLORS = ['#73D1F5', '#FEF56C', '#0E8CC8', '#004CA1', '#ED0E69', '#231F20', '#9AA4AD', '#D6F1FC'];
+const COST_COLORS = ['#9cc3cd', '#e3cf8a', '#4c8a9b', '#2c566b', '#b3535e', '#3b4650', '#9AA4AD', '#d3e4e8'];
 const NEXTS = ['', 'なし', '展示会パッケージ', 'アリババ掲載', '商談中', '取引開始', 'その他'];
 const NEXT_OK = ['展示会パッケージ', 'アリババ掲載', '商談中', '取引開始'];
 const man = (yen) => `${(Math.round(yen / 1000) / 10).toLocaleString()}万円`;
