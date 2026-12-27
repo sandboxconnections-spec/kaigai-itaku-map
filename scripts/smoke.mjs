@@ -368,6 +368,12 @@ for (const role of ["admin", "partner"]) {
     await settle(page);
     opened++;
   }
+  // いちばんせまい幅（360px）で、文字「標準」「とても大きい」のどちらでも、横にはみ出さない
+  { const vp = page.viewportSize(); await page.setViewportSize({ width: 360, height: 800 });
+    for (const size of ["", "xl"]) { await page.evaluate((f) => { document.documentElement.dataset.fontsize = f; }, size);
+      for (const t of [...tabs, "acct"]) { page.here = `③ 幅360・文字${size || "標準"} ${t}`; await page.click(t === "acct" ? "#acct" : `#tabbar [data-tab="${t}"]`); await settle(page, 300); opened++;
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 1) problems.push(`③：幅360・文字「${size || "標準"}」の「${t}」が横に ${over}px はみ出す`); } }
+    await page.evaluate(() => { delete document.documentElement.dataset.fontsize; }); await page.setViewportSize(vp); }
   page.here = "③ 課題の聞き方・まとめ方";
   { let ok = false; for (const t of await page.$$eval("#tabbar [data-tab]", (els) => els.map((e) => e.dataset.tab))) { await page.click(`#tabbar [data-tab="${t}"]`); await settle(page, 400); if (await page.locator("#taskCard .howto").count()) { ok = /輸入できるか/.test(await page.innerText("#taskCard")); await shot(page, "student-task"); break; } }
     if (!(await page.locator("#taskCard .purpose").count())) problems.push("③：課題に「この調査で決めること」が出ない"); if (!ok) problems.push("③：いま取り組む課題に、型の「聞くこと・見ること」が出ない"); opened++; }

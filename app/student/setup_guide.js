@@ -3,7 +3,7 @@
 // 紙1枚の版は starter-a4.html（中身をそろえる）
 import { borderkun } from './borderkun.js';
 
-const INK = '#1F2433', BLUE = '#2F6FED', RED = '#E5484D', SKY = '#73D1F5';
+const INK = '#27313A', BLUE = '#2F6B7E', RED = '#A93440', SKY = '#9CC3CD';
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---- スマホの画面の絵（線は INK・強調は赤い丸） ----
@@ -45,8 +45,8 @@ const PIC = {
   allow: phone(`${lines(36)}<rect x="6" y="4" width="148" height="252" rx="22" fill="rgba(31,36,51,.35)"/>
     <rect x="20" y="86" width="120" height="96" rx="14" fill="#fff"/><text x="80" y="108" font-size="9" font-weight="700" text-anchor="middle" fill="${INK}">"CB Student" は通知を</text><text x="80" y="121" font-size="9" font-weight="700" text-anchor="middle" fill="${INK}">送信します。よろしいですか？</text>
     ${btn(26, 146, 52, '許可しない', false)}${btn(84, 146, 50, '許可', true)}${ring(109, 158, 22)}`, '確認で「許可」を押す'),
-  card: phone(`<rect x="16" y="32" width="128" height="118" rx="12" fill="#fff" stroke="#D97A00" stroke-width="3"/><text x="26" y="52" font-size="10" font-weight="700" fill="${INK}">運営からの課題</text>
-    <text x="26" y="70" font-size="10" font-weight="700" fill="#B3261E">あと2日</text><rect x="26" y="78" width="104" height="7" rx="3.5" fill="#E3E7EF"/><rect x="26" y="90" width="80" height="7" rx="3.5" fill="#E3E7EF"/>
+  card: phone(`<rect x="16" y="32" width="128" height="118" rx="12" fill="#fff" stroke="#8F5B10" stroke-width="3"/><text x="26" y="52" font-size="10" font-weight="700" fill="${INK}">運営からの課題</text>
+    <text x="26" y="70" font-size="10" font-weight="700" fill="#A93440">あと2日</text><rect x="26" y="78" width="104" height="7" rx="3.5" fill="#E3E7EF"/><rect x="26" y="90" width="80" height="7" rx="3.5" fill="#E3E7EF"/>
     ${btn(26, 112, 108, 'この課題で記録する', true)}${ring(80, 124, 26)}`, 'ホームの「運営からの課題」'),
   settings: phone(`<text x="20" y="44" font-size="11" font-weight="700" fill="${INK}">設定 ＞ 通知</text>
     <rect x="16" y="58" width="128" height="30" rx="8" fill="#F3F5F9"/>${cbIcon(22, 63, 20)}<text x="48" y="77" font-size="9" fill="${INK}">CB Student</text>
