@@ -15,6 +15,7 @@ import { quality, backNote, STATE_TEXT, summary } from './quality.js';
 import { suggestPlan, isField, overlaps, overlapGroups } from './plan_match.js';
 import { openBulk } from './bulk_plan.js';
 import { openMerge } from './plan_merge.js';
+import { askCount, noteFor, titleOf, unitOf, likeItem } from './assign_text.js';
 import { TYPES, TYPE_IDS, FRAME, GATE, GATE_TASKS, typeOf, suggest } from './mkt_types.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -204,7 +205,7 @@ const db = {
       if (!P.ritems.length) P.ritems = d.ritems || RITEMS_DEMO.map((x) => ({ ...x }));
       P.riReady = true; P.mergeReady = true; P.merges = d.merges || [];
       // デモ：担当学生（架空）。学生Aだけ通知がオン
-      P.studs = [{ id: 'stD1', display_name: '学生A（架空）', active: true }, { id: 'stD2', display_name: '学生B（架空）', active: true }];
+      P.studs = [{ id: 'stD1', display_name: '学生A（架空）', active: true, return_date: addDays(today(), 40) }, { id: 'stD2', display_name: '学生B（架空）', active: true, return_date: addDays(today(), 5) }];
       P.pstu = [{ project_id: 'pjs1', student_id: 'stD1' }, { project_id: 'pjs1', student_id: 'stD2' }];
       P.pushReady = { stD1: 1 }; P.assigns = d.assigns || []; P.asReady = true;
       return;
@@ -235,7 +236,7 @@ const db = {
     P.goalReady = !gl.error; P.goals = gl.error ? [] : gl.data;
     // 担当学生への課題（v21・運営だけ）
     if (P.ctx.internal()) {
-      const [ps, st, ta, tp, pr] = await Promise.all([sb.from('project_students').select('project_id,student_id'), sb.from('students').select('id,display_name,active'),
+      const [ps, st, ta, tp, pr] = await Promise.all([sb.from('project_students').select('project_id,student_id'), sb.from('students').select('id,display_name,active,return_date'),
         sb.from('task_assignments').select('*').order('created_at', { ascending: false }), sb.rpc('assignment_progress'), sb.rpc('push_ready_students')]);
       P.asReady = !ta.error; P.pstu = ps.error ? [] : ps.data; P.studs = st.error ? [] : st.data;
       const prog = Object.fromEntries((tp.data || []).map((x) => [x.id, x]));
@@ -537,11 +538,12 @@ function recView() {
   const planBox = p ? (() => {
     const items = planOf(pid);
     if (!items.length) return `<div class="empty">${esc(p.client_name)}の調査計画はまだない。<button class="chip" data-plan="${esc(pid)}">計画を立てる</button></div>`;
-    const g = progOf(pid);
+    const g = progOf(pid); const canAsk = P.ctx.internal() && P.asReady; const f0 = canAsk ? field0Of() : [];
+    const f0note = f0.some((x) => x.id === pid) ? `<div class="dupnote"><span>現地の調査（店頭・聞き取り）が、まだ0件。下の計画の「学生に出す」から頼める。</span>${f0.length > 1 ? `<div class="chips">${f0.filter((x) => x.id !== pid).map((x) => `<button class="chip" data-recpid="${esc(x.id)}">${esc(x.client_name)}</button>`).join('')}</div>` : ''}</div>` : '';
     return `<section class="planbox"><h3>${esc(p.client_name)}の調査計画（${esc(surveyLabel(p, groupOf(p)))}）<span>${g.done}/${g.goal}件</span><button class="chip" data-plan="${esc(pid)}">計画を直す</button></h3>
       ${typeOf(p) ? `<div class="mktline">${typeTag(p)}<span>${esc(typeOf(p).goal)}</span></div>${flowHtml(typeOf(p))}` : ''}
       ${p.hypothesis ? `<p class="hyp"><b>仮説</b>${esc(p.hypothesis)}</p>` : ''}
-      ${dupNote(pid)}<table class="stack plan"><thead><tr><th>STEP</th><th>種類</th><th>相手</th><th>調べること</th><th>実績／目標</th></tr></thead><tbody>${items.map((r) => { const d = doneOf(r); const pct = r.goal ? Math.min(100, Math.round(d / r.goal * 100)) : 0; return `<tr class="${d >= r.goal ? 'ok' : ''}"><td>${r.step || '—'}</td><td>${esc(r.kind)}</td><td>${esc(r.target || '—')}</td><td>${esc(r.topic)}</td><td class="rprog"><b>${d}</b>/${r.goal}<span class="bar"><i style="width:${pct}%"></i></span></td></tr>`; }).join('')}</tbody></table></section>`;
+      ${f0note}${dupNote(pid)}<table class="stack plan"><thead><tr><th>STEP</th><th>種類</th><th>相手</th><th>調べること</th><th>実績／目標</th>${canAsk ? '<th>学生に出す</th>' : ''}</tr></thead><tbody>${items.map((r) => { const d = doneOf(r); const pct = r.goal ? Math.min(100, Math.round(d / r.goal * 100)) : 0; return `<tr class="${d >= r.goal ? 'ok' : ''}"><td>${r.step || '—'}</td><td>${esc(r.kind)}</td><td>${esc(r.target || '—')}</td><td>${esc(r.topic)}${canAsk ? asList(assignsOfPlan(r.id)) : ''}</td><td class="rprog"><b>${d}</b>/${r.goal}<span class="bar"><i style="width:${pct}%"></i></span></td>${canAsk ? `<td>${d >= r.goal ? '' : `<button class="btn sm" data-ptask="${esc(r.id)}">学生に出す</button>`}</td>` : ''}</tr>`; }).join('')}</tbody></table></section>`;
   })() : '';
   const meterBox = p && P.riReady ? (() => {
     // 型があるときは、その型で要る項目を先に出し、ほかの項目はたたむ（数え方は変えない）
@@ -578,6 +580,8 @@ function recView() {
     <p class="fsum">${rows.length}件</p>
     ${rows.length ? `<div class="mxwrap"><table class="stack recs"><thead><tr><th>日付</th>${pid ? '' : '<th>参加企業</th>'}<th>種類・相手</th><th>場所・相手の属性</th><th>分かったこと</th><th>営業資料</th><th>入力元</th><th>確認</th><th></th></tr></thead><tbody>${rows.map(recRow).join('')}</tbody></table></div>` : '<div class="empty">記録はまだない。学生は CrossBorder for Student の「記録する」から入れる。社内では「記録を追加」から入れられる。</div>'}`;
 }
+// 計画に現地の調査があるのに、店頭・聞き取り・打ち合わせの記録も、値札の写真も、聞き取り票の回答も0件の調査
+const field0Of = () => P.projects.filter((p) => ['STEP3', 'STEP4'].includes(p.stage) && planOf(p.id).some(isField) && !recsOf(p.id).some((r) => isField(r) || r.respondent) && ![...P.obs, ...P.sresp].some((x) => x.project_id === p.id));
 // 今日の確認：押しつけず、気づけるように。0件の項目は出さない（ホームでも同じものを出す）
 function nudgeItems() {
   const runIds = new Set(P.projects.filter((p) => RUN.includes(p.stage)).map((p) => p.id));
@@ -588,8 +592,7 @@ function nudgeItems() {
   const weekAgo = addDays(today(), -7);
   const quiet = P.projects.filter((p) => ['STEP3', 'STEP4'].includes(p.stage) && planOf(p.id).length && !recsOf(p.id).some((r) => (r.recorded_on || (r.created_at || '').slice(0, 10)) >= weekAgo));
   const noplan = P.projects.filter((p) => ['STEP2', 'STEP3', 'STEP4'].includes(p.stage) && !planOf(p.id).length);
-  // 計画に現地の調査があるのに、店頭・聞き取り・打ち合わせの記録も、値札の写真も、聞き取り票の回答も0件
-  const field0 = P.projects.filter((p) => ['STEP3', 'STEP4'].includes(p.stage) && planOf(p.id).some(isField) && !recsOf(p.id).some((r) => isField(r) || r.respondent) && ![...P.obs, ...P.sresp].some((x) => x.project_id === p.id));
+  const field0 = field0Of();
   const noItemPh = P.obs.filter((o) => runIds.has(o.project_id) && noItemObs(o)).length; const noItemRun = P.records.filter((r) => runIds.has(r.project_id) && noItem(r)).length + noItemPh;
   const asLateN = P.asReady ? P.assigns.filter(asLate) : [];
   const rgap = P.riReady ? P.projects.filter((p) => ['STEP3', 'STEP4'].includes(p.stage) && planOf(p.id).length && meterOf(p.id).some((x) => x.state === 'empty' && !x.task)) : [];
@@ -1284,32 +1287,43 @@ function readMeetingForm() {
     consent: Object.fromEntries(CONSENT.map(([key]) => [key, !!$('#mtS_' + key)?.checked])) };
 }
 function kindShow2(d) { const k = $('#rcKind').value; d.querySelectorAll('[data-show]').forEach((el) => { el.hidden = !el.dataset.show.split(' ').includes(k); }); }
-function asLines(pid, itemId) {
-  if (!P.asReady) return '';
-  const a = assignsOfItem(pid, itemId); if (!a.length) return '';
-  return `<ul class="aslist">${a.slice(0, 4).map((x) => `<li class="${asLate(x) ? 'late' : ''}"><b>${esc(studName(x.student_id))}</b> ${md(x.due_on)}まで・記録${x.rec_count}${asLate(x) ? '・<b>期限切れ</b>' : ''}${x.seen_at ? '' : '・未読'}${x.notify_result ? `<small>（${esc(x.notify_result)}）</small>` : ''} <button class="link" data-aswd="${esc(x.id)}" title="この課題を取り下げる">取り下げ</button></li>`).join('')}</ul>`;
+const asLines = (pid, itemId) => asList(P.asReady ? assignsOfItem(pid, itemId) : []);
+const assignsOfPlan = (planId) => P.assigns.filter((a) => a.plan_item_id === planId && a.status !== '取り下げ');
+function asList(a) {
+  if (!a.length) return '';
+  return `<ul class="aslist">${a.slice(0, 4).map((x) => `<li class="${asLate(x) ? 'late' : ''}"><b>${esc(studName(x.student_id))}</b> ${md(x.due_on)}まで・記録${x.rec_count}${asLate(x) ? '・<b>期限切れ</b>' : ''}${x.seen_at ? '' : '・未読'}${x.notify_result ? `<small>（${esc(x.notify_result)}）</small>` : ''} ${x.status === '完了' ? '<span class="tag ok">済み</span>' : `<button class="linkish" data-asok="${esc(x.id)}" title="この課題を済みにする（学生のホームから消える）">済みにする</button> <button class="linkish" data-aswd="${esc(x.id)}" title="この課題を取り下げる">取り下げ</button>`}</li>`).join('')}</ul>`;
 }
 
-// 学生に課題を出す：計画に1行（無ければ）→ 担当学生ごとに課題 → 通知
-function openAssign(pid, itemId) {
-  const it = P.ritems.find((x) => x.id === itemId); const pj = proj(pid); if (!it || !pj) return;
-  const m = meterOf(pid).find((x) => x.it.id === it.id);
+// 学生に課題を出す：担当学生ごとに課題 → 通知。計画の行から出すときは planId、報告書の項目から出すときは itemId
+// 計画の行を増やさない：項目から出すときも、似た課題がもうあればその行を使う。無いときだけ1行足す
+function openAssign(pid, itemId, planId = '') {
+  const it = P.ritems.find((x) => x.id === itemId); const pj = proj(pid); if (!pj || (!it && !planId)) return;
+  const pi = planId ? P.plan.find((x) => x.id === planId) : likeItem(it, planOf(pid)); if (planId && !pi) return;
+  const m = it && meterOf(pid).find((x) => x.it.id === it.id);
+  const task = pi || { kind: it.task_kind, target: it.task_target, topic: it.name };
+  const busy = (sid) => pi && P.assigns.find((a) => a.plan_item_id === pi.id && a.student_id === sid && a.status === '出した');
   let d = $('#dAssign');
   if (!d) { d = document.createElement('dialog'); d.id = 'dAssign'; d.setAttribute('aria-label', '学生に課題を出す'); document.body.appendChild(d); }
   const studs = stuOf(pid);
-  d.dataset.pid = pid; d.dataset.item = itemId;
+  const n = askCount(pi ? pi.goal - doneOf(pi) : it.goal - (m ? m.ok : 0), studs.filter((s) => !busy(s.id)).length || 1);
+  Object.assign(d.dataset, { pid, item: itemId || '', plan: pi?.id || '', auto: noteFor(task, n) });
   d.innerHTML = `<form method="dialog" id="asForm"><div class="dhead"><h2>学生に課題を出す</h2><button type="button" class="btn" data-asclose aria-label="閉じる">×</button></div>
-    <p class="note">${esc(pj.client_name)}／報告書の「${esc(it.name)}」（いま ${m ? m.ok : 0}/${it.goal}件）</p>
-    <label class="f" for="asTitle">課題（学生のアプリに出る）</label><input id="asTitle" maxlength="200" value="${esc(`${it.name}：${it.hint}`)}">
-    <fieldset class="asstu"><legend>担当学生</legend>${studs.length ? studs.map((s) => `<label><input type="checkbox" name="asStu" value="${esc(s.id)}" checked> ${esc(s.display_name)} <span class="tag ${P.pushReady[s.id] ? 'ok' : ''}">${P.pushReady[s.id] ? '通知オン' : '通知の設定なし'}</span></label>`).join('') : '<p class="note">この企業の担当学生がいない。「学生」タブで担当を決めてから出す。</p>'}</fieldset>
-    <label class="f" for="asDue">期限</label><input id="asDue" type="date" min="${today()}" value="${addDays(today(), 3)}">
-    <label class="f" for="asNote">ひとこと（任意・300字まで）</label><textarea id="asNote" rows="3" maxlength="300" placeholder="例：市内のスーパー2店で、同じ分野の商品の値札を撮る"></textarea>
+    <p class="note">${esc(pj.client_name)}／${it ? `報告書の「${esc(it.name)}」（いま ${m ? m.ok : 0}/${it.goal}件）` : ''}${it && pi ? '<br>' : ''}${pi ? `調査計画の「${esc(pi.topic)}」（いま ${doneOf(pi)}/${pi.goal}件）に付ける` : '。調査計画に課題を1行足して付ける'}</p>
+    <label class="f" for="asTitle">課題（学生のアプリに出る）</label><input id="asTitle" maxlength="200" value="${esc(it ? `${it.name}：${it.hint}`.slice(0, 200) : titleOf(pi))}">
+    <fieldset class="asstu"><legend>担当学生</legend>${studs.length ? studs.map((s) => `<label><input type="checkbox" name="asStu" value="${esc(s.id)}"${busy(s.id) ? '' : ' checked'}> ${esc(s.display_name)}${s.return_date ? ` <small>帰国 ${md(s.return_date)}</small>` : ''}${busy(s.id) ? ` <small>もう出してある（${md(busy(s.id).due_on)}まで）</small>` : ''} <span class="tag ${P.pushReady[s.id] ? 'ok' : ''}">${P.pushReady[s.id] ? '通知オン' : '通知の設定なし'}</span></label>`).join('') : '<p class="note">この企業の担当学生がいない。「学生」タブで担当を決めてから出す。</p>'}</fieldset>
+    <div class="asrow"><div><label class="f" for="asDue">期限</label><input id="asDue" type="date" min="${today()}" value="${addDays(today(), isField(task) ? 7 : 3)}"></div>
+    <div><label class="f" for="asN">1人に頼む数（${unitOf(task.kind)}）</label><input id="asN" type="number" min="1" max="30" value="${n}"></div></div>
+    <label class="f" for="asNote">ひとこと（下書き。読んで直してから出す・300字まで）</label><textarea id="asNote" rows="5" maxlength="300">${esc(noteFor(task, n))}</textarea>
     <label class="chk"><input type="checkbox" id="asPush" checked> プッシュ通知で知らせる（通知の文は「運営から新しい課題が届きました」だけ。企業名や中身は載せない）</label>
     <div class="row"><button type="submit" class="btn primary" id="asGo"${studs.length ? '' : ' disabled'}>課題を出す</button><button type="button" class="btn" data-asclose>やめる</button></div>
     <p class="note" id="asMsg" role="status"></p></form>`;
   if (!d.open) d.showModal();
   if (d.dataset.wired) return; d.dataset.wired = '1';
   d.addEventListener('click', (e) => { if (e.target.closest('[data-asclose]')) { d.close(); render(); } });
+  d.addEventListener('input', (e) => {   // 件数を変えたら、下書きの件数も合わせる（人が直した文は触らない）
+    if (e.target.id !== 'asN') return; const it = P.ritems.find((x) => x.id === d.dataset.item); const task = P.plan.find((x) => x.id === d.dataset.plan) || { kind: it?.task_kind, target: it?.task_target };
+    const v = Math.min(30, Math.max(1, Math.round(+e.target.value) || 1)); const ta = $('#asNote'); if (ta.value === d.dataset.auto) { ta.value = noteFor(task, v); d.dataset.auto = ta.value; }
+  });
   d.addEventListener('input', () => { const m = $('#asMsg'); if (m && !$('#asGo').hidden) m.textContent = ''; });
   d.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1319,10 +1333,13 @@ function openAssign(pid, itemId) {
     if (!title) { msg.textContent = '課題を書いてほしい。'; return; }
     if (!sids.length) { msg.textContent = '担当学生を1人以上選んでほしい。'; return; }
     if (!due || due < today()) { msg.textContent = '期限は今日以降の日付にしてほしい。'; return; }
+    const gone = sids.map((id) => P.studs.find((s) => s.id === id)).filter((s) => s?.return_date && s.return_date < due);
+    if (gone.length && go.dataset.sure !== due) { go.dataset.sure = due; msg.textContent = `期限が帰国の日より後になっている：${gone.map((s) => `${s.display_name}（帰国 ${md(s.return_date)}）`).join('、')}。よければ、もう一度「課題を出す」を押す。`; return; }
     if (hasContact(title) || hasContact(note)) { msg.textContent = 'メールアドレスか電話番号のようなものが入っている。学生のアプリに出るので外してほしい。'; return; }
     go.disabled = true; msg.textContent = '課題を出しています。';
     try {
-      let pi = P.plan.find((x) => x.project_id === pid && x.report_item_id === it.id);
+      let pi = P.plan.find((x) => x.id === d.dataset.plan);
+      if (pi && it && !pi.report_item_id) pi = await db.planItem({ id: pi.id, report_item_id: it.id });   // この項目の材料として数える
       if (!pi) { const m = meterOf(pid).find((x) => x.it.id === it.id); pi = await db.planItem({ project_id: pid, step: 3, kind: it.task_kind, target: it.task_target, topic: `【報告書：${it.name}】${title.replace(/^.*?：/, '')}`, goal: Math.max(1, it.goal - (m ? m.ok : 0)), sort: 900 + it.sort, report_item_id: it.id }); }
       const made = [];
       for (const sid of sids) made.push(await db.row('task_assignments', 'assigns', { project_id: pid, plan_item_id: pi.id, student_id: sid, title, note, due_on: due, status: '出した', created_by: P.ctx.email() || '' }, 'ta'));
@@ -1532,6 +1549,9 @@ export async function show(ctx) {
       const rk = e.target.closest('[data-rkind]'); if (rk) { P.recKind = rk.dataset.rkind; render(); return; }
       const rt = e.target.closest('[data-rtask]');
       if (rt && P.ctx.internal() && P.asReady) { openAssign(P.recPid, rt.dataset.rtask); return; }
+      const tp = e.target.closest('[data-ptask]'); if (tp) { openAssign(P.recPid, '', tp.dataset.ptask); return; }
+      const ok = e.target.closest('[data-asok]');
+      if (ok) { ok.disabled = true; try { await db.row('task_assignments', 'assigns', { id: ok.dataset.asok, status: '完了' }, 'ta'); render(); } catch (err) { ok.disabled = false; alertNote('済みにできなかった：' + (err.message || '')); } return; }
       const wd = e.target.closest('[data-aswd]');
       if (wd) { const a = P.assigns.find((x) => x.id === wd.dataset.aswd); if (!a) return; wd.disabled = true; try { await db.row('task_assignments', 'assigns', { id: a.id, status: '取り下げ' }, 'ta'); render(); } catch (err) { wd.disabled = false; alertNote('取り下げられなかった：' + err.message); } return; }
       if (rt) {

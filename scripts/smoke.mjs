@@ -413,6 +413,36 @@ for (const role of ["admin", "partner"]) {
   await page.context().close();
 }
 
+// ④ 計画から学生に課題を出す：今ある行を使う（計画の行が増えない）・もう出した学生には印を付けない・済みにできる（文はすべて架空）
+for (const role of ["admin", "partner"]) {
+  const page = await newPage({ width: 1366, height: 900 }); page.here = `④ ${role} › 学生に課題を出す`; const bad = (t) => problems.push(`${page.here}：${t}`);
+  const d = JSON.parse(readFileSync(join(site, "data", "projects_sample.json"), "utf8"));
+  d.projects.find((x) => x.id === "pjs2").stage = "STEP3"; d.plan.push({ ...d.plan.find((x) => x.id === "rpS3"), id: "rpF1", project_id: "pjs2" });   // 現地の調査が0件の企業
+  await page.route("**/data/projects_sample.json", (route) => route.fulfill({ json: d }));
+  await page.goto(`${BASE}/index.html?demo=${role}`, { waitUntil: "networkidle" }); await page.locator("#hTodo").first().waitFor({ timeout: 15000 }); await settle(page);
+  await page.locator("#homeRoot button", { hasText: "現地の調査がまだ0件" }).first().click(); await settle(page, 700); opened++;
+  if (role === "partner") { if (await page.locator("[data-ptask]").count()) bad("運営でない人に、学生に出すボタンが出る"); await page.context().close(); continue; }
+  if (!/まだ0件/.test(await page.locator(".planbox .dupnote").first().innerText())) bad("現地の調査が0件の企業に、案内が出ない");
+  await page.locator('[data-ptask="rpF1"]').click(); await settle(page, 300); if (!/担当学生がいない/.test(await page.innerText("#dAssign")) || (await page.locator("#asGo").isEnabled())) bad("担当学生がいないのに出せる"); await page.locator("#dAssign [data-asclose]").first().click(); await settle(page, 200);
+  await page.click('.pviews [data-pview="goal"]'); await settle(page, 300); await page.locator('#pjList [data-goalpid="pjs1"] [data-recpid]').first().click(); await settle(page, 400);
+  const data = () => page.evaluate(() => { for (const k of Object.keys(localStorage)) { try { const v = JSON.parse(localStorage.getItem(k)); if (v?.plan) return v; } catch { /* ほかの値 */ } } return { plan: [], assigns: [] }; });
+  const nPlan = d.plan.length; const D = page.locator("#dAssign"); await page.locator('[data-ptask="rpS3"]').click(); await settle(page, 300); opened++;
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, "assign-plan.png") });
+  const note = D.locator("#asNote"); if (!/^今回は、1人あたり2件です。.*値札/.test(await note.inputValue())) bad(`下書きが違う：${await note.inputValue()}`);   // 残り3件を2人で
+  await D.locator("#asN").fill("4"); if (!/1人あたり4件/.test(await note.inputValue())) bad("件数を変えても、下書きが変わらない");
+  await note.fill("自分で直した文"); await D.locator("#asN").fill("1"); if ((await note.inputValue()) !== "自分で直した文") bad("人が直した文を、書き換えてしまう");
+  await D.locator("#asGo").click(); await settle(page, 200); if (!/帰国の日より後/.test(await D.locator("#asMsg").innerText())) bad("期限が帰国より後でも、知らせない");
+  await D.locator("#asGo").click(); await settle(page, 400); if (!/2人に課題を出した/.test(await D.locator("#asMsg").innerText())) bad("課題を出せない");
+  { const v = await data(); if (v.plan.length !== nPlan) bad("計画の行が増える"); if (v.assigns.filter((a) => a.plan_item_id === "rpS3").length !== 2) bad("今ある計画の行に付かない"); }
+  await D.locator("[data-asclose]").first().click(); await settle(page, 300); if ((await page.locator(".planbox .aslist li").count()) !== 2) bad("計画に、出した課題が並ばない"); if (process.env.SHOT_DIR) await page.locator(".planbox").screenshot({ path: join(process.env.SHOT_DIR, "assign-planbox.png") });
+  await page.locator('[data-ptask="rpS3"]').click(); await settle(page, 300); if (await D.locator('input[name="asStu"]:checked').count()) bad("もう出した学生に、はじめから印が付く"); await D.locator("[data-asclose]").first().click(); await settle(page, 200);
+  await page.locator(".planbox [data-asok]").first().click(); await settle(page, 300); if (!/済み/.test(await page.locator(".planbox .aslist li").first().innerText()) || (await page.locator(".planbox [data-asok]").count()) !== 1) bad("課題を済みにできない");
+  // 報告書の項目から出すときも、似た課題があればその行を使う
+  { const b = page.locator(".rmeter [data-rtask]"); let used = false; for (let i = 0; i < await b.count(); i++) { if (!(await b.nth(i).isVisible())) continue; await b.nth(i).click(); await settle(page, 200); const t = await D.locator(".note").first().innerText(); await D.locator("[data-asclose]").first().click(); await settle(page, 200); if (/調査計画の「/.test(t)) { used = true; break; } } if (!used) bad("報告書の項目から出すとき、今ある課題を使わない"); }
+  await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 200); await page.locator('[data-ptask="rpS4"]').click(); await settle(page, 300); const over = await D.evaluate((e) => e.scrollWidth - e.clientWidth); if (over > 1) bad(`スマホの幅で横に ${over}px はみ出す`); if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, "assign-sp.png") });
+  await page.context().close();
+}
+
 // ③ 学生アプリ：見本の学生（ログイン番号 2400001）で入り、タブを全部開く
 {
   const page = await newPage({ width: 390, height: 844 });
