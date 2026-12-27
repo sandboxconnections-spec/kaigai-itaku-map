@@ -1,4 +1,4 @@
-// まとめて課題を付ける：課題（調査計画の行）が付いていない記録を、企業ごとに一覧で見て、選んだ分に一度に付ける
+// まとめて課題を付ける：課題（調査計画の行）が付いていない記録と値札の写真を、企業ごとに一覧で見て、選んだ分に一度に付ける
 // おすすめは文から推したもの（plan_match.js）。画面を開いただけ・おすすめが出ただけでは保存しない。人が選んだ分だけを保存する
 // 変えるのは「どの課題の記録か」だけ。確認の状況（未確認・確認済み）は変えない
 import { esc } from './worldmap.js';
@@ -8,7 +8,8 @@ import { suggestPlan, looksReport } from './plan_match.js';
 export function groupRows(records, items) {
   const by = new Map(items.map((x) => [x.id, []])); const none = [];
   for (const r of [...records].sort((a, b) => (a.recorded_on || '').localeCompare(b.recorded_on || ''))) {
-    const s = suggestPlan(r, items); (s ? by.get(s.id) : none).push(r);
+    // 値札の写真は、商品名からではなく、店頭で価格を調べる課題に分ける
+    const s = suggestPlan(r._obs ? { kind: '店頭調査', findings: '価格 売場 棚' } : r, items); (s ? by.get(s.id) : none).push(r);
   }
   const g = items.filter((x) => by.get(x.id).length).map((x) => ({ item: x, rows: by.get(x.id) }));
   return none.length ? [...g, { item: null, rows: none }] : g;
@@ -51,10 +52,10 @@ function paint(keep) {
   const opts = (v) => `<option value="">課題を選ぶ</option>${items.map((x) => `<option value="${esc(x.id)}"${x.id === v ? ' selected' : ''}>${esc(label(x))}（${C.done(x)}/${x.goal}）</option>`).join('')}`;
   const row = (r) => { const t = String(r.findings || '（分かったことが空）'); const long = t.length > 90;
     return `<li data-brow="${esc(r.id)}"><label class="bkck"><input type="checkbox" data-bsel="${esc(r.id)}"${S.sel.has(r.id) ? ' checked' : ''}><span class="bkmeta">${esc(C.meta(r))}</span></label>
-      <div class="bktx">${long ? `<details><summary>${esc(t.slice(0, 90))}…<span class="linkish">全文</span></summary><p>${esc(t)}</p></details>` : `<p>${esc(t)}</p>`}${looksReport(t) ? '<p class="note warn">活動報告の文に見える。調査の記録でなければ、「続けて確認する」で差し戻す。</p>' : ''}</div>
+      <div class="bktx">${long ? `<details><summary>${esc(t.slice(0, 90))}…<span class="linkish">全文</span></summary><p>${esc(t)}</p></details>` : `<p>${esc(t)}</p>`}${!r._obs && looksReport(t) ? '<p class="note warn">活動報告の文に見える。調査の記録でなければ、「続けて確認する」で差し戻す。</p>' : ''}</div>
       <select data-bpick="${esc(r.id)}" aria-label="この記録の課題">${opts(S.pick.get(r.id))}</select></li>`; };
   d.innerHTML = `${head}
-    <p class="note">選んだ記録に課題を付けると、調査計画の実績に入る。<b>「確認済み」にはならない</b>（確認は「続けて確認する」で行う）。おすすめは文から推したもの。違うときは選び直す。</p>
+    <p class="note">選んだ記録・値札の写真に課題を付けると、調査計画の実績に入る。<b>「確認済み」にはならない</b>（確認は「続けて確認する」で行う）。おすすめは文から推したもの。違うときは選び直す。</p>
     ${tabs}${C.dup?.(S.pid) || ''}
     <div class="bkall"><label class="f" for="bkTo">選んだ記録を、まとめて同じ課題にする</label><div class="row"><select id="bkTo">${opts('')}</select><button type="button" class="btn" data-bto>この課題にする</button></div></div>
     ${groups.map((g, i) => `<section class="bkg"><div class="bkh"><h3>${g.item ? `おすすめ：${esc(label(g.item))}` : 'おすすめが出ない記録'} <small>${g.rows.length}件</small></h3><button type="button" class="chip" data-bg="${i}">この${g.rows.length}件を選ぶ</button></div><ul>${g.rows.map(row).join('')}</ul></section>`).join('')}
@@ -98,7 +99,7 @@ async function save(by, undo) {
   // 課題ごとに一度に保存する。ほかの人が先に直した記録は変えない（変えられた分だけが返る）
   for (const [item, ids] of by) {
     want += ids.length;
-    try { const ok = await C.tag(ids, undo ? null : item, undo ? item : null); n += ok.length; if (ok.length) did.set(item, ok); ok.forEach((id) => { S.sel.delete(id); if (undo) S.pick.delete(id); }); } catch (e) { err = e.message || '通信できなかった'; break; }
+    try { const ok = await C.tag(ids, undo ? null : item, undo ? item : null); n += ok.length; if (ok.length) did.set(item, ok); ok.forEach((id) => { S.sel.delete(id); if (undo) S.pick.delete(id); }); } catch (e) { err = e.message || '通信できなかった'; if (e.done?.length) { n += e.done.length; did.set(item, e.done); e.done.forEach((id) => { S.sel.delete(id); if (undo) S.pick.delete(id); }); } break; }
   }
   if (undo) { if (err) did.forEach((ids, item) => { const left = S.undo.get(item).filter((id) => !ids.includes(id)); if (left.length) S.undo.set(item, left); else S.undo.delete(item); }); else S.undo = null; } else if (n) S.undo = did;
   S.busy = false;

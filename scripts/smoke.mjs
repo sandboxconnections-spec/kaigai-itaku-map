@@ -352,7 +352,7 @@ for (const role of ["admin", "partner"]) {
   await page.route("**/data/projects_sample.json", (route) => route.fulfill({ json: d }));
   await page.goto(`${BASE}/index.html?demo=${role}`, { waitUntil: "networkidle" }); await page.locator('#hTodo').first().waitFor({ timeout: 15000 }); await settle(page);
   const nd = page.locator("#homeRoot button", { hasText: "課題が付いていない記録" }).first(); if (!(await nd.count())) bad("ホームに「課題が付いていない記録」が出ない"); else await nd.click(); await settle(page, 600);
-  const want = d.records.filter((r) => r.project_id === "pjs1" && r.status !== "差し戻し").length;
+  const photos = d.obs.filter((o) => o.project_id === "pjs1" && !o.plan_item_id && o.review_status !== "差し戻し"); const want = d.records.filter((r) => r.project_id === "pjs1" && r.status !== "差し戻し").length + photos.length;   // 値札の写真も並ぶ
   await page.click("[data-rbulk]"); await settle(page, 300); opened++; const D = page.locator("#dBulk"); const save = D.locator("[data-bsave]");
   if ((await D.locator("[data-bco]").count()) !== 2) bad("企業が2つ並ばない"); if (await D.locator("[data-bsel]:checked").count()) bad("開いただけで記録が選ばれている"); if (await save.isEnabled()) bad("選んでいないのに保存できる");
   if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, `bulk-${role}.png`) }); const rows = await D.locator("[data-bsel]").count(); if (rows !== want) bad(`一覧が ${rows} 件（${want} 件のはず）`);
@@ -363,6 +363,13 @@ for (const role of ["admin", "partner"]) {
   const saved = await page.evaluate(() => { for (const k of Object.keys(localStorage)) { try { const v = JSON.parse(localStorage.getItem(k)); if (v?.records) return v.records; } catch { /* ほかの値 */ } } return []; });
   const tagged = saved.filter((r) => r.plan_item_id === "rpS4"); if (tagged.length !== picked) bad(`付いた記録が ${tagged.length} 件（${picked} のはず）`); if (tagged.some((r) => r.status !== d.records.find((x) => x.id === r.id).status)) bad("確認の状況まで変わる");
   await D.locator("[data-bundo]").click(); await settle(page, 300); if ((await D.locator("[data-bsel]").count()) !== rows) bad("元に戻せない"); if ((await D.locator("[data-bpick]").first().inputValue()) === "rpS4") bad("元に戻しても、まちがえた課題が残る");
+  // 値札の写真：おすすめは店頭調査の課題。付けると写真の表に入り、計画の実績に数える。元に戻せる
+  { const st = () => page.evaluate(() => { for (const k of Object.keys(localStorage)) { try { const v = JSON.parse(localStorage.getItem(k)); if (v?.obs) return v; } catch { /* ほかの値 */ } } return { obs: [] }; });
+    const li = D.locator("li[data-brow^='photo:']"); if ((await li.count()) !== photos.length || !/値札の写真/.test(await li.first().innerText())) bad("値札の写真が並ばない"); if ((await li.first().locator("[data-bpick]").inputValue()) !== "rpS3") bad("値札の写真のおすすめが、店頭調査の課題でない");
+    const before = Number(/（(\d+)\/5）/.exec(await D.locator('#bkTo option[value="rpS3"]').innerText())?.[1]); for (let i = 0; i < photos.length; i++) await li.nth(i).locator("[data-bsel]").check(); if (process.env.SHOT_DIR) { await li.first().scrollIntoViewIfNeeded(); await page.screenshot({ path: join(process.env.SHOT_DIR, `bulk-photo-${role}.png`) }); }
+    await save.click(); await settle(page, 300); const v = await st(); if (v.obs.filter((o) => o.plan_item_id === "rpS3").length !== photos.length) bad("写真に課題が付かない"); if (v.obs.some((o) => o.review_status !== d.obs.find((x) => x.id === o.id).review_status)) bad("写真の確認の状況まで変わる");
+    if (Number(/（(\d+)\/5）/.exec(await D.locator('#bkTo option[value="rpS3"]').innerText())?.[1]) !== before + photos.length) bad("写真が、計画の実績に数えられない");
+    await D.locator("[data-bundo]").click(); await settle(page, 300); if ((await st()).obs.some((o) => o.plan_item_id === "rpS3") || (await D.locator("[data-bsel]").count()) !== rows) bad("写真の課題を元に戻せない"); }
   const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 200); await D.locator("[data-bsel]").first().check(); if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, `bulk-sp-${role}.png`) });
   const over = await D.evaluate((e) => e.scrollWidth - e.clientWidth); if (over > 1) bad(`スマホの幅で横に ${over}px はみ出す`); await page.setViewportSize(vp);
   await D.locator("[data-bco]").nth(1).click(); await settle(page, 200); if (await D.locator("[data-bsel]:checked").count()) bad("企業を替えても、前の選択が残る"); if (!/活動報告の文に見える/.test(await D.innerText())) bad("活動報告に見える記録の知らせが出ない");
