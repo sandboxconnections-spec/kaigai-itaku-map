@@ -354,7 +354,7 @@ for (const role of ["admin", "partner"]) {
     await page.evaluate(() => document.querySelectorAll("#taskCard details").forEach((d) => { d.open = true; })); const key = await page.getAttribute("[data-recgo]", "data-recgo");
     await page.click("[data-recgo]"); await settle(page, 400);
     if ((await page.inputValue("#rTask")) !== key) problems.push("③：選んだ課題が、記録の画面に入らない");
-    await page.selectOption("#rTask", "rpD4"); await settle(page, 300); if (!(await page.locator("#mVen").count())) problems.push("③：打ち合わせの課題を選んでも、打ち合わせの欄が出ない");
+    await page.selectOption("#rTask", "rpD4"); await settle(page, 300); if (!(await page.locator("#mVen").count())) problems.push("③：打ち合わせの課題を選んでも、打ち合わせの欄が出ない"); if (!/事務局につなぐ/.test(await page.locator(".recguide").textContent())) problems.push("③：小売店との打ち合わせに、約束しない注意が出ない"); await page.selectOption("#rTask", "rpD3"); await settle(page, 200); if (/事務局につなぐ/.test(await page.locator(".recguide").textContent())) problems.push("③：消費者への聞き取りにも、約束しない注意が出ている");
     await page.selectOption("#rTask", "none:pjD1"); await settle(page, 300); await page.fill("#rText", "今日は打ち合わせを行いました。"); await settle(page, 200);
     if (!/活動報告の内容かもしれません/.test(await page.innerText("#rQual"))) problems.push("③：活動報告に見える文で知らせが出ない"); await shot(page, "student-rectask");
     await page.fill("#rText", ""); await page.selectOption("#rTask", "rpD1"); await settle(page, 900);
