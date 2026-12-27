@@ -3,6 +3,7 @@
 // AI は ocr-extract（mode ec_copy / ec_fill）。AI に渡すのは決まった項目だけ（作り手の名前・製法は了解があるときだけ）
 // 買った人の名前・住所・電話は持たない。メールアドレス・電話番号は DB でもはじく
 import { esc } from './worldmap.js';
+import * as stock from './ec_stock.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const E = { materials: new Map(), ctx: null, wired: false, view: 'items', pid: '', channel: 'lazada', products: [], companies: new Map(), items: new Map(), copies: [], fields: [], ready: true, opts: null, busy: false, msg: '' };
@@ -29,7 +30,7 @@ export function factsOf(p, item, company, chosen) {
   return {
     name_ja: p.name_ja || '', name_en: p.name_en || '', maker: item.consent_name ? (company?.name || '') : '', region: company?.prefecture || '',
     materials: (E.materials.get(p.id) || []).join(', ').slice(0, 300), size_text: p.size_text || '', weight_text: p.weight_text || '',
-    price_yen: p.retail_price ?? null, stock: item.supply === '委託' ? (item.consigned_qty ?? null) : null,
+    price_yen: p.retail_price ?? null, stock: stock.productQty(p.id) ?? (item.supply === '委託' ? (item.consigned_qty ?? null) : null),   // 在庫（v40）があればその合計
     chosen_title: chosen?.title || '', chosen_body: chosen?.body || '', lines,
   };
 }
@@ -260,6 +261,7 @@ function render() {
   if (!E.ready) { root.innerHTML = '<div class="empty">EC の表がまだ無い。データベースに supabase/v35_ec.sql を流すと使える（README「v35」）。</div>'; return; }
   if (!E.products.length) { root.innerHTML = '<div class="empty">商品がまだ無い。「関連企業・商品」で商品を足すと、ここで EC の準備ができる。</div>'; return; }
   if (!E.products.some((p) => p.id === E.pid)) E.pid = ([...E.items.keys()].find((k) => E.products.some((p) => p.id === k))) || E.products[0].id;
+  if (E.view === 'stock') { stock.show(E); return; }
   const p = cur();
   root.innerHTML = pickerHtml() + (E.view === 'copy' ? copyHtml(p) : E.view === 'fill' ? fillHtml(p) : itemsHtml(p));
 }
@@ -357,7 +359,7 @@ export async function show(ctx) {
     root.addEventListener('submit', onSubmit);
     root.addEventListener('change', onChange);
   }
-  try { await db.load(); render(); } catch (err) { root.innerHTML = `<div class="empty">読み込めなかった：${esc(err.message || '')}</div>`; }
+  try { await db.load(); if (E.ready) await stock.load(E); render(); } catch (err) { root.innerHTML = `<div class="empty">読み込めなかった：${esc(err.message || '')}</div>`; }
 }
 
 // ホームから：EC で人が確かめる残り（運営だけ）
@@ -365,6 +367,7 @@ export async function summary(ctx) {
   E.ctx = ctx;
   await db.load();
   if (!E.ready) return null;
+  await stock.load(E).catch(() => {});
   const items = [...E.items.values()].filter((i) => E.products.some((p) => p.id === i.product_id));
-  return { onEc: items.length, toCheck: E.fields.filter((f) => f.state !== '確認済み').length, lines: items.filter((i) => linesFilled(i) < LINES.length).length };
+  return { low: stock.lowCount(), onEc: items.length, toCheck: E.fields.filter((f) => f.state !== '確認済み').length, lines: items.filter((i) => linesFilled(i) < LINES.length).length };
 }

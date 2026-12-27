@@ -123,7 +123,15 @@ const COMMON = {
 export function guideFor(task) {
   const hit = ALL.find((x) => x.topic === task?.topic && x.kind === task?.kind);
   const g = hit || COMMON[task?.kind];
-  return g ? { ask: g.ask, sum: g.sum, care: g.care || '' } : null;
+  return g ? { ask: g.ask, sum: g.sum, care: hit ? (hit.care || '') : (asksTrade(task) ? NO_PROMISE : '') } : null;
+}
+// 型を付ける前からある課題でも、小売店・バイヤー・輸入業者・卸に聞く・会うときは「約束しない」を出す（岡本さん 12/27）
+// 相手が空のときは文で見る。相手も文も手がかりが無い打ち合わせは、小売店・バイヤーとの打ち合わせとみなす
+const TRADE = /小売|バイヤー|輸入業者|輸入者|輸入会社|卸/;
+export function asksTrade(task) {
+  if (!['インタビュー', '打ち合わせ'].includes(task?.kind)) return false;
+  const target = (task.target || '').trim();
+  return target ? TRADE.test(target) : task.kind === '打ち合わせ' || TRADE.test(task.topic || '');
 }
 // 学生が守る3つ（どの型でも同じ）
 export const TALK_RULES = ['「不満はありますか」とは聞かない。「最近困ったのはいつですか」と、あったことを聞く', '「はい」「いいえ」で終わったら、「なぜですか」を1回足す', '言葉のとおりに書く。自分の考えは分けて書く'];

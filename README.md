@@ -217,6 +217,19 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
   - 戻すとき：Edge Function は前の版を貼り直す。表は中身が空のうちなら `drop table public.ec_fields, public.ec_copies, public.ec_items;`（中身があるときは消さずに相談）
 - 試験：`supabase/checks/v35_check.sql`（手元の DB で22項目）、`supabase/checks/ocr_ec_check.ts`（偽物の AI で11本）、`scripts/smoke.mjs`（デモで EC の3画面・文言の案・下書きを押す）
 
+## v40：EC の在庫（一覧・入荷と出荷・棚卸・履歴）
+
+- 「商品と販売 › EC › 在庫」。運営（admin）だけが見る。在庫が少ない・切れた商品は、ホームの「今日の確認」にも出る（メールやスマホへの通知はしない）
+- 数の決まりは `app/ec_stock_rules.js`、画面は `app/ec_stock.js`。在庫の数は画面から直接は書き換えられず、必ず DB の `ec_stock_apply()` を通って理由と履歴が残る。履歴は直せない・消せない
+- 評価額は「卸値 × 在庫数」。買い取りと預かり（委託）を分ける。卸値の無い商品は足さない
+- Lazada・Shopee の在庫とは、つながっていない（売り場で売れた分は「入荷・出荷 › 販売」で入れる）
+- 買った人の名前・住所・電話は持たない。メモのメールアドレス・電話番号は DB が断る
+- 「記入代行」の在庫の欄は、在庫があればその合計を使う（無ければ今までどおり「預かった数」）
+- `supabase/v40_ec_stock.sql` を v35 のあとに一度実行する（何度流しても同じ結果）。表を2つ足すだけ。流すまでは「在庫」に案内だけが出て、ほかは今までどおり動く
+- 本番に流す手順（中村さんが承認してから・この順で）：`supabase/checks/v40_prod_status.sql`（読むだけ）→ `supabase/v40_ec_stock.sql` → もう一度 `v40_prod_status.sql`（表2つ「ある・RLS on」・決まり 2・直接書ける権限「なし」・ログインなし「なし」・商品の件数が前と同じ）
+- 戻すとき：`drop function public.ec_stock_apply(text, jsonb, text); drop table public.ec_stock_moves, public.ec_stock; drop function public.ec_stock_stamp();`（入れた在庫と履歴は消える）
+- 試験：`supabase/checks/v40_check.sql`（手元の DB で35項目）、`node supabase/checks/ec_stock_check.mjs`（9本）、`scripts/smoke.mjs`
+
 ## v36：調査の型（売り込み型・現地化型・見極め型）
 
 - 中身は `app/mkt_types.js` だけに書く（計画・聞き方・まとめ方・聞き取り票のひな形・報告書の結論の書き方）。社内ツールと学生アプリが同じものを読む。直すときはここだけ直す

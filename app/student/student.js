@@ -3,6 +3,7 @@
 // 学生の操作を増やさない。画面の言葉は業務の丁寧な言い方にする（「！」は使わない）。
 import { quality } from '../quality.js';
 import { looksReport } from '../plan_match.js';
+import { weekPlan } from './week.js';
 import { startCapture, canRecord, canTranscribe, MAX_SECONDS } from './recorder.js';
 import { classify, LABEL, MATERIAL_MARK, toResearchRecord, shrinkPhoto, currentPosition, maskContacts } from './records.js';
 import { draftTrip, missingOf, FIELD_LABEL } from './trip.js';
@@ -449,6 +450,20 @@ function recTask() {
 }
 const recTaskOpen = () => planTasks().length > 0 && !recTask() && !recNone();   // まだ選んでいない
 const KIND_ORDER = ['店頭調査', 'インタビュー', '打ち合わせ', '机上調査'];
+// 今週の目安（week.js）：計画の残りと帰国日から。学生を比べるためのものではないので、本人の画面にだけ出す
+function weekHtml() {
+  const at = (iso) => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: S.me?.timezone || 'Asia/Bangkok' }).format(new Date(iso)); } catch { return String(iso).slice(0, 10); } };
+  const logs = [...S.records.filter((r) => r.status !== '差し戻し'), ...S.photos].map((r) => ({ key: r.plan_item_id, day: at(r.created_at) }));
+  const w = weekPlan({ tasks: planTasks(), logs, returnDate: S.me.return_date || '', day: localToday() });
+  if (w.state === 'none' || w.state === 'over') return '';
+  if (w.state === 'done') return '<section class="card week" aria-label="今週の現地の調査"><h2>今週の現地の調査</h2><p>計画の件数はすべて届きました。気づいたことがあれば、続けて記録してください。</p></section>';
+  const li = w.rows.filter((r) => r.left || r.did).map((r) => `<li class="${r.todo === 0 ? 'on' : ''}"><div><b>${esc(r.kind)}</b><small>計画の残り ${r.left}${r.unit}</small></div>
+      <span class="wk">${w.state === 'ok' ? (r.todo ? `あと<b>${r.todo}</b>${r.unit}` : '<b>✓</b> 今週の分は済み') : `残り<b>${r.left}</b>${r.unit}`}${w.state === 'ok' ? `<small>今週 ${r.did}／${r.target}${r.unit}</small>` : ''}</span>
+      ${r.next ? `<button type="button" class="btn sm" data-recgo="${esc(r.next)}">記録する</button>` : ''}</li>`).join('');
+  return `<section class="card week" aria-label="今週の現地の調査"><h2>今週の現地の調査</h2><ul>${li}</ul>
+    <p class="note">${w.state === 'nodate' ? '帰国日が入っていないので、1週間の目安はまだ出せません。運営に帰国日を伝えてください。' : `計画の残りを、${esc(jdate(w.last))}までの${w.weeks}週で分けた目安です（帰国前の1週間は、まとめのために空けています）。`}${w.heavy ? '<br><b>1人では多い量です。どれを優先するか、運営に相談してください。</b>' : ''}</p>
+    <details class="mat"><summary>数え方</summary><p class="note">課題を選んで入れた記録と、値札の写真を数えます。同じ企業を2人で担当しているときは、2人で分けてください。</p></details></section>`;
+}
 function recTaskHtml() {
   const list = planTasks(); if (!list.length) return '';
   const sel = recTask()?.task_key || (recNone() ? S.recTask : ''); const many = new Set(list.map((t) => t.project_id)).size > 1;
@@ -985,6 +1000,7 @@ function homeHtml() {
   ${assignHtml()}
   ${alertsHtml()}
   ${sent ? '' : repCard}
+  ${weekHtml()}
   <section class="hero" aria-label="いま取り組む調査課題">
     <p class="hero-k">いま取り組む調査課題</p>
     ${cur ? `<p class="hero-t">${esc(cur.kind)}${cur.target ? `<span>（${esc(cur.target)}）</span>` : ''}</p><p class="hero-s">${esc(cur.client_name || cur.topic)}</p>

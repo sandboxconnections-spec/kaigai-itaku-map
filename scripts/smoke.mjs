@@ -123,6 +123,24 @@ for (const role of ["admin", "partner"]) {
     if (await page.locator("#ecLeak").count()) problems.push("④ admin › EC：了解があるのに注意が残る");
     await page.click('[data-ecv="fill"]');
     if (!(await page.locator('[data-ec="csv"]').isDisabled())) problems.push("④ admin › EC：確かめる前なのに書き出せる");
+    // EC › 在庫（v40）：一覧 → まとめて直す → 入荷・出荷 → 棚卸 → 履歴 → 足す
+    { page.here = "④ admin › EC › 在庫"; const ng = (m) => problems.push(`${page.here}：${m}`); const Q = (id) => page.locator(`#esList tr[data-id="${id}"] [data-ef="qty"]`); const msg = () => page.locator("#esMsg").innerText();
+      await page.click('[data-ecv="stock"]'); await settle(page, 400); opened++; await shot(page, "ec-stock");
+      if ((await page.locator(".esT tbody tr").count()) !== 4) ng("在庫の行が4つ出ない");
+      await page.fill("#esQ", "カード 赤"); await settle(page, 150); if ((await page.locator(".esT tbody tr").count()) !== 1) ng("さがしても1つにならない"); await page.fill("#esQ", "");
+      await page.selectOption("#esShow", "low"); await settle(page, 150); if ((await page.locator(".esT tbody tr").count()) !== 2) ng("少ない・在庫切れが2つ出ない"); await page.selectOption("#esShow", "");
+      await Q("es1").fill("-1"); if (!(await page.locator('[data-es="save"]').isDisabled())) ng("マイナスの数でも保存できる");
+      await Q("es1").fill("6"); await Q("es2").fill("0"); await settle(page, 150); await shot(page, "ec-stock-edit"); await page.selectOption("#esWhy", "入荷"); await page.click('[data-es="save"]'); await settle(page, 200); if (!/増えた/.test(await msg())) ng("減った商品があるのに「入荷」で保存できる");
+      await page.selectOption("#esWhy", "訂正"); await page.click('[data-es="save"]'); await settle(page, 300); if ((await Q("es1").inputValue()) !== "6" || !/保存した/.test(await msg()) || (await page.locator(".esSave").count())) ng("まとめて保存できない");
+      await page.locator('#esList tr[data-id="es4"] [data-ef="alert_on"]').uncheck(); await page.click('[data-es="save"]'); await settle(page, 200);
+      await page.locator('#esList tr[data-id="es1"] [data-es="hist"]').click(); await settle(page, 300); if (!/訂正/.test(await page.locator("#shB").innerText())) ng("履歴に訂正が残らない"); if (await page.$eval("#shB .tscroll", (x) => x.scrollWidth > x.clientWidth + 1)) ng("履歴の増減・残りが隠れる"); await shot(page, "ec-stock-hist"); await page.click("#dStock [data-dx]");
+      await page.click('[data-essub="flow"]'); opened++; await page.click('[data-esk="販売"]'); await page.fill("#esScan", "2000000000015"); await page.press("#esScan", "Enter"); await page.fill("#esScan", "2000000000015"); await page.press("#esScan", "Enter"); if ((await page.locator("[data-cn]").inputValue()) !== "2") ng("バーコードを2回読んでも2個にならない"); await shot(page, "ec-stock-flow");
+      await page.fill("[data-cn]", "7"); await page.click('[data-es="flow"]'); await settle(page, 200); if (!/足りない/.test(await msg())) ng("在庫より多く売れる"); await page.fill("[data-cn]", "2"); await page.click('[data-es="flow"]'); await settle(page, 300); if (!/販売を1種類/.test(await msg())) ng("販売を記録できない");
+      await page.fill("#esScan", "999"); await page.press("#esScan", "Enter"); if (!/商品が無い/.test(await msg())) ng("知らないバーコードを知らせない");
+      await page.click('[data-essub="count"]'); opened++; await page.locator('[data-nid="es1"] [data-cc]').fill("3"); await page.locator('[data-nid="es4"] [data-cc]').fill("12"); await shot(page, "ec-stock-count"); await page.click('[data-es="count"]'); await settle(page, 300); if (!/2種類の棚卸.*1種類/.test(await msg())) ng("棚卸を確定できない");
+      await page.click('[data-essub="list"]'); if ((await Q("es1").inputValue()) !== "3") ng("棚卸の数が一覧に出ない");
+      await page.locator('.esMiss [data-es="add"]').first().click(); await settle(page, 200); await page.fill("#sfQ", "8"); await page.click('#esF [type="submit"]'); await settle(page, 300); if ((await page.locator(".esT tbody tr").count()) !== 5 || (await page.locator(".esMiss").count())) ng("在庫に足せない");
+      const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); for (const v of ["list", "flow", "count"]) { await page.click(`[data-essub="${v}"]`); await settle(page, 200); const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 1) ng(`スマホの幅で横にはみ出す（${v}・${over}px）`); if (await page.$$eval("#ecRoot .esT input, #ecRoot .esT button", (els) => els.some((x) => x.getBoundingClientRect().right > innerWidth))) ng(`スマホで欄が画面の外に出る（${v}）`); if (process.env.SHOT_DIR) await page.locator("#ecRoot").screenshot({ path: join(process.env.SHOT_DIR, `ec-stock-sp-${v}.png`) }); } await page.setViewportSize(vp); await page.click('[data-essub="list"]'); }
     // 長い画面を分けた所：切り替えを全部押し、1つだけ出ることと、打ちかけの文字が残ることを見る
     // 調査の型（v36）：最初の確認 → すすめる型 → 確認事項 → 型の計画 → 保存 → 調査の記録
     page.here = "④ admin › 調査の型";
@@ -153,6 +171,14 @@ for (const role of ["admin", "partner"]) {
     await page.locator("#dSurvey [data-svclose]").first().click(); await settle(page, 200); opened += 4;
     page.here = "④ admin › 学生の切り替え";
     await goTab("stu", "students");
+    // 毎朝の活動報告：週の表（縦に学生・横に曜日）
+    { page.here = "④ admin › 学生 › 週の表"; await settle(page, 300);
+      if ((await page.locator(".wktable thead th").count()) !== 8) problems.push(`${page.here}：7日分の列が出ない`); if ((await page.locator(".wktable tbody tr").count()) < 2) problems.push(`${page.here}：学生の行が足りない`);
+      await shot(page, "report-week"); await page.click('[data-wk="-7"]'); await settle(page, 300); if (!(await page.locator("[data-wcell]").count())) problems.push(`${page.here}：前の週の報告が出ない`);
+      await page.locator("[data-wcell]").first().click(); await settle(page, 200); if (!(await page.locator("#dRep[open] .repfull").count())) problems.push(`${page.here}：マスを押しても全文が開かない`); await shot(page, "report-day");
+      await page.click("#dRep [data-rgo]"); await settle(page, 150); await page.click("#dRep [data-rx]"); await page.click('[data-wk="0"]'); await settle(page, 200); if (!(await page.locator('[data-wk="7"][disabled]').count())) problems.push(`${page.here}：今週に戻らない`);
+      const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 300); const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 1) problems.push(`${page.here}：スマホの幅で画面が横にはみ出す ${over}px`); await page.click('[data-repmode="week"]'); await settle(page, 300); const seen = await page.evaluate(() => { const b = document.querySelector(".wkwrap").getBoundingClientRect(), t = document.querySelector(".wktable thead th.now").getBoundingClientRect(); return t.left < b.right && t.right <= b.right + 60; }); if (!seen) problems.push(`${page.here}：スマホで今日の列まで動かない`); await page.locator("#stRep .wknav").scrollIntoViewIfNeeded(); if (process.env.SHOT_DIR) await page.locator("#stRep").screenshot({ path: join(process.env.SHOT_DIR, "report-week-sp.png") }); await page.setViewportSize(vp);
+      await page.locator("[data-wsid]").first().click(); await settle(page, 200); if (!(await page.locator("#repSid").count())) problems.push(`${page.here}：「一覧で読む」で一覧に替わらない`); await page.click('[data-repmode="week"]'); await settle(page, 200); opened += 3; page.here = "④ admin › 学生の切り替え"; }
     for (const v of ["who", "learn", "notice", "day"]) {
       await page.click(`[data-stview="${v}"]`); await settle(page, 300); opened++;
       const on = await page.$$eval("#stRoot [data-stv]", (els) => els.filter((e) => !e.hidden).map((e) => e.dataset.stv));
@@ -354,7 +380,7 @@ for (const role of ["admin", "partner"]) {
     await page.evaluate(() => document.querySelectorAll("#taskCard details").forEach((d) => { d.open = true; })); const key = await page.getAttribute("[data-recgo]", "data-recgo");
     await page.click("[data-recgo]"); await settle(page, 400);
     if ((await page.inputValue("#rTask")) !== key) problems.push("③：選んだ課題が、記録の画面に入らない");
-    await page.selectOption("#rTask", "rpD4"); await settle(page, 300); if (!(await page.locator("#mVen").count())) problems.push("③：打ち合わせの課題を選んでも、打ち合わせの欄が出ない");
+    await page.selectOption("#rTask", "rpD4"); await settle(page, 300); if (!(await page.locator("#mVen").count())) problems.push("③：打ち合わせの課題を選んでも、打ち合わせの欄が出ない"); if (!/事務局につなぐ/.test(await page.locator(".recguide").textContent())) problems.push("③：小売店との打ち合わせに、約束しない注意が出ない"); await page.selectOption("#rTask", "rpD3"); await settle(page, 200); if (/事務局につなぐ/.test(await page.locator(".recguide").textContent())) problems.push("③：消費者への聞き取りにも、約束しない注意が出ている");
     await page.selectOption("#rTask", "none:pjD1"); await settle(page, 300); await page.fill("#rText", "今日は打ち合わせを行いました。"); await settle(page, 200);
     if (!/活動報告の内容かもしれません/.test(await page.innerText("#rQual"))) problems.push("③：活動報告に見える文で知らせが出ない"); await shot(page, "student-rectask");
     await page.fill("#rText", ""); await page.selectOption("#rTask", "rpD1"); await settle(page, 900);
@@ -362,6 +388,9 @@ for (const role of ["admin", "partner"]) {
   opened++;
   page.here = "③ ホームの「すぐ記録する」";
   await page.click('#tabbar [data-tab="home"]'); await settle(page, 500);
+  // 今週の目安（v40）：ホームに出て、「記録する」でその課題が選ばれた記録の画面が開く
+  if (!/あと\s*\d+\s*(件|人)/.test(await page.innerText(".card.week"))) problems.push("③：ホームに今週の目安が出ない"); await shot(page, "student-home");
+  { const k = await page.getAttribute(".card.week [data-recgo]", "data-recgo"); await page.click(".card.week [data-recgo]"); await settle(page, 400); if ((await page.inputValue("#rTask")) !== k) problems.push("③：今週の目安の「記録する」で、課題が選ばれない"); await page.click('#tabbar [data-tab="home"]'); await settle(page, 400); }
   await page.click('[data-quick="memo"]'); await settle(page, 500);
   if (!(await page.locator("#rText").count())) problems.push("③：ホームの「メモ」から記録の画面が開かない");
   page.here = "③ 記録の下書き";

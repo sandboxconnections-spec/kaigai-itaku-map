@@ -32,6 +32,7 @@ async function gather() {
     if (nNew) out.push({ go: 'inbox', n: nNew, unit: '件', label: '新着候補（未確認の公募）', where: '案件 › 新着候補' });
     try {
       const e = await (await import('./ec.js')).summary(ctx);
+      if (e?.low) out.push({ go: 'ec', n: e.low, unit: '種類', label: '在庫が少ない・切れている商品', where: '商品と販売 › EC › 在庫' });
       if (e?.toCheck) out.push({ go: 'ec', n: e.toCheck, unit: '項目', label: '人が確かめていない出品項目', where: '商品と販売 › EC' });
       if (e?.lines) out.push({ go: 'ec', n: e.lines, unit: '商品', label: '商品ページの5行がそろっていない', where: '商品と販売 › EC' });
     } catch { /* EC の表がまだのとき */ }
