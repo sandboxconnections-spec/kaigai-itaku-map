@@ -1,6 +1,7 @@
 // 記録と課題の結び付け（app/plan_match.js）の確かめ：node supabase/checks/plan_match_check.mjs（文はすべて架空）
 import assert from 'node:assert/strict';
-import { suggestPlan, looksReport, isField } from '../../app/plan_match.js';
+import { TYPES } from '../../app/mkt_types.js';
+import { suggestPlan, looksReport, isField, overlaps, overlapGroups } from '../../app/plan_match.js';
 let n = 0; const t = (name, f) => { f(); n++; console.log('○', name); };
 const P = [
   { id: 'a', kind: '机上調査', target: '', topic: '国の概況（市場規模・成長・主な企業）' },
@@ -23,4 +24,13 @@ t('計画が無いときは null', () => assert.equal(suggestPlan({ kind: '机�
 t('活動報告に見える文', () => { for (const s of ['今日は打ち合わせを行いました。', '本日は発表の資料を作成します', '金曜日 資料作成 先方への送付 月曜日 連絡まち']) assert.ok(looksReport(s), s); });
 t('調査の記録は、活動報告と見ない', () => { for (const s of ['今日はスーパーでみそを見ました。3種類ありました', '今日は店の人に聞きました。「甘いほうが売れる」と話しました', 'みその輸入は増えている（見本統計）', '']) assert.ok(!looksReport(s), s); });
 t('現地の調査の種類', () => assert.deepEqual(['机上調査', '店頭調査', 'インタビュー', '打ち合わせ', 'やり取り'].map((kind) => isField({ kind })), [false, true, true, true, false]));
+// 重なっている課題。学生に割り当てたときの計画（P2）に、標準の計画（P）を重ねて入れてしまった形
+const P2 = [{ id: 'w', kind: '机上調査', target: '', topic: '市場の大きさ・規制・競合を、公開の統計とジェトロの情報で確かめる', goal: 3 }, { id: 's', kind: '店頭調査', target: '小売店・バイヤー', topic: '同じ分野の商品の、売場・価格・輸入者を記録する', goal: 5 }, { id: 'u', kind: 'インタビュー', target: '消費者', topic: '使う場面・買う理由・払ってよい価格を聞く', goal: 5 }];
+const all = [...P.map((x) => ({ goal: 1, ...x })), ...P2];
+t('細かい課題を、広い課題より先に出す', () => assert.equal(suggestPlan({ kind: '机上調査', findings: '輸入には表示が要る。市場規模は大きい。関税は30%' }, all).id, 'b'));
+t('細かい課題に無い話は、広い課題に出す', () => assert.equal(suggestPlan({ kind: '机上調査', findings: '競合のブランドは3つ' }, all).id, 'w'));
+t('雛形だけなら、重なりは無い（型の計画も）', () => { assert.equal(overlapGroups(P.map((x) => ({ goal: 1, ...x }))).length, 0); assert.equal(overlapGroups(P2).length, 0); for (const ty of TYPES) assert.equal(overlapGroups(ty.plan.map((x, i) => ({ ...x, id: `${i}` }))).length, 0, ty.id); });
+t('重なりを見つける。広い課題は残すほうに選ばない', () => { const g = overlapGroups(all); assert.deepEqual(g.map((x) => [x.rows.map((r) => r.id).join(''), x.keep, x.drop.join('')]), [['abw', 'a', 'w'], ['ds', 's', 'd'], ['eu', 'u', 'e']]); });
+t('記録が多いほうを、残すほうに選ぶ', () => assert.equal(overlapGroups(all, (x) => (x.id === 'd' ? 4 : 0))[1].keep, 'd'));
+t('種類か相手がちがえば、重なりではない', () => { assert.equal(overlaps(P[4], { ...P[4], id: 'z', target: '輸入業者・卸' }), false); assert.equal(overlaps(P[4], { ...P[4], id: 'z', kind: '打ち合わせ' }), false); assert.equal(overlaps(P[4], P[4]), false); });
 console.log(`${n}本すべて通った`);

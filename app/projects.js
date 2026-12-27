@@ -12,8 +12,9 @@ import { hasContact } from './contacts.js';
 import { evaluate, measure, goalLine, ownHighRate, defaultsOf } from './goal.js';
 import { goalCard, goalTiles, goalTable, openGoal } from './goal_ui.js';
 import { quality, backNote, STATE_TEXT, summary } from './quality.js';
-import { suggestPlan, isField } from './plan_match.js';
+import { suggestPlan, isField, overlaps, overlapGroups } from './plan_match.js';
 import { openBulk } from './bulk_plan.js';
+import { openMerge } from './plan_merge.js';
 import { TYPES, TYPE_IDS, FRAME, GATE, GATE_TASKS, typeOf, suggest } from './mkt_types.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -72,7 +73,7 @@ const NEXTS = ['', 'なし', '展示会パッケージ', 'アリババ掲載', '
 const NEXT_OK = ['展示会パッケージ', 'アリババ掲載', '商談中', '取引開始'];
 const man = (yen) => `${(Math.round(yen / 1000) / 10).toLocaleString()}万円`;
 
-const P = { recLack: false, recNoItem: false, rv: null, goals: [], goalReady: false, goalF: '調査中', month: '', mnotes: [], dchecks: [], shareReady: false, saving: null, finOk: '', ctx: null, menu: [], projects: [], companies: [], steps: [], tasks: [], overviews: [], plan: [], records: [], obs: [], surveys: [], sresp: [], ritems: [], riReady: false, obsOk: false, pstu: [], studs: [], assigns: [], asReady: false, pushReady: {}, costs: [], cready: true, costYr: 'すべて', rready: true, recPid: '', recKind: 'すべて', recSt: 'すべて', yr: '進行中', mapSel: '', ovInd: 'すべて', ovLevel: 'すべて', ovYr: 'すべて', ovMode: 'card', wloaded: false, view: 'steps', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
+const P = { merges: [], mergeReady: false, recLack: false, recNoItem: false, rv: null, goals: [], goalReady: false, goalF: '調査中', month: '', mnotes: [], dchecks: [], shareReady: false, saving: null, finOk: '', ctx: null, menu: [], projects: [], companies: [], steps: [], tasks: [], overviews: [], plan: [], records: [], obs: [], surveys: [], sresp: [], ritems: [], riReady: false, obsOk: false, pstu: [], studs: [], assigns: [], asReady: false, pushReady: {}, costs: [], cready: true, costYr: 'すべて', rready: true, recPid: '', recKind: 'すべて', recSt: 'すべて', yr: '進行中', mapSel: '', ovInd: 'すべて', ovLevel: 'すべて', ovYr: 'すべて', ovMode: 'card', wloaded: false, view: 'steps', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const md = (iso) => (iso ? `${+iso.slice(5, 7)}/${+iso.slice(8, 10)}` : '');
@@ -199,7 +200,7 @@ const db = {
       P.gapStu = 1;   // デモ：報告が途絶えた学生（架空）
       P.shareReady = true; P.mnotes = d.mnotes || []; P.dchecks = d.dchecks || []; P.goalReady = true; P.goals = d.goals || [];
       if (!P.ritems.length) P.ritems = d.ritems || RITEMS_DEMO.map((x) => ({ ...x }));
-      P.riReady = true;
+      P.riReady = true; P.mergeReady = true; P.merges = d.merges || [];
       // デモ：担当学生（架空）。学生Aだけ通知がオン
       P.studs = [{ id: 'stD1', display_name: '学生A（架空）', active: true }, { id: 'stD2', display_name: '学生B（架空）', active: true }];
       P.pstu = [{ project_id: 'pjs1', student_id: 'stD1' }, { project_id: 'pjs1', student_id: 'stD2' }];
@@ -239,6 +240,7 @@ const db = {
       P.assigns = (ta.data || []).map((a) => ({ ...a, rec_count: prog[a.id]?.rec_count ?? 0, overdue: !!prog[a.id]?.overdue }));
       P.pushReady = Object.fromEntries((pr.data || []).map((x) => [x.student_id, x.devices]));
     }
+    if (P.ctx.internal()) { const mg = await sb.from('plan_merges').select('id,project_id,keep_id,keep_before,dropped,made_at').is('undone_at', null).order('id', { ascending: false }); P.mergeReady = !mg.error; P.merges = mg.error ? [] : mg.data; }   // 重なっている課題をまとめる（v41・無ければボタンを出さない）
     if (P.ctx.internal()) { const pc = await sb.from('project_costs').select('*'); P.cready = !pc.error; P.costs = pc.error ? [] : pc.data; }
     // 学生の毎朝の活動報告（運営だけ。v13 が無ければ出さない）
     if (P.ctx.internal()) {
@@ -249,7 +251,7 @@ const db = {
       P.lateStu = pg.error ? 0 : pg.data.filter((x) => x.late).length;
     }
   },
-  keep() { if (P.ctx.demo) try { localStorage.setItem(LSK, JSON.stringify({ projects: P.projects, companies: P.companies, steps: P.steps, tasks: P.tasks, plan: P.plan, records: P.records, costs: P.costs, ritems: P.ritems, obs: P.obs, assigns: P.assigns, surveys: P.surveys, sresp: P.sresp, mnotes: P.mnotes, dchecks: P.dchecks, goals: P.goals })); } catch { /* 保存できない環境 */ } },
+  keep() { if (P.ctx.demo) try { localStorage.setItem(LSK, JSON.stringify({ merges: P.merges, projects: P.projects, companies: P.companies, steps: P.steps, tasks: P.tasks, plan: P.plan, records: P.records, costs: P.costs, ritems: P.ritems, obs: P.obs, assigns: P.assigns, surveys: P.surveys, sresp: P.sresp, mnotes: P.mnotes, dchecks: P.dchecks, goals: P.goals })); } catch { /* 保存できない環境 */ } },
   async project(doc) {
     doc.updated_at = new Date().toISOString();
     if (P.ctx.demo) { if (!doc.id) doc.id = 'pj' + Date.now(); const i = P.projects.findIndex((p) => p.id === doc.id); if (i >= 0) P.projects[i] = { ...P.projects[i], ...doc }; else P.projects.unshift(doc); this.keep(); return proj(doc.id); }
@@ -299,6 +301,19 @@ const db = {
   },
   planItem(doc) { return this.row('research_plan_items', 'plan', doc, 'rp'); },
   record(doc) { return this.row('research_records', 'records', doc, 'rr'); },
+  // 重なっている課題をまとめる・戻す（v41）。本番は DB の関数が1回で行い、終わったら読み直す
+  async mergePlan(keep, drop, goal) {
+    if (!P.ctx.demo) { const { error } = await P.ctx.sb.rpc('merge_plan_items', { p_keep: keep, p_drop: drop, p_goal: goal }); if (error) throw error; return this.load(); }
+    const k = P.plan.find((x) => x.id === keep); const move = (l) => l.filter((x) => drop.includes(x.plan_item_id)).map((x) => { const from = x.plan_item_id; x.plan_item_id = keep; return [x.id, from]; });
+    P.merges.unshift({ id: Date.now(), project_id: k.project_id, keep_id: keep, keep_before: { ...k }, dropped: P.plan.filter((x) => drop.includes(x.id)), made_at: new Date().toISOString(), moved: [move(P.records), move(P.obs), move(P.assigns)] });
+    P.plan = P.plan.filter((x) => !drop.includes(x.id)); k.goal = goal; this.keep();
+  },
+  async undoMerge(id) {
+    if (!P.ctx.demo) { const { error } = await P.ctx.sb.rpc('undo_plan_merge', { p_id: Number(id) }); if (error) throw error; return this.load(); }
+    const m = P.merges.find((x) => String(x.id) === String(id)); const k = P.plan.find((x) => x.id === m.keep_id); if (!k) throw new Error('残した課題が、あとでまとめられている。あとからまとめたほうを先に戻す');
+    P.plan.push(...m.dropped); k.goal = m.keep_before.goal; [P.records, P.obs, P.assigns].forEach((l, i) => m.moved[i].forEach(([rid, from]) => { const x = l.find((y) => y.id === rid); if (x && x.plan_item_id === m.keep_id) x.plan_item_id = from; }));
+    P.merges = P.merges.filter((x) => x !== m); this.keep();
+  },
   // 課題をまとめて付ける・外す。今の値が from のままの記録だけを変え、変えられた id を返す（ほかの人が先に直した分は上書きしない）
   async tagPlan(ids, to, from) {
     let ok; const now = new Date().toISOString();
@@ -524,7 +539,7 @@ function recView() {
     return `<section class="planbox"><h3>${esc(p.client_name)}の調査計画（${esc(surveyLabel(p, groupOf(p)))}）<span>${g.done}/${g.goal}件</span><button class="chip" data-plan="${esc(pid)}">計画を直す</button></h3>
       ${typeOf(p) ? `<div class="mktline">${typeTag(p)}<span>${esc(typeOf(p).goal)}</span></div>${flowHtml(typeOf(p))}` : ''}
       ${p.hypothesis ? `<p class="hyp"><b>仮説</b>${esc(p.hypothesis)}</p>` : ''}
-      <table class="stack plan"><thead><tr><th>STEP</th><th>種類</th><th>相手</th><th>調べること</th><th>実績／目標</th></tr></thead><tbody>${items.map((r) => { const d = doneOf(r); const pct = r.goal ? Math.min(100, Math.round(d / r.goal * 100)) : 0; return `<tr class="${d >= r.goal ? 'ok' : ''}"><td>${r.step || '—'}</td><td>${esc(r.kind)}</td><td>${esc(r.target || '—')}</td><td>${esc(r.topic)}</td><td class="rprog"><b>${d}</b>/${r.goal}<span class="bar"><i style="width:${pct}%"></i></span></td></tr>`; }).join('')}</tbody></table></section>`;
+      ${dupNote(pid)}<table class="stack plan"><thead><tr><th>STEP</th><th>種類</th><th>相手</th><th>調べること</th><th>実績／目標</th></tr></thead><tbody>${items.map((r) => { const d = doneOf(r); const pct = r.goal ? Math.min(100, Math.round(d / r.goal * 100)) : 0; return `<tr class="${d >= r.goal ? 'ok' : ''}"><td>${r.step || '—'}</td><td>${esc(r.kind)}</td><td>${esc(r.target || '—')}</td><td>${esc(r.topic)}</td><td class="rprog"><b>${d}</b>/${r.goal}<span class="bar"><i style="width:${pct}%"></i></span></td></tr>`; }).join('')}</tbody></table></section>`;
   })() : '';
   const meterBox = p && P.riReady ? (() => {
     // 型があるときは、その型で要る項目を先に出し、ほかの項目はたたむ（数え方は変えない）
@@ -1090,14 +1105,14 @@ function paintPlan(pid) {
   const box = $('#pjRPlan'); if (!box) return;
   if (!P.rready) { box.innerHTML = '<p class="note">データベースの準備がまだ（<code>supabase/v8_research.sql</code>）。</p>'; return; }
   const items = planOf(pid);
-  box.innerHTML = items.length ? `<table class="stack pplan"><thead><tr><th>STEP</th><th>種類</th><th>相手</th><th>調べること・確かめること</th><th>目標</th><th>実績</th><th></th></tr></thead><tbody>${items.map((r) => `<tr data-pi="${esc(r.id)}">
+  box.innerHTML = dupNote(pid) + (items.length ? `<table class="stack pplan"><thead><tr><th>STEP</th><th>種類</th><th>相手</th><th>調べること・確かめること</th><th>目標</th><th>実績</th><th></th></tr></thead><tbody>${items.map((r) => `<tr data-pi="${esc(r.id)}">
     <td><select data-k="step" aria-label="STEP"><option value="">—</option>${[1, 2, 3, 4, 5].map((n) => `<option${n === r.step ? ' selected' : ''}>${n}</option>`).join('')}</select></td>
     <td><select data-k="kind" aria-label="種類">${opts(RKINDS, r.kind)}</select></td>
     <td><select data-k="target" aria-label="相手"><option value="">—</option>${opts(RTARGETS, r.target)}</select></td>
     <td><input data-k="topic" maxlength="200" value="${esc(r.topic)}" aria-label="調べること"></td>
     <td><input data-k="goal" type="number" min="0" max="999" value="${esc(r.goal)}" aria-label="目標件数"></td>
     <td>${doneOf(r)}</td>
-    <td><button type="button" class="chip" data-pidel="${esc(r.id)}">削除</button></td></tr>`).join('')}</tbody></table>` : '<p class="note">まだない。「標準の計画を入れる」で雛形を入れて直すと早い。</p>';
+    <td><button type="button" class="chip" data-pidel="${esc(r.id)}">削除</button></td></tr>`).join('')}</tbody></table>` : '<p class="note">まだない。「標準の計画を入れる」で雛形を入れて直すと早い。</p>');
 }
 function readPlan() {
   return [...document.querySelectorAll('#pjRPlan tr[data-pi]')].map((tr) => {
@@ -1113,11 +1128,19 @@ async function savePlan() {
 }
 
 /* ---------- 調査の記録（ダイアログ） ---------- */
+// 重なっている課題（plan_merge.js）。運営だけ。まとまりの数と、開くボタン
+const dupOf = (pid) => (P.ctx.internal() && P.mergeReady ? overlapGroups(planOf(pid)) : []);
+const mergeCtx = (after) => ({
+  name: (pid) => { const p = proj(pid) || {}; return `${p.client_name || ''}（${surveyLabel(p, null)}）`; }, items: planOf, done: doneOf,
+  assigns: (x) => P.assigns.filter((a) => a.plan_item_id === x.id && a.status !== '取り下げ').length, merges: (pid) => P.merges.filter((m) => m.project_id === pid),
+  merge: (k, d, g) => db.mergePlan(k, d, g), undo: (id) => db.undoMerge(id), close: () => { after?.(); render(); },
+});
+const dupNote = (pid) => { const n = dupOf(pid).length; const m = P.mergeReady && P.merges.some((x) => x.project_id === pid); return n ? `<div class="dupnote"><span>同じことを調べる課題が重なっている（${n}組）。目標の件数が二重になっている。</span><button type="button" class="btn sm" data-dup="${esc(pid)}">重なりをまとめる</button></div>` : m && P.ctx.internal() ? `<p class="note"><button type="button" class="linkish" data-dup="${esc(pid)}">まとめた課題を見る・戻す</button></p>` : ''; };
 // まとめて課題を付ける（bulk_plan.js）に渡すもの。進行中の調査を先に、件数が多い順
 const bulkCtx = () => ({
   projects: () => P.projects.map((p) => ({ id: p.id, run: RUN.includes(p.stage), co: p.client_name, label: surveyLabel(p, null), rows: recsOf(p.id).filter(noItem) })).filter((x) => x.rows.length)
     .map((x, _, all) => ({ ...x, name: all.filter((y) => y.co === x.co).length > 1 ? `${x.co}（${x.label}）` : x.co })).sort((a, b) => b.run - a.run || b.rows.length - a.rows.length),   // 年度と国は、同じ企業の調査が2つ以上並ぶときだけ添える
-  items: planOf, done: doneOf, tag: (ids, to, from) => db.tagPlan(ids, to, from), close: () => render(),
+  items: planOf, done: doneOf, tag: (ids, to, from) => db.tagPlan(ids, to, from), close: () => render(), dup: dupNote, merge: (pid, after) => openMerge(mergeCtx(after), pid),
   meta: (r) => [r.recorded_on ? md(r.recorded_on) : '', r.kind, r.target, [r.city, r.place].filter(Boolean).join('・'), r.respondent, r.status].filter(Boolean).join('｜'),
 });
 // 続けて確認する：確認待ちの記録を1件ずつ全文で見て、課題を付け、確認済みか差し戻しにする
@@ -1542,6 +1565,7 @@ export async function show(ctx) {
       if (e.target.closest('[data-rlack]')) { P.recLack = !P.recLack; render(); return; }
       if (e.target.closest('[data-rnoitem]')) { P.recNoItem = !P.recNoItem; render(); return; }
       const rrv = e.target.closest('[data-rreview]'); if (rrv) { openReview(rrv.dataset.rreview); return; }
+      const dup = e.target.closest('[data-dup]'); if (dup) { openMerge(mergeCtx(), dup.dataset.dup); return; }
       const rbk = e.target.closest('[data-rbulk]'); if (rbk) { openBulk(bulkCtx(), rbk.dataset.rbulk); return; }
       const rsf = e.target.closest('[data-rstf]'); if (rsf) { P.recSt = rsf.dataset.rstf; render(); return; }
       const ra = e.target.closest('[data-radd]'); if (ra) { openRecord(null, ra.dataset.radd); return; }
@@ -1605,17 +1629,25 @@ export async function show(ctx) {
           await savePlan();
           const have = planOf(pid); let n = have.length;
           const ty = typeOf($('#pjType')?.value || '');
-          const add = e.target.id === 'pjStdPlan' ? (ty ? ty.plan.map(planRow) : STD_PLAN).filter((x) => !have.some((h) => h.topic === x.topic)) : [{ step: 3, kind: 'インタビュー', target: '消費者', topic: '', goal: 5 }];
-          for (const x of add) await db.planItem({ project_id: pid, ...x, sort: n++ });
-          paintPlan(pid); render(); msg.textContent = e.target.id === 'pjStdPlan' ? `${ty ? `${ty.id}の` : '標準の'}計画を入れた。件数と内容を直して「保存する」。` : '行を追加した。';
+          const add = e.target.id === 'pjStdPlan' ? (ty ? ty.plan.map(planRow) : STD_PLAN) : [{ step: 3, kind: 'インタビュー', target: '消費者', topic: '', goal: 5 }];
+          // もう似た課題がある分は入れない（目標が二重になる。学生に割り当てたときの計画に、標準の計画を重ねて入れてしまうのを防ぐ）
+          const std = e.target.id === 'pjStdPlan'; const skip = std ? add.filter((x) => have.some((h) => overlaps(h, x))) : [];
+          for (const x of add) if (!skip.includes(x)) await db.planItem({ project_id: pid, ...x, sort: n++ });
+          paintPlan(pid); render(); msg.textContent = e.target.id === 'pjStdPlan' ? `${ty ? `${ty.id}の` : '標準の'}計画を入れた${add.length - skip.length ? '' : '（足すものは無かった）'}。${skip.length ? `似た課題がもうある${skip.length}件は入れていない。` : ''}件数と内容を直して「保存する」。` : '行を追加した。';
         } catch (err) { msg.textContent = '入れられなかった：' + err.message; }
       }
+      const dup = e.target.closest('[data-dup]');   // 打ちかけの計画を保存してから開く。閉じたら、計画の表を作り直す
+      if (dup) { try { await savePlan(); openMerge(mergeCtx(() => { if (dlg.open) paintPlan(pid); }), pid); } catch (err) { msg.textContent = '保存できなかった：' + err.message; } return; }
       const pdel = e.target.closest('[data-pidel]');
       if (e.target.id === 'pjCostAdd') {
         try { await saveCosts(); await db.cost({ project_id: pid, category: '学生への謝礼・日当', amount_yen: 0, hours: null, spent_on: null, note: '', created_by: P.ctx.email() || '' }); paintCosts(pid); msg.textContent = '費用の行を追加した。金額を入れて「保存する」。'; } catch (err) { msg.textContent = '追加できなかった：' + err.message; }
       }
       const cdel = e.target.closest('[data-pcdel]');
       if (cdel) { try { await saveCosts(); await db.delRow('project_costs', 'costs', cdel.dataset.pcdel); paintCosts(pid); } catch (err) { msg.textContent = '削除できなかった：' + err.message; } }
+      if (pdel && !pdel.dataset.sure) {   // 行を消すと、記録の課題は空になり、学生に出した課題は一緒に消える
+        const x = P.plan.find((y) => y.id === pdel.dataset.pidel) || {}; const n = P.records.filter((r) => r.plan_item_id === x.id).length + P.obs.filter((o) => o.plan_item_id === x.id).length, a = P.assigns.filter((y) => y.plan_item_id === x.id).length;
+        if (n || a) { pdel.dataset.sure = '1'; pdel.textContent = 'もう一度押すと削除'; msg.textContent = `この課題には${n ? `記録が${n}件` : ''}${n && a ? '、' : ''}${a ? `学生に出した課題が${a}件` : ''}ある。消すと、${[n && '記録から課題が外れる', a && '学生に出した課題も消える'].filter(Boolean).join('。')}（元に戻せない）。`; return; }
+      }
       if (pdel) { try { await savePlan(); await db.delRow('research_plan_items', 'plan', pdel.dataset.pidel); paintPlan(pid); render(); } catch (err) { msg.textContent = '削除できなかった：' + err.message; } }
       const del = e.target.closest('[data-tdel]');
       if (del) { try { await db.delTask(del.dataset.tdel); paintTasks(pid); render(); } catch (err) { msg.textContent = '削除できなかった：' + err.message; } }

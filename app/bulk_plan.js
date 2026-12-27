@@ -55,7 +55,7 @@ function paint(keep) {
       <select data-bpick="${esc(r.id)}" aria-label="この記録の課題">${opts(S.pick.get(r.id))}</select></li>`; };
   d.innerHTML = `${head}
     <p class="note">選んだ記録に課題を付けると、調査計画の実績に入る。<b>「確認済み」にはならない</b>（確認は「続けて確認する」で行う）。おすすめは文から推したもの。違うときは選び直す。</p>
-    ${tabs}
+    ${tabs}${C.dup?.(S.pid) || ''}
     <div class="bkall"><label class="f" for="bkTo">選んだ記録を、まとめて同じ課題にする</label><div class="row"><select id="bkTo">${opts('')}</select><button type="button" class="btn" data-bto>この課題にする</button></div></div>
     ${groups.map((g, i) => `<section class="bkg"><div class="bkh"><h3>${g.item ? `おすすめ：${esc(label(g.item))}` : 'おすすめが出ない記録'} <small>${g.rows.length}件</small></h3><button type="button" class="chip" data-bg="${i}">この${g.rows.length}件を選ぶ</button></div><ul>${g.rows.map(row).join('')}</ul></section>`).join('')}
     <div class="dfoot bkfoot"><p class="note" id="bkMsg" role="status">${esc(S.msg)}</p><div class="row"><button type="button" class="btn primary" data-bsave></button><button type="button" class="btn ghost" data-bclear>選択を外す</button>${undo}</div></div>`;
@@ -79,6 +79,7 @@ function onChange(e) {
 async function onClick(e) {
   const t = (s) => e.target.closest(s); if (S.busy) return;
   if (t('[data-bx]')) { $('#dBulk').close(); return; }
+  const dp = t('[data-dup]'); if (dp) { C.merge(dp.dataset.dup, () => { S.pick.clear(); S.sel.clear(); S.undo = null; if ($('#dBulk').open) paint(); }); return; }
   const co = t('[data-bco]'); if (co) { S.pid = co.dataset.bco; S.sel.clear(); S.msg = ''; paint(); return; }
   const g = t('[data-bg]'); if (g) { const ids = idsIn(g); const all = ids.every((id) => S.sel.has(id)); ids.forEach((id) => (all ? S.sel.delete(id) : S.sel.add(id))); S.msg = ''; sync(); return; }
   if (t('[data-bclear]')) { S.sel.clear(); S.msg = ''; sync(); return; }
