@@ -296,8 +296,7 @@
  <div class="wrap">
   <p class="kicker">まるごと海外事業部｜SandBoxConnections × 日本エージェンシー</p>
   <h1>参加企業</h1>
-  <p class="lead">まるごと海外事業部の調査ステップに沿って、どの企業がどこまで進んでいるか、どの国で何を調べたかを一覧にする。</p>
-  <div class="kpis" id="pjKpis"></div>
+  <p class="lead">企業ごとに、どこまで進んでいて、次に何をするかが分かる。</p>
   <div class="fairForm pjForm">
    <div class="wide"><label class="f" for="pjQ">企業名・商品・業界・市場・メモで絞り込み</label><input id="pjQ" type="search" placeholder="例：ゆず　タイ"></div>
    <div><label class="f" for="pjCountryF">国</label><select id="pjCountryF"></select></div>
@@ -306,31 +305,32 @@
 
  </div>
 </header>
-<nav class="pviews" aria-label="表示の切り替え"><div class="wrap">
-  <button type="button" class="chip" data-pview="steps">進み具合</button>
+<nav class="pviews pjv" aria-label="表示の切り替え"><div class="wrap">
+  <button type="button" class="chip" data-pview="steps">企業の一覧</button>
   <button type="button" class="chip" data-pview="rec">調査の記録</button>
   <button type="button" class="chip" data-pview="goal" hidden>成果（KGI・KPI）</button>
   <button type="button" class="chip" data-pview="month">月1回の共有</button>
+  <button type="button" class="chip" data-pview="tasks">確認事項</button>
+  <button type="button" class="chip" data-pview="lead">見込み客</button>
+  <button type="button" class="chip more" id="pjMore" aria-expanded="false" aria-controls="pjMoreBox">ほかの表示 ▾</button>
+ </div><div class="wrap" id="pjMoreBox" hidden>
+  <button type="button" class="chip" data-pview="run">調査中のカード</button>
   <button type="button" class="chip" data-pview="map">国別マップ</button>
   <button type="button" class="chip" data-pview="ov">業界の概況</button>
-  <button type="button" class="chip" data-pview="run">調査中</button>
-  <button type="button" class="chip" data-pview="lead">見込み客</button>
-  <button type="button" class="chip" data-pview="tasks">確認事項</button>
   <button type="button" class="chip" data-pview="cost" hidden>コストと成果</button>
   <button type="button" class="chip" data-pview="end">過去・保留・失注</button>
 </div></nav>
 <main class="band">
  <div class="wrap">
   <div id="pjElse"></div>
-  <div id="pjNudge"></div>
-  <h2 class="sech">まるごと海外事業部の調査ステップ</h2>
-  <div id="pjSteps"></div>
   <div class="fctl">
-   <div id="pjOrgBox"><span class="f">営業の窓口</span><div class="chips"><button class="chip" data-porg="すべて">すべて</button><button class="chip" data-porg="SandBoxConnections">SandBoxConnections</button><button class="chip" data-porg="日本エージェンシー">日本エージェンシー</button></div></div>
+   <div id="pjOrgBox" class="inl"><span class="f">営業の窓口</span><div class="chips"><button class="chip" data-porg="すべて">すべて</button><button class="chip" data-porg="SandBoxConnections">SandBoxConnections</button><button class="chip" data-porg="日本エージェンシー">日本エージェンシー</button></div></div>
    <div id="pjDoneBox" hidden><label class="chk"><input type="checkbox" id="pjDone"> 完了したものも表示</label></div>
   </div>
   <p class="note" id="pjStatus" role="status"></p>
   <div id="pjList"></div>
+  <div id="pjNudge"></div>
+  <details id="pjGuide" class="guide5"><summary>調査ステップと型の説明・全体の数字</summary><div class="kpis" id="pjKpis"></div><div id="pjSteps"></div></details>
  </div>
 </main>
 </div>

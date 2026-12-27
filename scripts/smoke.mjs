@@ -155,7 +155,7 @@ for (const role of ["admin", "partner"]) {
     page.here = "④ admin › 調査の型";
     await goTab("cases", "projects");
     if ((await page.locator(".mkt3 .mktc").count()) !== 3) problems.push("④ admin › 参加企業：調査の型が3つ出ない");
-    if (!/調査の型がまだ/.test(await page.innerText("#viewProjects"))) problems.push("④ admin › 参加企業：型が未定の企業のお知らせが出ない");
+    if (!/調査の型がまだ/.test(await page.textContent("#viewProjects"))) problems.push("④ admin › 参加企業：型が未定の企業のお知らせが出ない");
     await page.evaluate(() => { document.querySelector(".mkt3").open = true; }); await shot(page, "types");
     const openEd = async () => { await page.locator('[data-plan="pjs2"]').first().click(); await settle(page, 400); };
     await page.click('.pviews [data-pview="steps"]'); await settle(page, 300); await openEd();
@@ -243,7 +243,25 @@ for (const role of ["admin", "partner"]) {
   // 成果（KGI・KPI・v39）：目標を決める → 自動で数える → 見立て → 月1回の共有に1行
   page.here = `④ ${role} › 成果`;
   // 続けて確認する（v40）：1件ずつ全文・課題のおすすめ・差し戻しは理由が要る
-  { const h = page.here; page.here = `${h} 続けて確認する`; await page.click('.pviews [data-pview="steps"]'); await settle(page, 300); await page.click('.nudge [data-nd="unchecked"]'); await settle(page, 400);
+  { const h = page.here; page.here = `${h} 次にやること`; await page.click('.pviews [data-pview="steps"]'); await settle(page, 300);
+    const dlg = () => page.evaluate(() => [...document.querySelectorAll("dialog[open]")].map((d) => d.id).join());
+    const shut = async () => { await page.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close())); await settle(page, 150); };
+    const more = page.locator(".colist .nxmore"); if (!(await more.count())) problems.push(`④ ${role} › 次にやること：「ほか」が出ない`);
+    for (let k = 0; k < await more.count(); k++) { await more.nth(k).locator("summary").click(); if (await dlg()) { problems.push(`④ ${role} › 次にやること：「ほか」を押しただけで画面が開く`); await shut(); } }
+    // ボタンの種類ごとに1つずつ押し、違う画面（企業の中身）が重なって開かないか
+    const kinds = await page.$$eval(".colist .nx button", (bs) => [...new Set(bs.map((b) => b.textContent))]);
+    if (kinds.length < 3) problems.push(`④ ${role} › 次にやること：ボタンの種類が ${kinds.length}（3つ以上のはず）`);
+    for (const t of kinds) {
+      await page.click('.pviews [data-pview="steps"]'); await settle(page, 200); await page.evaluate(() => document.querySelectorAll(".colist .nxmore").forEach((d) => { d.open = true; }));
+      await page.locator(".colist .nx button", { hasText: t }).first().click(); await settle(page, 400);
+      const d = await dlg(); const v = await page.getAttribute('#viewProjects [data-pview][aria-pressed="true"]', "data-pview");
+      if (/dDetail/.test(d)) problems.push(`④ ${role} › 次にやること「${t}」：企業の中身が開いてしまう`); else if (!d && v === "steps") problems.push(`④ ${role} › 次にやること「${t}」：何も開かない`);
+      if (process.env.SHOT_VERBOSE) console.log(role, t, "→", d || v); await shut();
+    }
+    await page.click('.pviews [data-pview="steps"]'); await settle(page, 200); await page.locator(".colist .conm").first().click(); await settle(page, 300); if (!/dDetail/.test(await dlg())) problems.push(`④ ${role} › 企業名を押しても中身が開かない`); await shut();
+    await page.click("#pjMore"); if (!(await page.locator('#pjMoreBox [data-pview="end"]').isVisible())) problems.push(`④ ${role} › 「ほかの表示」が開かない`); await page.click('#pjMoreBox [data-pview="map"]'); await settle(page, 300); if (!(await page.locator("#pjMoreBox").isVisible())) problems.push(`④ ${role} › 中を見ているのに「ほかの表示」が閉じる`);
+    page.here = h; }
+  { const h = page.here; page.here = `${h} 続けて確認する`; await page.click('.pviews [data-pview="steps"]'); await settle(page, 300); if (!(await page.locator('details.nudge[open]').count())) await page.click('details.nudge > summary'); await page.click('.nudge [data-nd="unchecked"]'); await settle(page, 400);
     if (!(await page.locator("[data-rreview]").count())) problems.push(`${page.here}：ボタンが無い（確認待ちが0件？）`);
     else { await page.click("[data-rreview]"); await settle(page, 300); await shot(page, "review");
       if (!(await page.locator("#rvPlan").count())) problems.push(`${page.here}：課題を選ぶ欄が無い`);
