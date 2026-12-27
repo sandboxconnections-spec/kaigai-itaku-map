@@ -343,6 +343,33 @@ for (const role of ["admin", "partner"]) {
   await page.context().close();
 }
 
+// ④ まとめて課題を付ける：見本の記録から課題を外した状態で開く（2社分。文はすべて架空）
+for (const role of ["admin", "partner"]) {
+  const page = await newPage({ width: 1366, height: 900 }); page.here = `④ ${role} › まとめて課題を付ける`; const bad = (t) => problems.push(`${page.here}：${t}`);
+  const d = JSON.parse(readFileSync(join(site, "data", "projects_sample.json"), "utf8"));
+  d.records.forEach((r) => { if (r.project_id === "pjs1") r.plan_item_id = null; }); d.records[0].findings += "。" + "見本の長い文。".repeat(30);
+  d.plan.push({ ...d.plan[1], id: "rpX1", project_id: "pjs2" }); d.records.push({ ...d.records[0], id: "rrX1", project_id: "pjs2", findings: "本日は発表の資料を作成します", status: "未確認" });
+  await page.route("**/data/projects_sample.json", (route) => route.fulfill({ json: d }));
+  await page.goto(`${BASE}/index.html?demo=${role}`, { waitUntil: "networkidle" }); await page.locator('#hTodo').first().waitFor({ timeout: 15000 }); await settle(page);
+  const nd = page.locator("#homeRoot button", { hasText: "課題が付いていない記録" }).first(); if (!(await nd.count())) bad("ホームに「課題が付いていない記録」が出ない"); else await nd.click(); await settle(page, 600);
+  const want = d.records.filter((r) => r.project_id === "pjs1" && r.status !== "差し戻し").length;
+  await page.click("[data-rbulk]"); await settle(page, 300); opened++; const D = page.locator("#dBulk"); const save = D.locator("[data-bsave]");
+  if ((await D.locator("[data-bco]").count()) !== 2) bad("企業が2つ並ばない"); if (await D.locator("[data-bsel]:checked").count()) bad("開いただけで記録が選ばれている"); if (await save.isEnabled()) bad("選んでいないのに保存できる");
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, `bulk-${role}.png`) }); const rows = await D.locator("[data-bsel]").count(); if (rows !== want) bad(`一覧が ${rows} 件（${want} 件のはず）`);
+  await D.locator("[data-bg]").first().click(); const picked = await D.locator("[data-bsel]:checked").count(); if (!picked || !(await save.innerText()).startsWith(`${picked}件`)) bad("まとまりごとに選べない");
+  await D.locator("[data-bto]").click(); if (!/課題を選ぶ/.test(await D.locator("#bkMsg").innerText())) bad("課題を選ばずに「この課題にする」が効く");
+  await D.locator("#bkTo").selectOption("rpS4"); await D.locator("[data-bto]").click(); await save.click(); await settle(page, 300);
+  if (!new RegExp(`${picked}件に課題を付けた`).test(await D.locator("#bkMsg").innerText()) || (await D.locator("[data-bsel]").count()) !== rows - picked) bad("保存しても一覧から消えない");
+  const saved = await page.evaluate(() => { for (const k of Object.keys(localStorage)) { try { const v = JSON.parse(localStorage.getItem(k)); if (v?.records) return v.records; } catch { /* ほかの値 */ } } return []; });
+  const tagged = saved.filter((r) => r.plan_item_id === "rpS4"); if (tagged.length !== picked) bad(`付いた記録が ${tagged.length} 件（${picked} のはず）`); if (tagged.some((r) => r.status !== d.records.find((x) => x.id === r.id).status)) bad("確認の状況まで変わる");
+  await D.locator("[data-bundo]").click(); await settle(page, 300); if ((await D.locator("[data-bsel]").count()) !== rows) bad("元に戻せない"); if ((await D.locator("[data-bpick]").first().inputValue()) === "rpS4") bad("元に戻しても、まちがえた課題が残る");
+  const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 200); await D.locator("[data-bsel]").first().check(); if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, `bulk-sp-${role}.png`) });
+  const over = await D.evaluate((e) => e.scrollWidth - e.clientWidth); if (over > 1) bad(`スマホの幅で横に ${over}px はみ出す`); await page.setViewportSize(vp);
+  await D.locator("[data-bco]").nth(1).click(); await settle(page, 200); if (await D.locator("[data-bsel]:checked").count()) bad("企業を替えても、前の選択が残る"); if (!/活動報告の文に見える/.test(await D.innerText())) bad("活動報告に見える記録の知らせが出ない");
+  await D.locator("[data-bpick]").first().selectOption("rpX1"); await save.click(); await settle(page, 300); if (!/すべて課題が付いた/.test(await D.innerText())) bad("終わった企業で、次が案内されない"); if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, `bulk-done-${role}.png`) });
+  await D.locator(".dfoot [data-bx]").click(); await settle(page, 300); if (await page.locator("#dBulk[open]").count()) bad("閉じられない"); await page.context().close();
+}
+
 // ③ 学生アプリ：見本の学生（ログイン番号 2400001）で入り、タブを全部開く
 {
   const page = await newPage({ width: 390, height: 844 });

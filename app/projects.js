@@ -13,6 +13,7 @@ import { evaluate, measure, goalLine, ownHighRate, defaultsOf } from './goal.js'
 import { goalCard, goalTiles, goalTable, openGoal } from './goal_ui.js';
 import { quality, backNote, STATE_TEXT, summary } from './quality.js';
 import { suggestPlan, isField } from './plan_match.js';
+import { openBulk } from './bulk_plan.js';
 import { TYPES, TYPE_IDS, FRAME, GATE, GATE_TASKS, typeOf, suggest } from './mkt_types.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -298,6 +299,13 @@ const db = {
   },
   planItem(doc) { return this.row('research_plan_items', 'plan', doc, 'rp'); },
   record(doc) { return this.row('research_records', 'records', doc, 'rr'); },
+  // 課題をまとめて付ける・外す。今の値が from のままの記録だけを変え、変えられた id を返す（ほかの人が先に直した分は上書きしない）
+  async tagPlan(ids, to, from) {
+    let ok; const now = new Date().toISOString();
+    if (P.ctx.demo) ok = P.records.filter((r) => ids.includes(r.id) && (r.plan_item_id || null) === from).map((r) => r.id);
+    else { const q = P.ctx.sb.from('research_records').update({ plan_item_id: to, updated_at: now }).in('id', ids); const { data, error } = await (from ? q.eq('plan_item_id', from) : q.is('plan_item_id', null)).select('id'); if (error) throw error; ok = data.map((r) => r.id); }
+    P.records.forEach((r, i) => { if (ok.includes(r.id)) P.records[i] = { ...r, plan_item_id: to, updated_at: now }; }); this.keep(); return ok;
+  },
   ritem(doc) { return this.row('report_items', 'ritems', doc, 'ri'); },
   cost(doc) { return this.row('project_costs', 'costs', doc, 'pc'); },
   async delRow(table, list, id) { if (!P.ctx.demo) { const { error } = await P.ctx.sb.from(table).delete().eq('id', id); if (error) throw error; } P[list] = P[list].filter((x) => x.id !== id); this.keep(); },
@@ -545,7 +553,7 @@ function recView() {
     <div><span class="f">種類</span><div class="chips">${['すべて', ...RKINDS].map((k) => `<button class="chip" data-rkind="${esc(k)}" aria-pressed="${P.recKind === k}">${esc(k)}</button>`).join('')}</div></div>
     <div><span class="f">確認</span><div class="chips">${['すべて', ...REC_ST].map((k) => `<button class="chip" data-rstf="${esc(k)}" aria-pressed="${P.recSt === k}">${esc(k)}${k === 'すべて' ? '' : ` ${P.records.filter((r) => (!pid || r.project_id === pid) && r.status === k).length}`}</button>`).join('')}</div></div>
     <div><span class="f">そのまま使えるか</span><div class="chips"><button class="chip" data-rlack aria-pressed="${P.recLack}">足りない記録だけ ${P.records.filter((r) => (!pid || r.project_id === pid) && lack(r)).length}</button>${noItemN || P.recNoItem ? `<button class="chip" data-rnoitem aria-pressed="${P.recNoItem}">課題が付いていない記録だけ ${noItemN}</button>` : ''}</div></div>
-    <div class="row">${wait ? `<button class="btn primary" data-rreview="${esc(pid)}">続けて確認する（${wait}件）</button>` : ''}<button class="btn${wait ? '' : ' primary'}" data-radd="${esc(pid)}">＋ 記録を追加</button></div></div>
+    <div class="row">${noItemN ? `<button class="btn${P.recNoItem ? ' primary' : ''}" data-rbulk="${esc(pid)}">まとめて課題を付ける（${noItemN}件）</button>` : ''}${wait ? `<button class="btn${P.recNoItem && noItemN ? '' : ' primary'}" data-rreview="${esc(pid)}">続けて確認する（${wait}件）</button>` : ''}<button class="btn${wait ? '' : ' primary'}" data-radd="${esc(pid)}">＋ 記録を追加</button></div></div>
     ${planBox}
     ${meterBox}
     ${priceBox}
@@ -1105,6 +1113,13 @@ async function savePlan() {
 }
 
 /* ---------- 調査の記録（ダイアログ） ---------- */
+// まとめて課題を付ける（bulk_plan.js）に渡すもの。進行中の調査を先に、件数が多い順
+const bulkCtx = () => ({
+  projects: () => P.projects.map((p) => ({ id: p.id, run: RUN.includes(p.stage), co: p.client_name, label: surveyLabel(p, null), rows: recsOf(p.id).filter(noItem) })).filter((x) => x.rows.length)
+    .map((x, _, all) => ({ ...x, name: all.filter((y) => y.co === x.co).length > 1 ? `${x.co}（${x.label}）` : x.co })).sort((a, b) => b.run - a.run || b.rows.length - a.rows.length),   // 年度と国は、同じ企業の調査が2つ以上並ぶときだけ添える
+  items: planOf, done: doneOf, tag: (ids, to, from) => db.tagPlan(ids, to, from), close: () => render(),
+  meta: (r) => [r.recorded_on ? md(r.recorded_on) : '', r.kind, r.target, [r.city, r.place].filter(Boolean).join('・'), r.respondent, r.status].filter(Boolean).join('｜'),
+});
 // 続けて確認する：確認待ちの記録を1件ずつ全文で見て、課題を付け、確認済みか差し戻しにする
 // 使える記録から先に出す（早く実績になる順）。おすすめの課題は文から推したもので、決めるのは人
 function openReview(pid) {
@@ -1527,6 +1542,7 @@ export async function show(ctx) {
       if (e.target.closest('[data-rlack]')) { P.recLack = !P.recLack; render(); return; }
       if (e.target.closest('[data-rnoitem]')) { P.recNoItem = !P.recNoItem; render(); return; }
       const rrv = e.target.closest('[data-rreview]'); if (rrv) { openReview(rrv.dataset.rreview); return; }
+      const rbk = e.target.closest('[data-rbulk]'); if (rbk) { openBulk(bulkCtx(), rbk.dataset.rbulk); return; }
       const rsf = e.target.closest('[data-rstf]'); if (rsf) { P.recSt = rsf.dataset.rstf; render(); return; }
       const ra = e.target.closest('[data-radd]'); if (ra) { openRecord(null, ra.dataset.radd); return; }
       const re = e.target.closest('[data-redit]'); if (re) { openRecord(re.dataset.redit); return; }
