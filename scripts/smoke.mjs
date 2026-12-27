@@ -153,6 +153,14 @@ for (const role of ["admin", "partner"]) {
     await page.locator("#dSurvey [data-svclose]").first().click(); await settle(page, 200); opened += 4;
     page.here = "④ admin › 学生の切り替え";
     await goTab("stu", "students");
+    // 毎朝の活動報告：週の表（縦に学生・横に曜日）
+    { page.here = "④ admin › 学生 › 週の表"; await settle(page, 300);
+      if ((await page.locator(".wktable thead th").count()) !== 8) problems.push(`${page.here}：7日分の列が出ない`); if ((await page.locator(".wktable tbody tr").count()) < 2) problems.push(`${page.here}：学生の行が足りない`);
+      await shot(page, "report-week"); await page.click('[data-wk="-7"]'); await settle(page, 300); if (!(await page.locator("[data-wcell]").count())) problems.push(`${page.here}：前の週の報告が出ない`);
+      await page.locator("[data-wcell]").first().click(); await settle(page, 200); if (!(await page.locator("#dRep[open] .repfull").count())) problems.push(`${page.here}：マスを押しても全文が開かない`); await shot(page, "report-day");
+      await page.click("#dRep [data-rgo]"); await settle(page, 150); await page.click("#dRep [data-rx]"); await page.click('[data-wk="0"]'); await settle(page, 200); if (!(await page.locator('[data-wk="7"][disabled]').count())) problems.push(`${page.here}：今週に戻らない`);
+      const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 300); const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 1) problems.push(`${page.here}：スマホの幅で画面が横にはみ出す ${over}px`); await page.click('[data-repmode="week"]'); await settle(page, 300); const seen = await page.evaluate(() => { const b = document.querySelector(".wkwrap").getBoundingClientRect(), t = document.querySelector(".wktable thead th.now").getBoundingClientRect(); return t.left < b.right && t.right <= b.right + 60; }); if (!seen) problems.push(`${page.here}：スマホで今日の列まで動かない`); await page.locator("#stRep .wknav").scrollIntoViewIfNeeded(); if (process.env.SHOT_DIR) await page.locator("#stRep").screenshot({ path: join(process.env.SHOT_DIR, "report-week-sp.png") }); await page.setViewportSize(vp);
+      await page.locator("[data-wsid]").first().click(); await settle(page, 200); if (!(await page.locator("#repSid").count())) problems.push(`${page.here}：「一覧で読む」で一覧に替わらない`); await page.click('[data-repmode="week"]'); await settle(page, 200); opened += 3; page.here = "④ admin › 学生の切り替え"; }
     for (const v of ["who", "learn", "notice", "day"]) {
       await page.click(`[data-stview="${v}"]`); await settle(page, 300); opened++;
       const on = await page.$$eval("#stRoot [data-stv]", (els) => els.filter((e) => !e.hidden).map((e) => e.dataset.stv));

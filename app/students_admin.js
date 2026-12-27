@@ -4,9 +4,10 @@ import { typeOf } from './mkt_types.js';
 import { esc } from './worldmap.js';
 import { mountNotices } from './notices_admin.js';
 import { curFY, groupByCompany, surveyLabel } from './company_pick.js';
+import { monday, shift, weekDays, weekRows } from './report_week.js';
 
 const $ = (s, r = document) => r.querySelector(s);
-const ST = { ctx: null, loaded: false, wired: false, students: [], links: [], deadlines: [], materials: [], subs: [], projects: [], companies: [], pick: null, reports: [], todayRep: [], repSid: '', progress: [], template: [], planCount: {}, taskSid: '', det: null, mapDay: '', view: 'day', trips: [], tripLinks: {} };
+const ST = { ctx: null, loaded: false, wired: false, students: [], links: [], deadlines: [], materials: [], subs: [], projects: [], companies: [], pick: null, reports: [], todayRep: [], repSid: '', repMode: 'week', repFrom: '', repWk: {}, progress: [], template: [], planCount: {}, taskSid: '', det: null, mapDay: '', view: 'day', trips: [], tripLinks: {} };
 const PKINDS = ['机上調査', '店頭調査', 'インタビュー'];
 const REVIEW = ['未確認', '確認済み', '差し戻し'];
 const today = () => new Date().toISOString().slice(0, 10);
@@ -50,6 +51,9 @@ const db = {
       ST.todayRep = ST.students.filter((s) => s.active).map((s) => ({ student_id: s.id, local_date: today(), reported: ST.reports.some((r) => r.student_id === s.id && r.report_date === today()) }));
       // デモ：学生Bは3日前を最後に報告がない（架空）
       if (!ST.reports.some((r) => r.student_id === 'stD2')) ST.reports.push({ id: 'drD2', student_id: 'stD2', report_date: addDays(-3), body: '本日は市場で価格を記録します。', is_off: false, audio_path: '', audio_seconds: null, transcribed_by: '文字で入力', masked: false, created_at: new Date(Date.now() - 3 * 86400000).toISOString() });
+      // デモ：週の表の見本（架空）。学生Aの、この2週の報告
+      const demoRep = ['昨日は輸入統計を調べました。本日はデパートの食品売り場で、みその値札を撮ります。', '昨日は値札を12枚撮りました。本日は写真の整理と、価格の表づくりです。', '昨日は価格の表を作りました。本日は日本食の店で店長に聞き取りをします。明日は市場に行きたいです。', '昨日の聞き取りでは、甘口がよく売れると聞きました。本日は市場で4店を見ます。'];
+      for (let n = 2; n <= 12; n++) if (n !== 6 && !ST.reports.some((r) => r.student_id === 'stD1' && r.report_date === addDays(-n))) ST.reports.push({ id: 'drW' + n, student_id: 'stD1', report_date: addDays(-n), body: demoRep[n % 4], is_off: false, audio_path: n % 3 ? '' : 'demo', audio_seconds: n % 3 ? null : 52, transcribed_by: n % 3 ? '文字で入力' : '端末の音声入力', masked: false, created_at: new Date(Date.now() - n * 86400000).toISOString() });
       ST.gaps = ST.students.filter((s) => s.active).map((s) => {
         const last = ST.reports.filter((r) => r.student_id === s.id && r.report_date < today()).map((r) => r.report_date).sort().pop();
         const todayDone = ST.reports.some((r) => r.student_id === s.id && r.report_date === today());
@@ -159,6 +163,14 @@ const db = {
     ST.repReady = !r.error && !t.error;
     ST.reports = r.error ? [] : r.data; ST.todayRep = t.error ? [] : t.data;
   },
+  // 週の表：開いた週の分だけを読む（全部の一覧は新しい300件までなので、前の週が欠けないように別に読む）
+  async loadWeek(from) {
+    const to = shift(from, 6);
+    if (ST.ctx.demo) { ST.repWk[from] = ST.reports.filter((r) => r.report_date >= from && r.report_date <= to); return; }
+    const { data, error } = await ST.ctx.sb.from('daily_reports').select('*').gte('report_date', from).lte('report_date', to).order('report_date').limit(1000);
+    if (error) throw new Error(error.message);
+    ST.repWk[from] = data;
+  },
   // 録音は非公開。聞くときだけ10分で切れる署名付きのリンクを作る
   async audioUrl(path) {
     if (ST.ctx.demo) throw new Error('デモには録音がない。');
@@ -258,6 +270,7 @@ function showView(v) {
   ST.view = v; msg('');
   document.querySelectorAll('#stRoot [data-stv]').forEach((d) => { d.hidden = d.dataset.stv !== v; });
   document.querySelectorAll('#stRoot [data-stview]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.stview === v));
+  if (v === 'day') wkScroll();
   if (v === 'day' && ST.det && ST.det.sid === ST.taskSid) drawMap();
 }
 export function preset(v) { if (VIEWS.some(([k]) => k === v)) ST.view = v; }
@@ -315,6 +328,7 @@ function render() {
   </div>
   <div data-stv="notice"${off('notice')}><section class="stsec" id="ntSec"></section></div>`;
   if (ST.view === 'day' && ST.det && ST.det.sid === ST.taskSid) drawMap(); // 描き直すと地図の箱も作り直されるため
+  if (ST.view === 'day') wkScroll();
   mountNotices(ST.ctx, ST.projects, ST.companies);   // 企業からのお知らせ（v26）
 }
 
@@ -324,6 +338,7 @@ function reportsSec() {
   const done = ST.todayRep.filter((x) => x.reported), yet = ST.todayRep.filter((x) => !x.reported);
   const name = (sid) => { const s = stu(sid) || {}; return `${s.display_name || '（表示名なし）'}（${s.login_no || ''}）`; };
   const list = ST.reports.filter((r) => !ST.repSid || r.student_id === ST.repSid).slice(0, ST.repSid ? 120 : 40);
+  const week = ST.repMode === 'week';
   return `<section class="stsec" id="stRep">
    <h2>毎朝の活動報告</h2>
    <p class="note">日付は学生ごとの現地時間で区切る。録音は運営だけが聞ける（partner には出ない）。</p>
@@ -333,13 +348,65 @@ function reportsSec() {
     <div class="rt ${yet.length ? 'ng' : 'ok'}"><p class="f">本日まだ報告していない<b>${yet.length}人</b></p>${yet.map((x) => `<span class="tag">${esc(name(x.student_id))}</span>`).join(' ') || '<span class="note">全員が報告済み</span>'}</div>
     <div class="rt ok"><p class="f">本日報告済み<b>${done.length}人</b></p>${done.map((x) => `<span class="tag">${esc(name(x.student_id))}</span>`).join(' ') || '<span class="note">まだいない</span>'}</div>
    </div>
-   <div class="repfil"><label class="f" for="repSid">学生</label><select id="repSid"><option value="">すべての学生（新しい${list.length}件）</option>${ST.students.map((s) => `<option value="${esc(s.id)}"${s.id === ST.repSid ? ' selected' : ''}>${esc(name(s.id))}</option>`).join('')}</select></div>
+   <div class="repmode" role="group" aria-label="報告の見かた">${[['week', '週の表'], ['list', '一覧']].map(([k, t]) => `<button type="button" class="chip" data-repmode="${k}" aria-pressed="${ST.repMode === k}">${t}</button>`).join('')}</div>
+   ${week ? weekHtml() : `<div class="repfil"><label class="f" for="repSid">学生</label><select id="repSid"><option value="">すべての学生（新しい${list.length}件）</option>${ST.students.map((s) => `<option value="${esc(s.id)}"${s.id === ST.repSid ? ' selected' : ''}>${esc(name(s.id))}</option>`).join('')}</select></div>
    ${list.length ? list.map((r) => `<article class="case rep" data-repid="${esc(r.id)}">
      <div class="org">${esc(name(r.student_id))}｜${esc(r.report_date)}${r.is_off ? '｜<span class="tag">休み</span>' : ''}｜${esc(r.transcribed_by || '録音だけ')}${r.masked ? '｜<span class="tag money">連絡先らしい文字を伏せた</span>' : ''}</div>
      <p class="subbody">${esc(r.body || '（文字なし）')}</p>
      ${r.audio_path ? `<div class="repplay"><button type="button" class="btn sm" data-play="${esc(r.audio_path)}">録音を聞く${r.audio_seconds ? `（${Math.floor(r.audio_seconds / 60)}:${String(r.audio_seconds % 60).padStart(2, '0')}）` : ''}</button></div>` : ''}
-    </article>`).join('') : '<p class="empty">まだ報告は無い。</p>'}
+    </article>`).join('') : '<p class="empty">まだ報告は無い。</p>'}`}
   </section>`;
+}
+// 週の表：縦に学生・横に曜日。マスを押すと全文と録音が開く（計算は report_week.js）
+const repToday = (sid) => (ST.todayRep.find((x) => x.student_id === sid) || {}).local_date || today();
+const curWeek = () => monday(ST.todayRep.map((x) => x.local_date).sort().pop() || today());
+const co = (sid) => ST.links.filter((l) => l.student_id === sid).map((l) => (ST.projects.find((p) => p.id === l.project_id) || {}).client_name).filter(Boolean);
+function weekHtml() {
+  const from = ST.repFrom || (ST.repFrom = curWeek()); const now = from === curWeek(); const days = weekDays(from); const jp = (d) => `${Number(d.slice(0, 4))}年${Number(d.slice(5, 7))}月${Number(d.slice(8, 10))}日`;
+  const nav = `<div class="wknav"><b>${jp(from)}（月）〜 ${jp(days[6].day)}（日）</b><span class="wkbtn"><button type="button" class="btn sm" data-wk="-7" aria-label="前の週">‹ 前の週</button><button type="button" class="btn sm" data-wk="0"${now ? ' disabled' : ''}>今週</button><button type="button" class="btn sm" data-wk="7"${now ? ' disabled' : ''} aria-label="次の週">次の週 ›</button></span></div>`;
+  if (!ST.repWk[from]) return `${nav}<p class="empty">${esc(ST.repErr || '読み込んでいる…')}</p>`;
+  const w = weekRows({ students: ST.students, reports: ST.repWk[from], trips: ST.trips, deadlines: ST.deadlines, hasProject: (sid) => ST.links.some((l) => l.student_id === sid), from, todayOf: repToday });
+  const T = { miss: '報告なし', yet: 'まだ', off: '休み' };
+  const cell = (r, c) => {
+    const tags = [...c.trips.map((t) => `<span class="wt trip" title="${esc(t.purpose || '')}">出張 ${esc(t.destination)}${t.status === '承認' ? '' : '（申請中）'}</span>`), ...c.due.map((d) => `<span class="wt due">締切 ${esc(d.title)}</span>`), ...(c.back ? ['<span class="wt back">帰国日</span>'] : [])].join('');
+    const p = c.report; const lbl = `${r.s.display_name || r.s.login_no} ${md(c.day)}`;
+    const body = p ? `<button type="button" class="wc ${c.state}" data-wcell="${esc(p.id)}" aria-label="${esc(lbl)}の報告を開く">${p.audio_path ? '<i class="rec" title="録音あり">録音</i>' : ''}${c.state === 'off' ? '<b>休み</b>' : `<span>${esc(p.body || '（録音だけ）')}</span>`}</button>` : T[c.state] ? `<span class="wn ${c.state}">${T[c.state]}</span>` : '';
+    return `<td class="${c.today ? 'now' : ''} st-${c.state}">${tags}${body}</td>`;
+  };
+  const row = (r) => `<tr><th scope="row"><b>${esc(r.s.display_name || '（表示名なし）')}</b><small>${esc(r.s.login_no || '')}</small>${co(r.s.id).map((x) => `<small class="wco">${esc(x)}</small>`).join('')}${r.due ? `<small class="wcnt${r.done < r.due ? ' ng' : ''}">報告 ${r.done}／${r.due}日</small>` : ''}<button type="button" class="linkish" data-wsid="${esc(r.s.id)}">一覧で読む</button></th>${r.cells.map((c) => cell(r, c)).join('')}</tr>`;
+  const t0 = ST.todayRep.map((x) => x.local_date).sort().pop() || today();
+  const table = (rows) => `<div class="tscroll wkwrap"><table class="wktable"><thead><tr><th scope="col">学生</th>${days.map((d, i) => `<th scope="col" class="${i === 5 ? 'sat' : i === 6 ? 'sun' : ''}${now && d.day === t0 ? ' now' : ''}">${md(d.day)}（${d.wd}）</th>`).join('')}</tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`;
+  return `${nav}${w.rows.length ? table(w.rows) : '<p class="empty">この週に出す学生がいない。</p>'}
+   ${w.rest.length ? `<details class="wkrest"><summary>担当企業がなく、この週の報告もない学生（${w.rest.length}人）</summary><p>${w.rest.map((r) => `<span class="tag">${esc(r.s.display_name || r.s.login_no)}</span>`).join(' ')}</p></details>` : ''}
+   <p class="note wkleg"><span><span class="wn miss">報告なし</span>過ぎた日に報告がない</span><span><span class="wn yet">まだ</span>今日の分がまだ</span><span><span class="wt trip">出張</span><span class="wt due">締切</span>予定</span><span>マスを押すと全文が開く</span></p>`;
+}
+// 週の表だけを描き直す（ほかの欄の打ちかけの文字を消さない）
+function paintReports() { const el = $('#stRep'); if (el) { el.outerHTML = reportsSec(); wkScroll(); } }
+// スマホでは今日の列が見えるところまで横に動かす
+function wkScroll() { const box = $('.wkwrap'); const th = box?.querySelector('thead th.now'); const first = box?.querySelector('thead th'); if (box && th && box.scrollWidth > box.clientWidth) box.scrollLeft = th.offsetLeft - first.offsetWidth - 4; }
+async function openWeek(from) {
+  ST.repFrom = from; ST.repErr = ''; paintReports(); if (ST.repWk[from]) return;
+  try { await db.loadWeek(from); } catch (err) { ST.repErr = '読み込めなかった：' + err.message; }
+  if (ST.repFrom === from) paintReports();
+}
+// 1日の報告の全文。前の日・次の日の報告へ移れる（同じ学生・この週の中）
+function openReport(id) {
+  const list = ST.repWk[ST.repFrom] || []; const r = list.find((x) => x.id === id); if (!r) return;
+  const s = stu(r.student_id) || {}; const mine = list.filter((x) => x.student_id === r.student_id).sort((a, b) => a.report_date.localeCompare(b.report_date)); const i = mine.indexOf(r);
+  let d = $('#dRep'); if (!d) { d = document.createElement('dialog'); d.id = 'dRep'; d.setAttribute('aria-label', '活動報告'); document.body.appendChild(d);
+    d.addEventListener('click', async (e) => { const go = e.target.closest('[data-rgo]'); if (go) { openReport(go.dataset.rgo); return; } if (e.target.closest('[data-rx]')) { d.querySelectorAll('audio').forEach((a) => a.pause()); d.close(); return; } if (e.target.dataset.play) playAudio(e.target); }); }
+  const wd = weekDays(ST.repFrom).find((x) => x.day === r.report_date)?.wd || '';
+  d.innerHTML = `<div class="dhead"><h2>${esc(s.display_name || s.login_no || '')}　${md(r.report_date)}（${wd}）</h2><button type="button" class="btn" data-rx aria-label="閉じる">×</button></div>
+   <p class="note">${esc([co(r.student_id).join('・'), r.is_off ? '休み' : '', r.transcribed_by || '録音だけ', r.masked ? '連絡先らしい文字を伏せた' : ''].filter(Boolean).join('｜'))}</p>
+   <p class="subbody repfull">${esc(r.body || '（文字なし）')}</p>
+   ${r.audio_path ? `<div class="repplay"><button type="button" class="btn sm" data-play="${esc(r.audio_path)}">録音を聞く</button></div>` : ''}
+   <div class="row dfoot"><button type="button" class="btn sm" ${mine[i - 1] ? `data-rgo="${esc(mine[i - 1].id)}"` : 'disabled'}>‹ 前の報告</button><button type="button" class="btn sm" ${mine[i + 1] ? `data-rgo="${esc(mine[i + 1].id)}"` : 'disabled'}>次の報告 ›</button></div>`;
+  if (!d.open) d.showModal();
+}
+async function playAudio(t) {
+  const box = t.closest('.repplay');
+  try { const url = await db.audioUrl(t.dataset.play); box.innerHTML = `<audio controls autoplay src="${esc(url)}"></audio>`; }
+  catch (err) { box.insertAdjacentHTML('beforeend', `<span class="note">聞けなかった：${esc(err.message)}</span>`); }
 }
 
 // C-2 遅れ・C-3 調査課題の確認・C-7 学生の記録（録音・写真・位置）
@@ -467,12 +534,11 @@ async function onClick(e) {
   const tr = t.closest('tr[data-sid]'); const sid = tr?.dataset.sid;
   const vw = t.closest('[data-stview]'); if (vw) { showView(vw.dataset.stview); return; }
   try {
-    if (t.dataset.play) {
-      const box = t.closest('.repplay');
-      try { const url = await db.audioUrl(t.dataset.play); box.innerHTML = `<audio controls autoplay src="${esc(url)}"></audio>`; }
-      catch (err) { box.insertAdjacentHTML('beforeend', `<span class="note">聞けなかった：${esc(err.message)}</span>`); }
-      return;
-    }
+    if (t.dataset.play) { await playAudio(t); return; }
+    const rm = t.closest('[data-repmode]'); if (rm) { ST.repMode = rm.dataset.repmode; paintReports(); if (ST.repMode === 'week') await openWeek(ST.repFrom || curWeek()); return; }
+    const wk = t.closest('[data-wk]'); if (wk) { await openWeek(wk.dataset.wk === '0' ? curWeek() : shift(ST.repFrom, +wk.dataset.wk)); return; }
+    const wc = t.closest('[data-wcell]'); if (wc) { openReport(wc.dataset.wcell); return; }
+    const ws = t.closest('[data-wsid]'); if (ws) { ST.repMode = 'list'; ST.repSid = ws.dataset.wsid; paintReports(); $('#stRep')?.scrollIntoView({ block: 'start' }); return; }
     if (t.dataset.aud || t.dataset.pho) {
       const box = t.parentElement;
       try {
@@ -585,7 +651,7 @@ async function onClick(e) {
 
 async function onChange(e) {
   const t = e.target; const tr = t.closest('tr[data-sid]'); const sid = tr?.dataset.sid;
-  if (t.id === 'repSid') { ST.repSid = t.value; render(); return; }
+  if (t.id === 'repSid') { ST.repSid = t.value; paintReports(); return; }
   if (t.id === 'mapDay') { ST.mapDay = t.value; render(); return; }
   try {
     if (t.classList.contains('stLink') && t.value && sid) {
@@ -625,6 +691,6 @@ export async function show(ctx) {
     root.addEventListener('click', onClick); root.addEventListener('change', onChange); root.addEventListener('submit', onSubmit);
     const a = $('#stAppLink'); if (a) a.href = studentApp();
   }
-  try { if (!ST.loaded) { await db.load(); ST.loaded = true; } else { await db.loadProjects(); await db.loadReports(); await db.loadTasks(); if (ST.taskSid) await db.loadDetail(ST.taskSid); } render(); }
+  try { if (!ST.loaded) { await db.load(); ST.loaded = true; } else { await db.loadProjects(); await db.loadReports(); await db.loadTasks(); if (ST.taskSid) await db.loadDetail(ST.taskSid); } ST.repWk = {}; render(); if (ST.repReady !== false && ST.repMode === 'week') await openWeek(ST.repFrom || curWeek()); }
   catch (err) { $('#stRoot').innerHTML = `<div class="empty">読み込めなかった：${esc(err.message)}</div>`; }
 }
