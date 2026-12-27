@@ -225,7 +225,7 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
 - `supabase/v36_survey_types.sql` を v35 のあとに一度実行する（何度流しても同じ結果）。`projects` に列を2つ足すだけ。流すまでは、型の欄は出ず、これまでどおり動く
 - 本番に流す手順（中村さんが承認してから・この順で）：`supabase/checks/v36_prod_status.sql`（読むだけ）→ `supabase/v36_survey_types.sql` → もう一度 `v36_prod_status.sql`（列2つが「ある」・決まり 2・調査の件数が前と同じ）
 - 戻すとき：`alter table public.projects drop column survey_type, drop column type_check;`（選んだ型と答えは消える）
-- 試験：`supabase/checks/v36_check.sql`（手元の DB で10項目）、`node supabase/checks/mkt_types_check.mjs`（10本）、`scripts/smoke.mjs`
+- 試験：`supabase/checks/v36_check.sql`（手元の DB で10項目）、`node supabase/checks/mkt_types_check.mjs`（11本）、`scripts/smoke.mjs`
 
 ## v4：案件ボード・見込み客（日本エージェンシーと共同）
 

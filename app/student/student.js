@@ -440,7 +440,7 @@ const asDays = (a) => daysTo(a.due_on);
 function guideHtml(t) {
   if (!DEMO && !STUDENT_TEXT_OK) return '';   // 文の確認が済むまで、本番の学生には出さない（デモでは見られる）
   const g = guideFor(t); if (!g) return '';
-  return `<details class="mat howto" open><summary>聞くこと・見ること</summary><ol>${g.ask.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></details>
+  return `<details class="mat howto" open><summary>聞くこと・見ること</summary><ol>${g.ask.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>${g.care ? `<p class="care"><b>${esc(g.care)}</b></p>` : ''}</details>
     <details class="mat howto"><summary>まとめ方</summary><p>${esc(g.sum)}</p></details>
     ${['インタビュー', '打ち合わせ'].includes(t.kind) ? `<details class="mat howto"><summary>聞くときの3つの約束</summary><ul>${TALK_RULES.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}`;
 }
