@@ -217,6 +217,14 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
   - 戻すとき：Edge Function は前の版を貼り直す。表は中身が空のうちなら `drop table public.ec_fields, public.ec_copies, public.ec_items;`（中身があるときは消さずに相談）
 - 試験：`supabase/checks/v35_check.sql`（手元の DB で22項目）、`supabase/checks/ocr_ec_check.ts`（偽物の AI で11本）、`scripts/smoke.mjs`（デモで EC の3画面・文言の案・下書きを押す）
 
+## v41：重なっている課題をまとめる
+
+- 同じことを調べる課題が調査計画に2つ以上あると知らせ、運営が残す課題とまとめる課題を選んで1つにする（`app/plan_merge.js`・見つけ方は `app/plan_match.js` の `overlapGroups`）。知らせが出るのは「調査の記録」の計画・計画の編集・「まとめて課題を付ける」
+- 記録・写真の記録・学生に出した課題・提出の状況を移してから行を消す（DB の `merge_plan_items`）。元の場所は `plan_merges` に残り、「元に戻す」で戻せる（`undo_plan_merge`）。目標は人が決めた数だけを入れる
+- 使えるのは運営（admin）だけ。`v41` を流すまでは、知らせもボタンも出ない
+- 本番に流す手順（中村さんが承認してから・この順で）：`supabase/checks/v41_prod_status.sql`（読むだけ）→ `supabase/v41_merge_plan.sql` → もう一度 `v41_prod_status.sql` → 画面を取り込む
+- 試験：`supabase/checks/v41_check.sql`（手元の DB で35項目）、`node supabase/checks/plan_match_check.mjs`（18本）、`scripts/smoke.mjs`
+
 ## v40：EC の在庫（一覧・入荷と出荷・棚卸・履歴）
 
 - 「商品と販売 › EC › 在庫」。運営（admin）だけが見る。在庫が少ない・切れた商品は、ホームの「今日の確認」にも出る（メールやスマホへの通知はしない）

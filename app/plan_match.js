@@ -13,16 +13,45 @@ const WORDS = [
 ];
 const groups = (s) => WORDS.filter(([, re]) => re.test(s)).map(([k]) => k);
 const FIELD = ['インタビュー', '店頭調査', '打ち合わせ'];
-/** いちばん近い課題。言葉が1つも重ならないとき・同じ点が2つ以上あるときは null（まちがった候補を出すより、人に選んでもらう） */
+const times = (s, k) => { const re = WORDS.find(([x]) => x === k)[1]; return (s.match(new RegExp(re.source, 'g')) || []).length; };
+/** いちばん近い課題。言葉が1つも重ならないとき・同じ点が2つ以上あるときは null（まちがった候補を出すより、人に選んでもらう）
+ *  いくつもの話をまとめた広い課題より、その話だけの細かい課題を先に出す。細かい課題どうしが並んだら、文に多く出てくる話のほう */
 export function suggestPlan(rec, items) {
   if (!rec || !items?.length) return null;
-  const kind = rec.kind === '机上調査' && t(rec.respondent) ? 'インタビュー' : rec.kind; const g = groups(`${t(rec.findings)} ${t(rec.quotes)}`);
+  const kind = rec.kind === '机上調査' && t(rec.respondent) ? 'インタビュー' : rec.kind; const text = `${t(rec.findings)} ${t(rec.quotes)}`; const g = groups(text);
   const list = items.filter((x) => x.kind === kind || (kind === 'インタビュー' && x.kind === '打ち合わせ')).map((x) => {
-    const hit = groups(x.topic).filter((k) => g.includes(k)).length;
-    return { x, s: hit * 2 + (x.kind === kind ? 1 : 0) + (rec.target && rec.target === x.target ? 2 : 0), hit };
-  }).filter((r) => r.hit || (rec.target && rec.target === r.x.target)).sort((a, b) => b.s - a.s);
+    const all = groups(x.topic); const on = all.filter((k) => g.includes(k)); const hit = on.length;
+    return { x, s: (hit ? 1 + hit / all.length : 0) * 2 + (x.kind === kind ? 1 : 0) + (rec.target && rec.target === x.target ? 2 : 0), hit, n: on.reduce((a, k) => a + times(text, k), 0) };
+  }).filter((r) => r.hit || (rec.target && rec.target === r.x.target)).sort((a, b) => b.s - a.s || b.n - a.n);
   if (!list.length) return items.filter((x) => x.kind === kind).length === 1 && kind !== '机上調査' ? items.find((x) => x.kind === kind) : null;
-  return list[1] && list[1].s === list[0].s ? null : list[0].x;
+  return list[1] && list[1].s === list[0].s && list[1].n === list[0].n ? null : list[0].x;
+}
+
+// ---- 重なっている課題 ----
+const topicWords = (x) => { const w = groups(t(x.topic)); if (x.kind !== '机上調査' && /条件/.test(t(x.topic)) && !w.includes('条件')) w.push('条件'); return w; };
+/** 2つの課題が同じことを調べているか：種類が同じ・相手が同じ（か、どちらかが空）・調べる話が1つ以上重なる */
+export function overlaps(a, b) {
+  if (!a || !b || a.id === b.id && a.id || a.kind !== b.kind) return false;
+  if (t(a.topic) && t(a.topic) === t(b.topic) && t(a.target) === t(b.target)) return true;
+  if (t(a.target) && t(b.target) && a.target !== b.target) return false;
+  const w = topicWords(b); return topicWords(a).some((k) => w.includes(k));
+}
+/** 重なっている課題のまとまり。[{ rows, keep, drop }]。keep・drop は最初に選んでおくもの（決めるのは人）
+ *  互いに重ならない細かい課題の、両方にまたがる広い課題は、残すほうに選ばない */
+export function overlapGroups(items, done = () => 0) {
+  const seen = new Set(); const out = [];
+  for (const x of items) {
+    if (seen.has(x.id)) continue;
+    const rows = [x]; seen.add(x.id);
+    for (let i = 0; i < rows.length; i++) for (const y of items) if (!seen.has(y.id) && overlaps(rows[i], y)) { seen.add(y.id); rows.push(y); }
+    if (rows.length < 2) continue;
+    rows.sort((a, b) => items.indexOf(a) - items.indexOf(b));
+    const near = (r) => rows.filter((y) => y !== r && overlaps(r, y));
+    const wide = (r) => (r.kind === '机上調査' && topicWords(r).length > 2) || near(r).some((a) => near(r).some((b) => a !== b && !overlaps(a, b)));
+    const order = [...rows].sort((a, b) => wide(a) - wide(b) || done(b) - done(a) || b.goal - a.goal);
+    const keep = order[0]; out.push({ rows, keep: keep.id, drop: near(keep).map((r) => r.id) });
+  }
+  return out;
 }
 export const isField = (x) => FIELD.includes(x?.kind);
 /** 調査の記録ではなく、その日の活動報告の文に見えるか（学生アプリで知らせるだけ。送るのは止めない） */

@@ -370,6 +370,42 @@ for (const role of ["admin", "partner"]) {
   await D.locator(".dfoot [data-bx]").click(); await settle(page, 300); if (await page.locator("#dBulk[open]").count()) bad("閉じられない"); await page.context().close();
 }
 
+// ④ 重なっている課題をまとめる（v41）：見本の計画に、似た課題を足した状態で開く（文はすべて架空）
+for (const role of ["admin", "partner"]) {
+  const page = await newPage({ width: 1366, height: 900 }); page.here = `④ ${role} › 重なっている課題`; const bad = (t) => problems.push(`${page.here}：${t}`);
+  const d = JSON.parse(readFileSync(join(site, "data", "projects_sample.json"), "utf8"));
+  const base = { project_id: "pjs1", step: 1, sort: 50 };
+  d.plan.push({ ...base, id: "rpD1", kind: "インタビュー", target: "消費者", topic: "使う場面と、払ってよい価格を聞く（似た課題）", goal: 5 }, { ...base, id: "rpD2", kind: "店頭調査", target: "小売店・バイヤー", topic: "同じ分野の商品の、売場と価格を記録する（似た課題）", goal: 3 });
+  const mine = d.records.filter((r) => r.plan_item_id === "rpS2").slice(0, 2).map((r) => r.id); d.records.forEach((r) => { if (mine.includes(r.id)) r.plan_item_id = "rpD1"; });
+  await page.route("**/data/projects_sample.json", (route) => route.fulfill({ json: d }));
+  await page.goto(`${BASE}/index.html?demo=${role}`, { waitUntil: "networkidle" }); await page.locator("#hTodo").first().waitFor({ timeout: 15000 }); await settle(page);
+  await page.click('.nav [data-tab="projects"]'); await settle(page, 500); await page.click('.pviews [data-pview="rec"]'); await settle(page, 300);
+  await page.locator('[data-recpid="pjs1"]').first().click(); await settle(page, 400); opened++;
+  const open = page.locator("#viewProjects [data-dup]");
+  if (role === "partner") { if (await open.count()) bad("運営でない人に、まとめるボタンが出る"); await page.context().close(); continue; }
+  const data = () => page.evaluate(() => { for (const k of Object.keys(localStorage)) { try { const v = JSON.parse(localStorage.getItem(k)); if (v?.plan) return v; } catch { /* ほかの値 */ } } return null; });
+  await open.click(); await settle(page, 300); opened++; const D = page.locator("#dMerge");
+  if ((await D.locator("[data-mg]").count()) !== 2) bad(`まとまりが ${await D.locator("[data-mg]").count()} 組（2 のはず）`);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, "merge-admin.png") });
+  const g = D.locator("[data-mg]", { hasText: "インタビュー" }).first(); const keep = await g.locator("input[type=radio]:checked").getAttribute("value"); if (keep !== "rpS2") bad("記録の多いほうが、残すほうに選ばれていない");
+  if (!/記録 2件/.test(await g.locator("[data-msum]").innerText())) bad("移る記録の数が出ない");
+  await g.locator("[data-mdrop]:not(:disabled)").uncheck(); if (await g.locator("[data-mgo]").isEnabled()) bad("まとめる課題を選ばずに押せる"); await g.locator("[data-mdrop]:not(:disabled)").check();
+  await g.locator('input[type=radio][value="rpD1"]').check(); if ((await g.locator("[data-mgoal]").inputValue()) !== "5" || (await g.locator('[data-mdrop][value="rpD1"]').isEnabled())) bad("残す課題を替えても、目標や印が合わない");
+  await g.locator('input[type=radio][value="rpS2"]').check(); await g.locator('[data-mdrop][value="rpD1"]').check(); await g.locator("[data-mgoal]").fill(""); await g.locator("[data-mgo]").click(); if (!/0〜999/.test(await g.locator("[data-msum]").innerText())) bad("目標が空でも進む");
+  await g.locator("[data-mgoal]").fill("12"); await g.locator("[data-mgo]").click(); await settle(page, 300);
+  { const v = await data(); if (!v || v.plan.some((x) => x.id === "rpD1") || v.plan.find((x) => x.id === "rpS2").goal !== 12 || v.records.filter((r) => mine.includes(r.id) && r.plan_item_id === "rpS2").length !== 2) bad("まとめても、課題・目標・記録がそろわない"); }
+  if ((await D.locator("[data-mg]").count()) !== 1) bad("まとめた組が残る"); await D.locator(".mgpast summary").click(); if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, "merge-after-admin.png") });
+  await D.locator("[data-mundo]").click(); await settle(page, 300);
+  { const v = await data(); if (!v.plan.some((x) => x.id === "rpD1") || v.plan.find((x) => x.id === "rpS2").goal !== 10 || v.records.filter((r) => mine.includes(r.id) && r.plan_item_id === "rpD1").length !== 2) bad("元に戻せない"); }
+  await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 200); const over = await D.evaluate((e) => e.scrollWidth - e.clientWidth); if (over > 1) bad(`スマホの幅で横に ${over}px はみ出す`); if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, "merge-sp-admin.png") });
+  await page.setViewportSize({ width: 1366, height: 900 }); await D.locator("[data-mx]").first().click(); await settle(page, 300);
+  // 計画の編集：記録のある課題は1回押しただけでは消えない。似た課題は「標準の計画を入れる」で増えない
+  await page.locator('#viewProjects [data-plan="pjs1"]').first().click(); await settle(page, 500); opened++; const E = page.locator("#dProject"); if (!(await E.locator("[data-dup]").count())) bad("計画の編集に、重なりの知らせが出ない");
+  await E.locator('[data-pidel="rpD1"]').click(); await settle(page, 200); if (!/記録が2件/.test(await E.locator("#pjMsg").innerText()) || !(await data()).plan.some((x) => x.id === "rpD1")) bad("記録のある課題が、1回押しただけで消える");
+  await E.locator("#pjStdPlan").click(); await settle(page, 500); if (!/似た課題がもうある/.test(await E.locator("#pjMsg").innerText())) bad("似た課題がもうあるのに、標準の計画が重なって入る");
+  await page.context().close();
+}
+
 // ③ 学生アプリ：見本の学生（ログイン番号 2400001）で入り、タブを全部開く
 {
   const page = await newPage({ width: 390, height: 844 });
