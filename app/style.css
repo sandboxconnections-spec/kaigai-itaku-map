@@ -817,6 +817,15 @@ dialog.find{max-width:720px}
 #dReview select{width:100%}.rvfoot{position:sticky;bottom:0;background:var(--card);padding:12px 0 6px;justify-content:flex-start;gap:10px;flex-wrap:wrap}
 #rvBackBox{margin-top:12px}#rvBackBox[hidden]{display:none}
 
+/* まとめて課題を付ける */
+.bkco{margin:10px 0}.bkco .chip{text-align:left}.bkall{background:var(--panel);border-radius:12px;padding:10px 14px;margin:12px 0}.bkall .f{margin-top:0}.bkall select{flex:1 1 280px;min-width:0}
+.bkh{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between;margin:20px 0 6px}.bkh h3{margin:0;font-size:18px}.bkh small{font-size:16px;color:var(--sub)}
+.bkg ul{list-style:none;margin:0;padding:0;border:1.5px solid var(--line);border-radius:12px;overflow:hidden}.bkg li{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,300px);gap:4px 18px;align-items:start;padding:12px 14px;border-top:1px solid var(--line)}.bkg li:first-child{border-top:0}.bkg li.on{background:var(--tint)}
+.bkck{grid-column:1/-1;display:flex;gap:10px;align-items:center;min-height:32px;cursor:pointer}.bkck input{width:22px;height:22px;flex:none;margin:0}.bkmeta{font-size:16px;color:var(--sub);overflow-wrap:anywhere}
+.bktx{padding-left:32px;font-size:17px;line-height:1.65;overflow-wrap:anywhere}.bktx p{margin:0;white-space:pre-wrap}.bktx summary{cursor:pointer;list-style:none}.bktx summary::-webkit-details-marker{display:none}.bktx summary .linkish{margin-left:6px}.bktx details[open] summary{display:none}
+.bkg select{width:100%;min-width:0}.bkfoot{display:block;position:sticky;bottom:-22px;background:var(--card);padding:10px 0 22px;z-index:1;border-top:1px solid var(--line);margin-top:16px}.bkfoot .note{margin:0 0 6px}.bkfoot .note:empty{display:none}.bkfoot [hidden]{display:none}
+@media(max-width:640px){.bkfoot{bottom:-14px;padding-bottom:14px}.bkg li{grid-template-columns:minmax(0,1fr)}.bktx,.bkg select{padding-left:0}.bkg select{padding-left:10px}}
+
 /* 毎朝の活動報告：週の表（縦に学生・横に曜日） */
 .repmode{display:flex;gap:6px;margin:14px 0 8px}.wknav{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:0 0 8px}.wkbtn{display:flex;gap:6px}
 .wkwrap{border:1.5px solid var(--line);border-radius:12px;overflow:auto;max-height:78vh}
