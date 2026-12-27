@@ -13,7 +13,7 @@ const LANG = { th: 'タイ語', vi: 'ベトナム語', hi: 'ヒンディー語',
 
 export const KINDS = ['インタビュー', '店頭調査', '机上調査'];
 // 図の色と名前（記録の3種類＋値札の写真＋質問票の回答）
-export const SERIES = [['インタビュー', '#2F6FED'], ['店頭調査', '#1E9E5A'], ['机上調査', '#8B5CF6'], ['値札の写真', '#F59E0B'], ['質問票の回答', '#E5484D']];
+export const SERIES = [['インタビュー', '#2F6B7E'], ['店頭調査', '#7FA25C'], ['机上調査', '#8E78AE'], ['値札の写真', '#CF9B45'], ['質問票の回答', '#B4545C']];
 export const REFL = [
   ['situation', '状況', 400, 'どこで・何のために・どんな立場で活動したか', '例：タイ・バンコクで、日本の食品メーカーの海外進出に向けた市場調査を3週間行った'],
   ['task', '課題', 400, '何が難しかったか・何を目指したか', '例：現地の消費者の本音を、タイ語が話せない中で集める必要があった'],
@@ -54,12 +54,12 @@ export function dailyChart(days, { width = 340, height = 170 } = {}) {
   const tot = (x) => SERIES.reduce((t, [k]) => t + x[k], 0); const max = Math.max(1, ...days.map(tot)); const nice = max <= 4 ? 4 : Math.ceil(max / 4 / (max > 40 ? 5 : 1)) * 4 * (max > 40 ? 5 : 1);   // 目盛りが整数になるように
   const bw = W / days.length; const step = days.length > 16 ? Math.ceil(days.length / 8) : days.length > 9 ? 2 : 1;
   let g = '';
-  for (let k = 0; k <= 4; k++) { const v = nice * k / 4; const y = pad.t + H - H * v / nice; g += `<line x1="${pad.l}" x2="${width - pad.r}" y1="${y}" y2="${y}" stroke="#E3E7EF"/><text x="${pad.l - 4}" y="${y + 3}" font-size="9" text-anchor="end" fill="#6B7280">${v}</text>`; }
+  for (let k = 0; k <= 4; k++) { const v = nice * k / 4; const y = pad.t + H - H * v / nice; g += `<line x1="${pad.l}" x2="${width - pad.r}" y1="${y}" y2="${y}" stroke="#E3E7EF"/><text x="${pad.l - 4}" y="${y + 3}" font-size="11" text-anchor="end" fill="#55616B">${v}</text>`; }
   days.forEach((x, i) => {
     let y = pad.t + H; const X = pad.l + i * bw + bw * 0.15, w = Math.max(2, bw * 0.7);
     for (const [k, c] of SERIES) { if (!x[k]) continue; const h = H * x[k] / nice; y -= h; g += `<rect x="${X.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${c}"><title>${md(x.d)} ${k} ${x[k]}</title></rect>`; }
-    if (x.report) g += `<circle cx="${(X + w / 2).toFixed(1)}" cy="${pad.t + H + 6}" r="2.2" fill="#1F2433"><title>${md(x.d)} 毎日の報告</title></circle>`;
-    if (i % step === 0) g += `<text x="${(X + w / 2).toFixed(1)}" y="${height - 6}" font-size="9" text-anchor="middle" fill="#6B7280">${md(x.d)}</text>`;
+    if (x.report) g += `<circle cx="${(X + w / 2).toFixed(1)}" cy="${pad.t + H + 6}" r="2.2" fill="#27313A"><title>${md(x.d)} 毎日の報告</title></circle>`;
+    if (i % step === 0) g += `<text x="${(X + w / 2).toFixed(1)}" y="${height - 6}" font-size="11" text-anchor="middle" fill="#55616B">${md(x.d)}</text>`;
   });
   return `<svg viewBox="0 0 ${width} ${height}" class="chart" role="img" aria-label="日ごとの活動の件数">${g}</svg>${legend(true)}`;
 }
@@ -68,7 +68,7 @@ export function mixChart(a, { width = 340 } = {}) {
   const max = Math.max(1, ...vals); const rowH = 22; const lw = 86;
   return `<svg viewBox="0 0 ${width} ${SERIES.length * rowH + 4}" class="chart" role="img" aria-label="活動の内訳">${SERIES.map(([k, c], i) => {
     const w = (width - lw - 40) * vals[i] / max; const y = i * rowH + 4;
-    return `<text x="${lw - 6}" y="${y + 13}" font-size="11" text-anchor="end" fill="#1F2433">${k}</text><rect x="${lw}" y="${y + 3}" width="${Math.max(vals[i] ? 3 : 0, w).toFixed(1)}" height="14" rx="3" fill="${c}"/><text x="${(lw + w + 5).toFixed(1)}" y="${y + 14}" font-size="11" font-weight="700" fill="#1F2433">${vals[i]}</text>`;
+    return `<text x="${lw - 6}" y="${y + 13}" font-size="11" text-anchor="end" fill="#27313A">${k}</text><rect x="${lw}" y="${y + 3}" width="${Math.max(vals[i] ? 3 : 0, w).toFixed(1)}" height="14" rx="3" fill="${c}"/><text x="${(lw + w + 5).toFixed(1)}" y="${y + 14}" font-size="11" font-weight="700" fill="#27313A">${vals[i]}</text>`;
   }).join('')}</svg>`;
 }
 
@@ -173,13 +173,13 @@ export function aiMarkdown(a, log, refl, name) {
   return L.join('\n');
 }
 
-const A4CSS = `@page{size:A4;margin:14mm}body{margin:0;font:10.5pt/1.6 "Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif;color:#1F2433}
-  .bar{padding:8px 16px;border-bottom:1px solid #ddd}.bar button{font:inherit;font-weight:700;padding:6px 14px;border:2px solid #1F2433;border-radius:999px;background:#fff}
+const A4CSS = `@page{size:A4;margin:14mm}body{margin:0;font:10.5pt/1.6 "Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif;color:#27313A}
+  .bar{padding:8px 16px;border-bottom:1px solid #ddd}.bar button{font:inherit;font-weight:700;padding:6px 14px;border:2px solid #27313A;border-radius:999px;background:#fff}
   @media print{.bar{display:none}.wrap{padding:0}}.wrap{max-width:182mm;margin:0 auto;padding:10mm 0}
-  h1{font-size:17pt;margin:0}.sub{color:#555;margin:1mm 0 3mm}h2{font-size:12pt;border-left:5px solid #73D1F5;padding-left:3mm;margin:5mm 0 2mm;break-after:avoid}
-  .tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:2mm}.tiles div{border:1.5px solid #1F2433;border-radius:2mm;padding:1.5mm 2mm}.tiles b{font-size:13pt;display:block}.tiles span{font-size:8.5pt}
+  h1{font-size:17pt;margin:0}.sub{color:#555;margin:1mm 0 3mm}h2{font-size:12pt;border-left:5px solid #2F6B7E;padding-left:3mm;margin:5mm 0 2mm;break-after:avoid}
+  .tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:2mm}.tiles div{border:1.5px solid #27313A;border-radius:2mm;padding:1.5mm 2mm}.tiles b{font-size:13pt;display:block}.tiles span{font-size:8.5pt}
   .two{display:grid;grid-template-columns:1.25fr 1fr;gap:5mm;align-items:start}.chart{width:100%;height:auto}
-  .legend{font-size:8pt;display:flex;flex-wrap:wrap;gap:2mm 4mm;margin:1mm 0}.legend i{display:inline-block;width:3mm;height:3mm;border-radius:.6mm;margin-right:1mm;vertical-align:-.3mm}.legend i.dot{border-radius:50%;background:#1F2433;width:2mm;height:2mm}
+  .legend{font-size:8pt;display:flex;flex-wrap:wrap;gap:2mm 4mm;margin:1mm 0}.legend i{display:inline-block;width:3mm;height:3mm;border-radius:.6mm;margin-right:1mm;vertical-align:-.3mm}.legend i.dot{border-radius:50%;background:#27313A;width:2mm;height:2mm}
   table{width:100%;border-collapse:collapse;font-size:9.5pt;margin:1mm 0}th,td{border:1px solid #bbb;padding:1.2mm 2mm;text-align:left;vertical-align:top}thead th{background:#EEF4FB;text-align:center}td.num{text-align:right}tbody th{background:#F6F8FB;width:34%}
   .log{columns:2;column-gap:6mm;font-size:9.5pt}.log div{break-inside:avoid;margin-bottom:1.5mm}.log p{margin:0;font-weight:700}.log ul{margin:0;padding-left:4.5mm}
   .foot{font-size:8.5pt;color:#555;margin-top:4mm}.muted{color:#888}`;
