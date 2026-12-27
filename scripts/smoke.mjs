@@ -207,6 +207,20 @@ for (const role of ["admin", "partner"]) {
   opened++;
   // 成果（KGI・KPI・v39）：目標を決める → 自動で数える → 見立て → 月1回の共有に1行
   page.here = `④ ${role} › 成果`;
+  // 続けて確認する（v40）：1件ずつ全文・課題のおすすめ・差し戻しは理由が要る
+  { const h = page.here; page.here = `${h} 続けて確認する`; await page.click('.pviews [data-pview="steps"]'); await settle(page, 300); await page.click('.nudge [data-nd="unchecked"]'); await settle(page, 400);
+    if (!(await page.locator("[data-rreview]").count())) problems.push(`${page.here}：ボタンが無い（確認待ちが0件？）`);
+    else { await page.click("[data-rreview]"); await settle(page, 300); await shot(page, "review");
+      if (!(await page.locator("#rvPlan").count())) problems.push(`${page.here}：課題を選ぶ欄が無い`);
+      await page.click("#dReview [data-rvback]"); await page.fill("#rvNote", ""); await page.click('#dReview [data-rvsave="差し戻し"]'); await settle(page, 200);
+      if (!/直してほしい点を書いて/.test(await page.innerText("#rvMsg"))) problems.push(`${page.here}：理由なしで差し戻せてしまう`);
+      const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 300); await shot(page, "review-sp");
+      const over = await page.evaluate(() => { const d = document.querySelector("#dReview"); return d.scrollWidth - d.clientWidth; }); if (over > 1) problems.push(`${page.here}：スマホの幅で横にはみ出す ${over}px`);
+      await page.setViewportSize(vp); await settle(page, 200);
+      if (role === "partner") { await page.click('#dReview [data-rvsave="確認済み"]'); await settle(page, 300); if (!/確認済み 1件/.test((await page.innerText("#dReview")).replace(/\s+/g, " "))) problems.push(`${page.here}：確認済みにした件数が出ない`); await page.click("#dReview .dfoot [data-rvx]"); await settle(page, 300); if (await page.locator("[data-rreview]").count()) problems.push(`${page.here}：確認が済んだのにボタンが残る`); }
+      else {
+      await page.click("#dReview [data-rvskip]"); await settle(page, 200); await page.click("#dReview [data-rvx]"); await settle(page, 300); } await page.click('[data-rstf="すべて"]'); await settle(page, 300); }
+    page.here = h; opened++; }
   { await page.click('.pviews [data-pview="goal"]'); await settle(page, 400);
     const c1 = page.locator('#pjList [data-goalpid="pjs1"]'); const c2 = page.locator('#pjList [data-goalpid="pjs2"]');
     if (await page.locator("#pjList .gcard").count() !== 3) problems.push(`④ ${role} › 成果：カードが ${await page.locator("#pjList .gcard").count()} 件（3 のはず）`);
@@ -332,6 +346,20 @@ for (const role of ["admin", "partner"]) {
     if (await page.locator("#lNo").count()) { await page.fill("#lNo", "2400001"); await page.fill("#lPw", "demo-only-pass"); await page.press("#lPw", "Enter"); await settle(page, 1200); }
     if (await page.locator("#p1").count()) { await page.fill("#p1", "demo-only-pass-2"); await page.fill("#p2", "demo-only-pass-2"); await page.press("#p2", "Enter"); await settle(page, 1200); }
   };
+  // 順番を待たずに、どの課題の記録かを選べる（v40）
+  page.here = "③ この先の課題から記録する";
+  for (const t of ["tasks", "task", "plan"]) if (await page.locator(`#tabbar [data-tab="${t}"]`).count()) { await page.click(`#tabbar [data-tab="${t}"]`); await settle(page, 300); if (await page.locator("[data-recgo]").count()) break; }
+  if (!(await page.locator("[data-recgo]").count())) problems.push("③：この先の課題に「この課題で記録する」が無い");
+  else {
+    await page.evaluate(() => document.querySelectorAll("#taskCard details").forEach((d) => { d.open = true; })); const key = await page.getAttribute("[data-recgo]", "data-recgo");
+    await page.click("[data-recgo]"); await settle(page, 400);
+    if ((await page.inputValue("#rTask")) !== key) problems.push("③：選んだ課題が、記録の画面に入らない");
+    await page.selectOption("#rTask", "rpD4"); await settle(page, 300); if (!(await page.locator("#mVen").count())) problems.push("③：打ち合わせの課題を選んでも、打ち合わせの欄が出ない");
+    await page.selectOption("#rTask", "none:pjD1"); await settle(page, 300); await page.fill("#rText", "今日は打ち合わせを行いました。"); await settle(page, 200);
+    if (!/活動報告の内容かもしれません/.test(await page.innerText("#rQual"))) problems.push("③：活動報告に見える文で知らせが出ない"); await shot(page, "student-rectask");
+    await page.fill("#rText", ""); await page.selectOption("#rTask", "rpD1"); await settle(page, 900);
+  }
+  opened++;
   page.here = "③ ホームの「すぐ記録する」";
   await page.click('#tabbar [data-tab="home"]'); await settle(page, 500);
   await page.click('[data-quick="memo"]'); await settle(page, 500);

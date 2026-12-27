@@ -2,6 +2,7 @@
 // 指示書 v1.1 付録A：S-2 ログイン番号とパスワード（初回に自分で決める）／C-1 毎朝の活動報告／C-2 予定表／C-3 調査課題／C-4 出張の申請／C-5 書式の一覧／C-6 前提知識の学習キットと要点の提出／C-7 記録する
 // 学生の操作を増やさない。画面の言葉は業務の丁寧な言い方にする（「！」は使わない）。
 import { quality } from '../quality.js';
+import { looksReport } from '../plan_match.js';
 import { startCapture, canRecord, canTranscribe, MAX_SECONDS } from './recorder.js';
 import { classify, LABEL, MATERIAL_MARK, toResearchRecord, shrinkPhoto, currentPosition, maskContacts } from './records.js';
 import { draftTrip, missingOf, FIELD_LABEL } from './trip.js';
@@ -188,10 +189,10 @@ const api = {
   },
   // C-7：1つの入口から入れる。種類は classify() が決める
   async saveRecord({ type, text, respondent, store = '', result, files, pos, meeting = null }) {
-    const cur = currentTask();
-    const proj = S.projects.find((p) => p.project_id === cur?.project_id) || S.projects[0];
+    const cur = recTask();
+    const proj = S.projects.find((p) => p.project_id === (cur?.project_id || recNone())) || S.projects[0];
     if (!proj) throw new Error('担当企業がまだ決まっていません。運営にご連絡ください。');
-    const planId = cur && cur.task_key !== 'learning' && !cur.task_key.startsWith('summary:') ? cur.task_key : null;
+    const planId = cur ? cur.task_key : null;
     const day = localToday(); const rnd = () => `${day}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     if (type === 'photo') {
       const shrunk = [];
@@ -434,6 +435,30 @@ function pastReports() {
 // C-3 調査課題（順に進める。終えた課題が積み上がって見える）
 // 運営から出た課題を選んでいるときは、その課題に記録を付ける（順番の外でも記録できる）
 const currentTask = () => (S.forceTask && S.tasks.find((t) => t.task_key === S.forceTask)) || S.tasks.find((t) => t.is_current);
+// 記録を付ける課題（v40）：順番（is_current）とは別に、学生が選ぶ。前提知識やまとめの間でも、どの課題の記録かが必ず付くようにする
+// S.recTask＝学生が選んだ課題のキー。'none:企業のID'＝「分からない（運営が付ける）」
+const isPlanTask = (t) => !!t && t.task_key !== 'learning' && !t.task_key.startsWith('summary:');
+const planTasks = () => S.tasks.filter(isPlanTask);
+const recNone = () => (String(S.recTask || '').startsWith('none:') ? S.recTask.slice(5) : '');
+function recTask() {
+  const f = (k) => k && planTasks().find((t) => t.task_key === k);
+  if (f(S.forceTask)) return f(S.forceTask);
+  if (recNone()) return null;
+  const cur = S.tasks.find((t) => t.is_current);
+  return f(S.recTask) || (isPlanTask(cur) ? cur : null);
+}
+const recTaskOpen = () => planTasks().length > 0 && !recTask() && !recNone();   // まだ選んでいない
+const KIND_ORDER = ['店頭調査', 'インタビュー', '打ち合わせ', '机上調査'];
+function recTaskHtml() {
+  const list = planTasks(); if (!list.length) return '';
+  const sel = recTask()?.task_key || (recNone() ? S.recTask : ''); const many = new Set(list.map((t) => t.project_id)).size > 1;
+  const kinds = [...new Set([...KIND_ORDER, ...list.map((t) => t.kind)])].filter((k) => list.some((t) => t.kind === k));
+  const lbl = (t) => `${t.target ? `${t.target}：` : ''}${t.topic}`.slice(0, 60);
+  return `<label class="f" for="rTask">どの課題の記録ですか</label>
+    <select id="rTask"><option value="">（選んでください）</option>${kinds.map((k) => `<optgroup label="${esc(k)}">${list.filter((t) => t.kind === k).map((t) => `<option value="${esc(t.task_key)}"${t.task_key === sel ? ' selected' : ''}>${many ? `［${esc(t.client_name)}］` : ''}${esc(lbl(t))}（${t.record_count}/${t.goal}件）</option>`).join('')}</optgroup>`).join('')}
+      <optgroup label="決められないとき">${S.projects.filter((p) => list.some((t) => t.project_id === p.project_id)).map((p) => `<option value="none:${esc(p.project_id)}"${sel === `none:${p.project_id}` ? ' selected' : ''}>分からない（運営が付ける）${many ? `［${esc(p.client_name)}］` : ''}</option>`).join('')}</optgroup></select>
+    ${recTask() ? `<details class="mat recguide"><summary>この課題で聞くこと・見ること</summary>${guideHtml(recTask()) || `<p>${esc(recTask().topic)}</p>`}</details>` : ''}`;
+}
 const openAssigns = () => S.assigns.filter((a) => a.status === '出した');
 const asDays = (a) => daysTo(a.due_on);
 // 課題ごとの聞き方・まとめ方（調査の型・mkt_types.js）。まとめと前提知識には出さない
@@ -461,7 +486,7 @@ function tasksHtml() {
       <p class="tt">${name(cur)}${cur.client_name ? `<span class="note">｜${esc(cur.client_name)}</span>` : ''}</p>
       <p>${esc(cur.topic)}</p>
       ${purposeHtml(cur)}
-      ${isLearning ? '<p class="note">下の「要点を提出する」から提出してください。運営が確認すると、次の課題が開きます。</p>'
+      ${isLearning ? '<p class="note">下の「要点を提出する」から提出してください。運営が確認すると、次の課題が開きます。調査の記録は、確認を待たずにいまから入れられます。</p>'
         : isSummary ? '<p class="note">調査報告書の書式に沿ってまとめ、提出してください。</p>'
         : `<p class="note">記録 <b>${cur.record_count}</b>件／目標 ${cur.goal}件。「記録する」から入れた記録は、この課題に自動で付きます。</p>`}
       ${cur.status === '差し戻し' && cur.review_note ? `<p class="back"><b>差し戻しの理由：</b>${esc(cur.review_note)}</p>` : ''}
@@ -474,7 +499,7 @@ function tasksHtml() {
     <p class="note">確認済み ${done.length}／全 ${S.tasks.length}件</p>
     ${done.length ? `<ol class="done">${done.map((t) => `<li><span class="tag ok">確認済み</span>${name(t)}</li>`).join('')}</ol>` : ''}
     ${curHtml}
-    ${locked.length ? `<details class="mat"><summary>この先の課題（${locked.length}件）</summary><ol class="locked">${locked.map((t) => `<li>${name(t)}${t.client_name ? `｜${esc(t.client_name)}` : ''}</li>`).join('')}</ol></details>` : ''}
+    ${locked.length ? `<details class="mat"${isPlanTask(cur) ? '' : ' open'}><summary>この先の課題（${locked.length}件）</summary><p class="note">記録は、順番を待たずに入れられます。お店や聞き取りの機会があったら、先に入れてください。提出は上から順です。</p><ol class="locked">${locked.map((t) => `<li>${name(t)}${t.client_name ? `｜${esc(t.client_name)}` : ''}${isPlanTask(t) ? `<br><small>${esc(t.topic)}（${t.record_count}/${t.goal}件）</small> <button type="button" class="link" data-recgo="${esc(t.task_key)}">この課題で記録する</button>` : ''}</li>`).join('')}</ol></details>` : ''}
     <p class="msg" id="taskMsg" role="status"></p>
   </section>`;
 }
@@ -485,7 +510,7 @@ const GEO_KEY = 'crossborder-geo-consent';
 const geoPref = () => { try { return localStorage.getItem(GEO_KEY) || ''; } catch { return S.geo || ''; } };
 const setGeoPref = (v) => { S.geo = v; try { localStorage.setItem(GEO_KEY, v); } catch { /* 保存できない環境 */ } };
 function recordHtml() {
-  const R = S.rc; const cur = currentTask();
+  const R = S.rc; const cur = recTask();
   const text = $('#rText')?.value ?? R.text ?? '';
   const type = recType(text);
   const recOk = canRecord();
@@ -494,7 +519,8 @@ function recordHtml() {
       ${recOk ? (R.cap ? `<button type="button" class="qbtn on" data-rc="stop" aria-pressed="true">${icon('mic', 'qic')}<b>止める</b><small id="rcSec">${mmss(R.sec)}</small></button>` : `<button type="button" class="qbtn" data-rc="rec">${icon('mic', 'qic')}<b>${R.result ? '録り直す' : '録音'}</b><small>聞き取り</small></button>`) : ''}
       <button type="button" class="qbtn" data-rc="memo">${icon('pen', 'qic')}<b>メモ</b><small>文字・貼り付け</small></button>
     </div><input type="file" id="rPhoto" accept="image/*" multiple hidden>
-    <p class="note">種類はアプリが判定します。${cur && !['learning'].includes(cur.task_key) && !S.forceTask ? `いまの課題（${esc(cur.kind)}）に自動で付きます。` : ''}入れた内容は、送るまでこの端末に下書きとして残ります。</p>
+    ${recTaskHtml()}
+    <p class="note">写真か録音かメモかは、アプリが判定します。入れた内容は、送るまでこの端末に下書きとして残ります。</p>
     ${S.forceTask && cur ? `<p class="asnow"><b>運営からの課題に付けます：</b>${esc((S.assigns.find((a) => a.plan_item_id === S.forceTask) || {}).title || cur.topic)} <button type="button" class="link" data-asstop>いつもの課題に戻す</button></p>` : ''}
     ${geoPref() ? '' : `<div class="consent"><p><b>位置情報について</b><br>記録した時点の位置だけを保存します。見られるのは運営だけです（企業の方には出ません）。</p>
       <div class="row"><button type="button" class="btn sm primary" data-geo="yes">位置を付ける</button><button type="button" class="btn sm" data-geo="no">付けない</button></div></div>`}
@@ -533,18 +559,19 @@ function readMeeting() {
     consent: Object.fromEntries(CONSENT.map(([key]) => [key, !!$('#mS_' + key)?.checked])) };
 }
 // いま入っているものから種類を決める（画面の「判定」と保存で同じものを使う）
-const recType = (text) => classify({ text, hasAudio: !!S.rc.result?.blob?.size, photoCount: S.rc.files.length, taskKind: currentTask()?.kind, meetingFilled: hasMeeting(S.rc.m) });
+const recType = (text) => classify({ text, hasAudio: !!S.rc.result?.blob?.size, photoCount: S.rc.files.length, taskKind: recTask()?.kind, meetingFilled: hasMeeting(S.rc.m) });
 const judgeHtml = (type) => (type === 'empty' ? '' : `判定：<b>${esc(LABEL[type])}</b>${type === 'meeting' && S.rc.files.length ? '（写真もこの記録に付きます）' : ''}`);
 // そのまま使える記録か（quality.js）。足りないものを、その場で足せるうちに伝える。送るのは止めない
 function qualOf(type, text) {
   if (type === 'empty' || S.rc.cap) return null;
   if (type === 'photo') { const ok = !!String($('#rStore')?.value ?? S.rc.store ?? '').trim(); return { items: [{ id: 'place', label: 'お店の名前', how: 'お店の名前を入れる', ok }], lack: ok ? [] : [{ id: 'place', label: 'お店の名前', how: 'お店の名前を入れる' }], usable: ok }; }
-  const cur = currentTask(); const rec = toResearchRecord(type, { text, transcript: S.rc.result?.text || '', respondent: String($('#rResp')?.value ?? S.rc.resp ?? '').trim(), taskKind: cur?.kind, meeting: type === 'meeting' ? readMeeting() : null });
+  const cur = recTask(); const rec = toResearchRecord(type, { text, transcript: S.rc.result?.text || '', respondent: String($('#rResp')?.value ?? S.rc.resp ?? '').trim(), taskKind: cur?.kind, meeting: type === 'meeting' ? readMeeting() : null });
   return quality(rec);
 }
 function qualHtml(type, text) {
   const q = qualOf(type, text); if (!q) return '';
-  return `<div class="qual${q.usable ? ' ok' : ''}"><b>${q.usable ? 'そのまま報告書に使えます' : `あと${q.lack.length}つ足すと、そのまま使えます`}</b><ul>${q.items.map((x) => `<li class="${x.ok ? 'on' : ''}"><span aria-hidden="true">${x.ok ? '✓' : '○'}</span>${esc(x.label)}${x.ok ? '<span class="sr">（入っている）</span>' : `<small>${esc(x.how)}</small>`}</li>`).join('')}</ul></div>`;
+  const rep = type === 'memo' && looksReport(text) ? '<div class="qual"><b>今日の活動報告の内容かもしれません</b><p class="note">その日にしたことは、ホームの「本日の活動報告」に書きます。ここには、調べて分かったことを入れてください。</p><button type="button" class="btn sm" data-go="home">活動報告を開く</button></div>' : '';
+  return `${rep}<div class="qual${q.usable ? ' ok' : ''}"><b>${q.usable ? 'そのまま報告書に使えます' : `あと${q.lack.length}つ足すと、そのまま使えます`}</b><ul>${q.items.map((x) => `<li class="${x.ok ? 'on' : ''}"><span aria-hidden="true">${x.ok ? '✓' : '○'}</span>${esc(x.label)}${x.ok ? '<span class="sr">（入っている）</span>' : `<small>${esc(x.how)}</small>`}</li>`).join('')}</ul></div>`;
 }
 function renderRecord() { const el = $('#recCard'); if (el) el.innerHTML = recordHtml(); }
 function keepRecordInputs() { S.rc.text = $('#rText')?.value ?? S.rc.text; S.rc.resp = $('#rResp')?.value ?? S.rc.resp; S.rc.store = $('#rStore')?.value ?? S.rc.store; S.rc.m = readMeeting(); }
@@ -553,7 +580,7 @@ let draftT = null;
 // 入れた内容を少し待ってから下書きに残す（空になったら消す）
 function keepDraft(now = false) {
   clearTimeout(draftT);
-  const go = () => { const R = S.rc; if (!draftHasContent(R)) { clearDraft(draftKey()); return; } saveDraft(draftKey(), { text: R.text || '', resp: R.resp || '', store: R.store || '', m: R.m || {}, files: R.files || [], audio: R.result || null, task: S.forceTask || '', saved_at: Date.now() }); };
+  const go = () => { const R = S.rc; if (!draftHasContent(R)) { clearDraft(draftKey()); return; } saveDraft(draftKey(), { text: R.text || '', resp: R.resp || '', store: R.store || '', m: R.m || {}, files: R.files || [], audio: R.result || null, task: S.forceTask || S.recTask || '', saved_at: Date.now() }); };
   if (now) go(); else draftT = setTimeout(go, 600);
 }
 // 記録の画面を開いたとき、送っていない下書きがあれば戻す（1回の起動で1回だけ）
@@ -563,7 +590,7 @@ async function restoreDraft() {
   const d = await loadDraft(draftKey()); if (!d || !draftHasContent(d)) return;
   Object.assign(S.rc, { text: d.text || '', resp: d.resp || '', store: d.store || '', m: d.m || {}, files: d.files || [], result: d.audio || null, msg: '前回の下書きを戻しました（まだ送っていません）。', ok: true });
   if (d.audio?.blob) S.rc.url = URL.createObjectURL(d.audio.blob);
-  if (d.task && !S.forceTask) S.forceTask = d.task;
+  if (d.task && !S.forceTask && !S.recTask) { if (S.assigns.some((a) => a.plan_item_id === d.task)) S.forceTask = d.task; else S.recTask = d.task; }
   const el = $('#recCard'); if (el) el.innerHTML = '';   // いまの空の入力欄より、下書きを優先して描き直す
   renderRecord();
 }
@@ -599,7 +626,8 @@ async function onRecord(e) {
     if (type === 'meeting' && R.result?.blob?.size && !R.m?.consent?.recording) { R.msg = '録音を残すときは、相手に確かめて「録音してよい」に印を付けてください（確かめていなければ、録音を外してメモで残します）。'; R.ok = false; renderRecord(); return; }
     // 足りないものがあれば、1回だけ止めて知らせる（もう一度押せば、そのまま送れる）
     const q = qualOf(type, text);
-    if (q?.lack.length && !R.sure) { R.sure = true; R.ok = false; R.msg = `まだ入っていないもの：${q.lack.map((x) => x.label).join('・')}。聞けていなければ、もう一度「記録する」を押すとこのまま送ります。`; renderRecord(); return; }
+    const lack = [...(recTaskOpen() ? ['どの課題の記録か'] : []), ...(q?.lack || []).map((x) => x.label)];
+    if (lack.length && !R.sure) { R.sure = true; R.ok = false; R.msg = `まだ入っていないもの：${lack.join('・')}。聞けていなければ、もう一度「記録する」を押すとこのまま送ります。`; renderRecord(); return; }
     R.busy = true; R.msg = ''; renderRecord();
     try {
       const pos = geoPref() === 'yes' ? await currentPosition() : null;
@@ -994,7 +1022,7 @@ function tasksTabHtml() {
 
 function recordTabHtml() {
   return `<h1 class="pt">記録する</h1>
-  ${borderkunSays('種類は選ばなくて大丈夫！写真・録音・メモ・貼り付けを入れてくれたら、ボクが仕分けるよ。', { size: 70 })}
+  ${borderkunSays('どの課題の記録かだけ選んでね。写真・録音・メモの仕分けは、ボクがやるよ。', { size: 70 })}
   <p class="kind-hint" data-hint="record">記録は<b>気づくたびに何回でも</b>。1件ずつが調査課題の材料になります。その日のまとめは、ホームの「本日の活動報告」で1日1回送ります。</p>
   ${introSeen() ? '' : introHtml()}
   <section class="card" id="recCard" aria-label="記録する"></section>
@@ -1154,6 +1182,7 @@ function viewHome() {
       }
       const ag = e.target.closest('[data-asgo]');
       if (ag) { S.forceTask = ag.dataset.asgo; S.tab = 'record'; viewHome(); window.scrollTo(0, 0); return; }
+      const rg = e.target.closest('[data-recgo]'); if (rg) { S.forceTask = ''; S.recTask = rg.dataset.recgo; S.tab = 'record'; viewHome(); window.scrollTo(0, 0); return; }
       if (e.target.closest('[data-asstop]')) { S.forceTask = ''; viewHome(); return; }
       if (e.target.closest('[data-sguide]')) { openSetupGuide(); return; }
       if (e.target.closest('[data-mylogout]')) { $('#logout').click(); return; }
@@ -1213,7 +1242,7 @@ function viewHome() {
     renderRecord();
     rc.addEventListener('click', onRecord);
     rc.addEventListener('input', (e) => { const ql = () => { $('#rQual').innerHTML = qualHtml(recType(S.rc.text), S.rc.text); }; if (e.target.id === 'rStore') { keepRecordInputs(); keepDraft(); ql(); return; } if (e.target.id !== 'rText' && e.target.id !== 'rResp' && !e.target.closest('.meet')) return; keepRecordInputs(); keepDraft(); $('#rJudge').innerHTML = judgeHtml(recType(S.rc.text)); ql(); });
-    rc.addEventListener('change', (e) => { if (e.target.closest('.meet')) { keepRecordInputs(); keepDraft(); return; } if (e.target.id !== 'rPhoto') return; keepRecordInputs(); S.rc.files = [...S.rc.files, ...e.target.files].slice(0, 6); renderRecord(); keepDraft(true); });
+    rc.addEventListener('change', (e) => { if (e.target.id === 'rTask') { keepRecordInputs(); S.forceTask = ''; S.recTask = e.target.value; S.rc.sure = false; S.rc.msg = ''; renderRecord(); keepDraft(); return; } if (e.target.closest('.meet')) { keepRecordInputs(); keepDraft(); return; } if (e.target.id !== 'rPhoto') return; keepRecordInputs(); S.rc.files = [...S.rc.files, ...e.target.files].slice(0, 6); renderRecord(); keepDraft(true); });
     restoreDraft();
   }
   $('#taskCard')?.addEventListener('click', async (e) => {

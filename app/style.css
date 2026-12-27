@@ -805,3 +805,11 @@ dialog.find{max-width:720px}
 .ql{display:inline-block;margin-top:3px;color:var(--sub)}.ql.q-ng{color:var(--mag);font-weight:700}.ql.q-ok{color:var(--ink)}
 @media(max-width:640px){.gvd{margin-left:0}.gfree{grid-template-columns:1fr 1fr}.gfree [data-k=label]{grid-column:1/-1}.gpick{grid-template-columns:1fr}.gpick>span{padding-left:28px}}
 .gdet summary{cursor:pointer;font-weight:900;min-height:44px;display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center}.gdet summary::before{content:"＋"}.gdet[open] summary::before{content:"−"}.gdet summary span{font-weight:500;font-size:14px;color:var(--sub)}
+
+/* 続けて確認する（1件ずつ） */
+#dReview .dhead small{font-size:14px;font-weight:700;color:var(--sub,#5B6670);margin-left:8px}
+.rvmeta{font-size:14px;margin:0 0 10px}.rvtext{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;font-size:16px;border:1.5px solid var(--line);border-radius:12px;padding:14px 16px;max-height:38vh;overflow:auto}
+.rvtext.q{margin-top:10px;font-size:15px}.rvtext.q b{display:block;font-size:13px}
+.rvq{list-style:none;display:flex;flex-wrap:wrap;gap:6px 16px;margin:12px 0;padding:0;font-size:14px}.rvq small{display:block;color:var(--sub,#5B6670)}
+#dReview select{width:100%}.rvfoot{position:sticky;bottom:0;background:#fff;padding:12px 0 6px;justify-content:flex-start;gap:10px;flex-wrap:wrap}
+#rvBackBox{margin-top:12px}#rvBackBox[hidden]{display:none}
