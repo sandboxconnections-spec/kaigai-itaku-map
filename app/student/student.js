@@ -499,7 +499,7 @@ function tasksHtml() {
     <p class="note">確認済み ${done.length}／全 ${S.tasks.length}件</p>
     ${done.length ? `<ol class="done">${done.map((t) => `<li><span class="tag ok">確認済み</span>${name(t)}</li>`).join('')}</ol>` : ''}
     ${curHtml}
-    ${locked.length ? `<details class="mat"${isPlanTask(cur) ? '' : ' open'}><summary>この先の課題（${locked.length}件）</summary><p class="note">記録は、順番を待たずに入れられます。お店や聞き取りの機会があったら、先に入れてください。提出は上から順です。</p><ol class="locked">${locked.map((t) => `<li>${name(t)}${t.client_name ? `｜${esc(t.client_name)}` : ''}${isPlanTask(t) ? `<br><small>${esc(t.topic)}（${t.record_count}/${t.goal}件）</small> <button type="button" class="link" data-recgo="${esc(t.task_key)}">この課題で記録する</button>` : ''}</li>`).join('')}</ol></details>` : ''}
+    ${locked.length ? `<details class="mat"${isPlanTask(cur) ? '' : ' open'}><summary>この先の課題（${locked.length}件）</summary><p class="note">記録は、順番を待たずに入れられます。お店や聞き取りの機会があったら、先に入れてください。提出は上から順です。</p><ol class="locked">${locked.map((t) => (isPlanTask(t) ? `<li class="can"><div><b>${name(t)}</b>${t.client_name ? `<small>${esc(t.client_name)}</small>` : ''}<p>${esc(t.topic)}</p><button type="button" class="btn sm" data-recgo="${esc(t.task_key)}">この課題で記録する（${t.record_count}/${t.goal}件）</button></div></li>` : `<li>${name(t)}${t.client_name ? `｜${esc(t.client_name)}` : ''}</li>`)).join('')}</ol></details>` : ''}
     <p class="msg" id="taskMsg" role="status"></p>
   </section>`;
 }

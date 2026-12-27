@@ -369,4 +369,4 @@ html[data-fontsize="l"] body{zoom:1.12}html[data-fontsize="xl"] body{zoom:1.25}
 .qual ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:5px}.qual li{line-height:1.5;padding-left:1.6em;position:relative}.qual li>span[aria-hidden]{position:absolute;left:0;font-weight:900}.qual li.on{color:var(--sub)}.qual li small{display:block;color:var(--sub)}
 .qual .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
-#rTask{width:100%;min-height:48px;font-size:16px;margin-bottom:8px}.recguide{margin:0 0 10px}.recguide .howto{margin-left:4px}.locked small{color:var(--sub);line-height:1.5}
+#rTask{width:100%;min-height:48px;font-size:16px;margin-bottom:8px}.recguide{margin:0 0 10px}.recguide .howto{margin-left:4px}.locked li.can{display:block;color:var(--ink,#1F2937);padding:12px 0}.locked li.can::before{display:none}.locked li.can small{display:block;color:var(--sub)}.locked li.can p{margin:4px 0 8px;line-height:1.6}
