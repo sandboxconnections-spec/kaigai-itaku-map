@@ -188,5 +188,129 @@
    "checked_by": "",
    "checked_at": null
   }
+ ],
+ "wholesale": {
+  "pe1": 8000,
+  "pe2": 3000
+ },
+ "ec_stock": [
+  {
+   "id": "es1",
+   "product_id": "pe1",
+   "variant": "大",
+   "code": "HB-L",
+   "barcode": "2000000000015",
+   "qty": 4,
+   "managed": true,
+   "alert_on": true,
+   "alert_at": 2,
+   "counted_at": "2026-12-20T10:00:00+09:00",
+   "updated_by": "demo-admin@example.invalid",
+   "updated_at": "2026-12-20T10:00:00+09:00"
+  },
+  {
+   "id": "es2",
+   "product_id": "pe1",
+   "variant": "小",
+   "code": "HB-S",
+   "barcode": "2000000000022",
+   "qty": 1,
+   "managed": true,
+   "alert_on": true,
+   "alert_at": 2,
+   "counted_at": null,
+   "updated_by": "demo-admin@example.invalid",
+   "updated_at": "2026-12-20T10:00:00+09:00"
+  },
+  {
+   "id": "es3",
+   "product_id": "pe3",
+   "variant": "",
+   "code": "CC-01",
+   "barcode": "2000000000039",
+   "qty": 0,
+   "managed": true,
+   "alert_on": true,
+   "alert_at": 3,
+   "counted_at": null,
+   "updated_by": "demo-admin@example.invalid",
+   "updated_at": "2026-12-20T10:00:00+09:00"
+  },
+  {
+   "id": "es4",
+   "product_id": "pe3",
+   "variant": "赤",
+   "code": "CC-02",
+   "barcode": "2000000000046",
+   "qty": 12,
+   "managed": true,
+   "alert_on": true,
+   "alert_at": 3,
+   "counted_at": null,
+   "updated_by": "demo-admin@example.invalid",
+   "updated_at": "2026-12-20T10:00:00+09:00"
+  }
+ ],
+ "ec_stock_moves": [
+  {
+   "id": 6,
+   "stock_id": "es1",
+   "kind": "棚卸",
+   "delta": 0,
+   "qty_after": 4,
+   "note": "",
+   "made_by": "demo-admin@example.invalid",
+   "made_at": "2026-12-20T10:00:00+09:00"
+  },
+  {
+   "id": 5,
+   "stock_id": "es1",
+   "kind": "販売",
+   "delta": -1,
+   "qty_after": 4,
+   "note": "見本の注文 001",
+   "made_by": "demo-admin@example.invalid",
+   "made_at": "2026-12-19T15:00:00+09:00"
+  },
+  {
+   "id": 4,
+   "stock_id": "es1",
+   "kind": "初めの数",
+   "delta": 5,
+   "qty_after": 5,
+   "note": "",
+   "made_by": "demo-admin@example.invalid",
+   "made_at": "2026-12-10T10:00:00+09:00"
+  },
+  {
+   "id": 3,
+   "stock_id": "es2",
+   "kind": "販売",
+   "delta": -2,
+   "qty_after": 1,
+   "note": "",
+   "made_by": "demo-admin@example.invalid",
+   "made_at": "2026-12-19T15:10:00+09:00"
+  },
+  {
+   "id": 2,
+   "stock_id": "es2",
+   "kind": "初めの数",
+   "delta": 3,
+   "qty_after": 3,
+   "note": "",
+   "made_by": "demo-admin@example.invalid",
+   "made_at": "2026-12-10T10:05:00+09:00"
+  },
+  {
+   "id": 1,
+   "stock_id": "es4",
+   "kind": "初めの数",
+   "delta": 12,
+   "qty_after": 12,
+   "note": "",
+   "made_by": "demo-admin@example.invalid",
+   "made_at": "2026-12-10T10:10:00+09:00"
+  }
  ]
 }

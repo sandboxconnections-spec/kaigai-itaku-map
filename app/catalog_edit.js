@@ -152,7 +152,7 @@ export async function openProduct(id, presetCompany = '') {
         await removeFiles([...(p.image_paths || []), p.label_image_path].filter(Boolean));
         CO.products = CO.products.filter((x) => x.id !== p.id); CO.materials = (CO.materials || []).filter((m) => m.product_id !== p.id);
         d.close(); E.render();
-      } catch (err) { $('#peMsg').textContent = '削除できなかった：' + err.message; }
+      } catch (err) { $('#peMsg').textContent = '削除できなかった：' + (/ec_stock/.test(err.message) ? '在庫の記録がある商品は消せない。EC › 在庫で「数える」を切る。' : err.message); }
     }
   };
   d.onchange = async (e) => {
