@@ -1289,11 +1289,16 @@ function viewHome() {
   }
 }
 
+// 通知から開いたとき：#tasks は課題、#report は本日の活動報告へ（アプリを開いたままでも動く）
+const hashTab = () => (location.hash === '#tasks' && !openAssigns().length ? 'tasks' : 'home');
+const toReport = () => { if (location.hash === '#report') $('#repCard')?.scrollIntoView({ block: 'start' }); };
+window.addEventListener('hashchange', () => { if (!S.me || !/^#(tasks|report)$/.test(location.hash) || S.rep.mode !== 'idle') return; S.tab = hashTab(); viewHome(); toReport(); });
+
 async function route() {
   const u = S.user;
   if (!u) { viewLogin(); return; }
   if (u.user_metadata?.must_change_password) { viewSetPassword(); return; }
-  try { await api.load(); if (location.hash === '#tasks' && !S.tab) S.tab = openAssigns().length ? 'home' : 'tasks'; viewHome(); refreshPush(); }
+  try { await api.load(); if (!S.tab) S.tab = hashTab(); viewHome(); toReport(); refreshPush(); }
   catch (err) { await api.signOut(); S.user = null; viewLogin(err.message); }
 }
 

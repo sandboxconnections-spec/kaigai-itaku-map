@@ -217,6 +217,17 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
   - 戻すとき：Edge Function は前の版を貼り直す。表は中身が空のうちなら `drop table public.ec_fields, public.ec_copies, public.ec_items;`（中身があるときは消さずに相談）
 - 試験：`supabase/checks/v35_check.sql`（手元の DB で22項目）、`supabase/checks/ocr_ec_check.ts`（偽物の AI で11本）、`scripts/smoke.mjs`（デモで EC の3画面・文言の案・下書きを押す）
 
+## v43：報告がまだの学生への自動のお知らせ
+
+- 「学生 › 毎日の確認」で、運営（admin）がオン・オフと時刻（学生の現地の 8〜20時・初期値 18時）を決める。**はじめはオフ**。2回押すまでオンにならない
+- その日の活動報告がまだの学生のスマホへ、1日1回だけ知らせる。送らない相手：一度も報告していない・帰国日を過ぎた・止めた・7日以上報告がない（人が連絡する）。決まりは DB の `report_remind_base` だけに書く
+- 通知には種類（`report`・`gap`）だけを暗号にして送る。文は `app/student/sw.js` が出す。名前・企業名・報告の中身は送らない
+- 動き方：GitHub Actions「活動報告のお知らせ」（`remind.yml`・毎時17分）→ `scripts/remind.mjs` → 関数 `web-push` の `{ remind: true }` → DB。ログは公開されるので、人数だけを出す。GitHub の実行は遅れることがあるため、決めた時刻から3時間のあいだに1回送る
+- 新しい鍵は要らない（`SUPABASE_SERVICE_ROLE_KEY` と VAPID の鍵は、今あるものを使う）
+- 通知の設定がまだの学生には届かない。画面に人数と、LINE などで送る設定のお願いの文を出す
+- 本番に入れる順（中村さんが承認してから）：`v43_prod_status.sql`（読むだけ）→ `supabase/v43_report_remind.sql` → もう一度 `v43_prod_status.sql` → 関数 `web-push` を Deploy（`handler.ts` を差し替え）→ 取り込み → 数日あけて（学生のアプリが新しい通知の文に替わるのを待って）社内ツールでオン
+- 試験：`v43_check.sql`（手元の DB で22項目）・`node --experimental-transform-types supabase/checks/remind_push_check.ts`（8本）・`node supabase/checks/remind_check.mjs`（6本）・`scripts/smoke.mjs`
+
 ## v42：企業の受け入れシート
 
 - 調査を始める前に、目的・担当者・時期・国・商品・進め方の6つを、企業に聞きながら埋める。目的・担当者・時期の3つがそろうまで「始める前に決めること」に出る（止めはしない。始めるかは人が決める）

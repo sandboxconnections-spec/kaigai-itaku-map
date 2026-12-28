@@ -1,0 +1,25 @@
+# 活動報告がまだの学生への自動のお知らせ（v43）。毎時1回、送る関数を呼ぶだけ
+# だれに・何時に送るか、オンかオフかは、社内ツールの「学生 › 毎日の確認」で決める（オフのあいだは0人）
+# 時刻は学生の現地の 8〜20時から選べる。タイ・ベトナム・インド・日本の分をまかなえるように、日本時間の 8時〜翌2時に動かす
+name: 活動報告のお知らせ
+on:
+  schedule:
+    - cron: "17 23,0-17 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: remind
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/remind.mjs
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
