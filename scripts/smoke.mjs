@@ -199,6 +199,14 @@ for (const role of ["admin", "partner"]) {
     await page.locator("#dSurvey [data-svclose]").first().click(); await settle(page, 200); opened += 4;
     page.here = "④ admin › 学生の切り替え";
     await goTab("stu", "students");
+    // 自動のお知らせ（v43）：はじめはオフ。2回押すまでオンにならない → 時刻を変える → オフに戻す
+    { const c = page.locator("#rmCard"); const say = (t) => problems.push(`④ ${role} › 自動のお知らせ：${t}`); if (!(await c.count())) say("欄が出ない"); else {
+      if (!/オフ/.test(await c.locator("h3").innerText()) || !/通知の設定がまだの学生 1人/.test(await c.innerText())) say("はじめの状態が違う");
+      await c.locator('[data-rm="on"]').click(); await settle(page, 200); if (!/オフ/.test(await c.locator("h3").innerText()) || !/もう一度押すと、1人/.test(await c.innerText())) say("1回押しただけでオンになる・確かめが出ない");
+      if (process.env.SHOT_DIR) await c.screenshot({ path: join(process.env.SHOT_DIR, "remind-ask.png") });
+      await c.locator('[data-rm="on"]').click(); await settle(page, 200); if (!/オン/.test(await c.locator("h3").innerText())) say("オンにならない"); await c.locator("#rmHour").selectOption("20"); await settle(page, 200); if ((await c.locator("#rmHour").inputValue()) !== "20" || !/オン/.test(await c.locator("h3").innerText())) say("時刻が変わらない");
+      const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 200); if (process.env.SHOT_DIR) await c.screenshot({ path: join(process.env.SHOT_DIR, "remind-sp.png") }); await page.setViewportSize(vp);
+      await c.locator('[data-rm="off"]').click(); await settle(page, 200); if (!/オフ/.test(await c.locator("h3").innerText())) say("オフに戻らない"); } }
     // 1か月の要約（面談の準備）：週の表から開き、学生・期間を替え、貼る文を作る
     { const h = page.here; page.here = "④ admin › 学生 › 1か月の要約"; await settle(page, 300); await page.locator("[data-msid]").first().click(); await page.waitForSelector(".mntiles", { timeout: 5000 });
       const tx = await page.innerText("#stRep"); for (const w of ["報告した日", "報告がない日", "聞くこと", "面談の進め方", "報告の抜き出し"]) if (!tx.includes(w)) problems.push(`${page.here}：「${w}」が出ない`);
@@ -534,6 +542,10 @@ for (const role of ["admin", "partner"]) {
     await settle(page);
     opened++;
   }
+  // 自動のお知らせ（v43）を押すと #report で開く：ほかのタブを見ていても、本日の活動報告が画面の上に来る
+  { page.here = "③ お知らせから開く"; await page.click('#tabbar [data-tab="learn"]'); await settle(page, 200); await page.evaluate(() => { location.hash = "#report"; }); await settle(page, 400);
+    const y = await page.evaluate(() => document.querySelector("#repCard")?.getBoundingClientRect().top ?? null); if (y === null || y < -5 || y > 500) problems.push(`③ お知らせから開く：本日の活動報告が画面の上に来ない（${y}）`);
+    if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, "student-report.png") }); opened++; }
   // いちばんせまい幅（360px）で、文字「標準」「とても大きい」のどちらでも、横にはみ出さない
   { const vp = page.viewportSize(); await page.setViewportSize({ width: 360, height: 800 });
     for (const size of ["", "xl"]) { await page.evaluate((f) => { document.documentElement.dataset.fontsize = f; }, size);

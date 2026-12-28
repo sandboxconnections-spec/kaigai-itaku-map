@@ -1,0 +1,6 @@
+-- v43 が本番に入っているか（読むだけ）。流す前と後に実行する
+select '表 report_reminders' as "見るもの", case when to_regclass('public.report_reminders') is null then 'まだない' else 'ある・RLS ' || (select case when relrowsecurity then 'on' else 'off（NG）' end from pg_class where oid = to_regclass('public.report_reminders')) end as "結果"
+union all select '学生・運営が表を直接読める権限', coalesce((select string_agg(distinct grantee || ' ' || privilege_type, '・') from information_schema.role_table_grants where grantee in ('anon', 'authenticated') and table_schema = 'public' and table_name in ('report_reminders', 'report_remind_settings')), 'なし')
+union all select '関数の数（5つ）', (select count(*)::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('report_remind_base', 'report_remind_take', 'report_remind_done', 'report_remind_view', 'set_report_remind'))
+union all select '宛先を取る関数を使える人', coalesce((select string_agg(distinct grantee::text, '・') from information_schema.role_routine_grants where routine_schema = 'public' and routine_name = 'report_remind_take' and grantee in ('PUBLIC', 'anon', 'authenticated', 'service_role')), 'なし')
+union all select '学生の人数', (select count(*)::text from public.students);

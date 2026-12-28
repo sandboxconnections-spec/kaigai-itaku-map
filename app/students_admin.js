@@ -5,6 +5,7 @@ import { esc } from './worldmap.js';
 import { mountNotices } from './notices_admin.js';
 import { curFY, groupByCompany, surveyLabel } from './company_pick.js';
 import { monday, shift, weekDays, weekRows } from './report_week.js';
+import { remindHtml, setupText } from './remind.js';
 import { FLOW, monthRange, monthSummary, toText } from './student_month.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -23,6 +24,7 @@ const db = {
     const c = ST.ctx;
     if (c.demo) {
       ST.pushReady = { stD1: 1 };   // デモ：学生Aだけ通知がオン（架空）
+      ST.remind ||= { enabled: false, hour: 18, sent14: 6, back14: 5, rows: [{ student_id: 'stD1', state: 'done', missed: 0, sent_at: null, result: '' }, { student_id: 'stD2', state: 'nopush', missed: 2, sent_at: null, result: '' }] };
       const p = await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({ projects: [] }));
       ST.projects = (p.projects || []).map((x) => ({ id: x.id, client_name: x.client_name, company_id: x.company_id || '', product_name: x.product_name || '', country: x.country || '', stage: x.stage || '', fiscal_year: x.fiscal_year ?? curFY() }));
       ST.companies = (await fetch('data/companies_sample.json').then((r) => r.json()).catch(() => ({}))).companies || [];
@@ -76,10 +78,17 @@ const db = {
     await this.loadProjects();
     const pr = await sb.rpc('push_ready_students');   // v21：通知を受け取れる学生（無ければ出さない）
     ST.pushReady = pr.error ? null : Object.fromEntries((pr.data || []).map((x) => [x.student_id, x.devices]));
+    await this.loadRemind();
     await this.loadReports();
     await this.loadTasks();
   },
   // 企業と、その年度・国ごとの調査。「参加企業」の画面で足したあとでも古いままにならないよう、タブを開くたびに読む
+  // 報告がまだの学生への自動のお知らせ（v43・無ければ欄を出さない）
+  async loadRemind() { if (ST.ctx.demo) return; const r = await ST.ctx.sb.rpc('report_remind_view'); ST.remind = r.error ? null : r.data; },
+  async setRemind(enabled, hour) {
+    if (ST.ctx.demo) { Object.assign(ST.remind, { enabled, hour }); return; }
+    const { error } = await ST.ctx.sb.rpc('set_report_remind', { p_enabled: enabled, p_hour: hour }); if (error) throw new Error(error.message); await this.loadRemind();
+  },
   async loadProjects() {
     if (ST.ctx.demo) return;
     const sb = ST.ctx.sb;
@@ -364,6 +373,7 @@ function reportsSec() {
     <div class="rt ${yet.length ? 'ng' : 'ok'}"><p class="f">本日まだ報告していない<b>${yet.length}人</b></p>${yet.map((x) => `<span class="tag">${esc(name(x.student_id))}</span>`).join(' ') || '<span class="note">全員が報告済み</span>'}</div>
     <div class="rt ok"><p class="f">本日報告済み<b>${done.length}人</b></p>${done.map((x) => `<span class="tag">${esc(name(x.student_id))}</span>`).join(' ') || '<span class="note">まだいない</span>'}</div>
    </div>
+   ${ST.remind ? remindHtml(ST.remind, ST.pushReady || {}, name, ST.rmAsk) : ''}
    <div class="repmode" role="group" aria-label="報告の見かた">${[['week', '週の表'], ['month', '1か月の要約'], ['list', '一覧']].map(([k, t]) => `<button type="button" class="chip" data-repmode="${k}" aria-pressed="${ST.repMode === k}">${t}</button>`).join('')}</div>
    ${week ? weekHtml() : ST.repMode === 'month' ? monthHtml() : `<div class="repfil"><label class="f" for="repSid">学生</label><select id="repSid"><option value="">すべての学生（新しい${list.length}件）</option>${ST.students.map((s) => `<option value="${esc(s.id)}"${s.id === ST.repSid ? ' selected' : ''}>${esc(name(s.id))}</option>`).join('')}</select></div>
    ${list.length ? list.map((r) => `<article class="case rep" data-repid="${esc(r.id)}">
@@ -397,6 +407,10 @@ function weekHtml() {
    <p class="note wkleg"><span><span class="wn miss">報告なし</span>過ぎた日に報告がない</span><span><span class="wn yet">まだ</span>今日の分がまだ</span><span><span class="wt trip">出張</span><span class="wt due">締切</span>予定</span><span>マスを押すと全文が開く</span></p>`;
 }
 // 1か月の要約：面談の前の30分で読む（計算は student_month.js）
+async function saveRemind(on, hour) {
+  let err = ''; try { await db.setRemind(on, hour); } catch (e) { err = '変えられなかった：' + e.message; }
+  paintReports(); const m = document.getElementById('rmMsg'); if (m && err) { m.hidden = false; m.textContent = err; }
+}
 const MN = { sid: '', back: 0, key: '', data: null, err: '' };
 const monthStudents = () => ST.students.filter((s) => s.active !== false).sort((a, b) => co(b.id).length - co(a.id).length);
 const monthNow = () => { const s = stu(MN.sid); const t = repToday(MN.sid); const r = monthRange(t, MN.back); return s && MN.data ? monthSummary({ student: s, ...MN.data, trips: ST.trips, deadlines: ST.deadlines, progress: MN.back ? null : ST.progress.find((x) => x.student_id === s.id) || null, ...r, today: t }) : null; };
@@ -579,6 +593,10 @@ async function onClick(e) {
   const vw = t.closest('[data-stview]'); if (vw) { showView(vw.dataset.stview); return; }
   try {
     if (t.dataset.play) { await playAudio(t); return; }
+    const rk = t.closest('[data-rm]'); if (rk) { const k = rk.dataset.rm;
+      if (k === 'copy') { try { await navigator.clipboard.writeText(setupText(new URL('student/', location.href.split('#')[0]).href)); rk.textContent = 'コピーした'; } catch { rk.textContent = 'コピーできなかった'; } return; }
+      if (k === 'on' && !ST.rmAsk) { ST.rmAsk = true; paintReports(); return; }   // 実際の学生に届くので、2回押すまでオンにしない
+      ST.rmAsk = false; if (k !== 'cancel') await saveRemind(k === 'on', ST.remind.hour); else paintReports(); return; }
     const rm = t.closest('[data-repmode]'); if (rm) { ST.repMode = rm.dataset.repmode; if (ST.repMode === 'month') { MN.key = ''; await openMonth(); return; } paintReports(); if (ST.repMode === 'week') await openWeek(ST.repFrom || curWeek()); return; }
     const wk = t.closest('[data-wk]'); if (wk) { await openWeek(wk.dataset.wk === '0' ? curWeek() : shift(ST.repFrom, +wk.dataset.wk)); return; }
     const wc = t.closest('[data-wcell]'); if (wc) { openReport(wc.dataset.wcell); return; }
@@ -698,6 +716,7 @@ async function onClick(e) {
 
 async function onChange(e) {
   const t = e.target; const tr = t.closest('tr[data-sid]'); const sid = tr?.dataset.sid;
+  if (t.id === 'rmHour') { ST.rmAsk = false; await saveRemind(ST.remind.enabled, Number(t.value)); return; }
   if (t.id === 'mnSid') { await openMonth(t.value, 0); return; }
   if (t.id === 'repSid') { ST.repSid = t.value; paintReports(); return; }
   if (t.id === 'mapDay') { ST.mapDay = t.value; render(); return; }
