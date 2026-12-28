@@ -40,10 +40,14 @@ const DEMO_SURVEY = {
   importer_country: 'タイ', price: 89, currency: 'THB', barcode: '4900000000028', confidence: { product_name: 0.9, manufacturer_name: 0.8, importer_name: 0.7, price: 0.9 },
 };
 
-async function invoke(ctx, body) {
-  if (ctx.demo) { await new Promise((r) => setTimeout(r, 400)); return structuredClone(body.mode === 'field_survey' ? DEMO_SURVEY : DEMO_LABEL); }
+const DEMO_CARD = { company_name: 'サンプル食品株式会社', contact_name: '見本 次郎', dept: '海外営業部', title: '課長', tel: '000-0000-0000', mobile: '', email: 'jiro@example.invalid', fax: '' };
+
+const DEMO_SITE = { pages: [{ url: 'https://example.com/', title: '見本' }, { url: 'https://example.com/company', title: '会社案内' }], body: { business: '調味料の製造・販売（デモの下書き）', lead: '主力はたれ6種', strength: '県産の素材だけを使う', place: '石川県七尾市', founded: '1975年', staff: '60名', points: ['自社ブランドの商品', '他社ブランドの受託製造'], goods: [{ name: 'たれ', n: 6 }, { name: 'ぽん酢', n: 3 }], rows: [{ item: '品質', text: '県産のゆずと塩だけを使う', src: 'https://example.com/' }, { item: '販路', text: '百貨店・スーパー・自社の通販', src: 'https://example.com/company' }] } };
+
+async function invoke(ctx, body, ms = TIMEOUT_MS) {
+  if (ctx.demo) { await new Promise((r) => setTimeout(r, 400)); return structuredClone(body.mode === 'field_survey' ? DEMO_SURVEY : body.mode === 'card' ? DEMO_CARD : body.mode === 'company' ? DEMO_SITE : DEMO_LABEL); }
   let timer;
-  const timeout = new Promise((_, ng) => { timer = setTimeout(() => ng(new Error('45秒たっても読み取れなかった。手入力で続けてほしい。')), TIMEOUT_MS); });
+  const timeout = new Promise((_, ng) => { timer = setTimeout(() => ng(new Error(`${ms / 1000}秒たっても読み取れなかった。手入力で続けてほしい。`)), ms); });
   try {
     const { data, error } = await Promise.race([ctx.sb.functions.invoke('ocr-extract', { body }), timeout]);
     if (error) {
@@ -62,6 +66,11 @@ export async function readLabel(ctx, file) {
   const result = await invoke(ctx, { image_base64: image.base64, media_type: image.media_type });
   return { result, image };
 }
+
+// 企業のホームページ → 企業概要の下書き { body, pages }（運営だけ。保存は画面がする）
+export const readSite = (ctx, url, name) => invoke(ctx, { mode: 'company', url, company_name: name }, 120000);
+// 名刺の写真1枚 → 氏名・部署・役職・電話・メール（運営だけ。写真は残さない）
+export async function readCard(ctx, file) { const image = await shrink(file); return invoke(ctx, { mode: 'card', image_base64: image.base64, media_type: image.media_type }); }
 
 // 現地調査の写真（2〜3枚）→ docs/passage_field_survey_spec.md 4章の形（段階3の調査アプリで使う）
 export async function readFieldSurvey(ctx, files, countryHint = '') {

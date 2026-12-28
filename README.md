@@ -242,6 +242,16 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
 - 30日分の、報告した日・休み・報告がない日・記録の件数・帰国までと、「聞くこと」、1日1文の抜き出しを出す。決まりは `app/student_month.js` だけに書く
 - 文章は作り足さず、報告から抜き出すだけ。AI には送らない。気になる言葉は言葉で拾うだけなので、前後は人が読む
 - 試験：`node supabase/checks/student_month_check.mjs`（12本）、`scripts/smoke.mjs`
+## 企業概要の1枚・企業との毎月の打ち合わせ・名刺（v45・2026-12-28）
+
+- 出る所：「参加企業」の企業の画面の上（企業概要 → 打ち合わせ → 名刺 → 調査）と、ホームの「参加企業の概要」。ホームの「今日やること」に、期限切れの約束・7日以内の打ち合わせ・報告会の日が未定の企業も出る
+- **企業概要**（`app/company_sheet.js`）：4つの見出しに結論を書き、大事な数字を大きく出す1枚。事業と強みは企業のホームページから AI が下書きし（`ocr-extract` の `mode: "company"`）、人が直して保存し「内容を確かめた」を押す。調査と次の一手は、社内ツールの記録から計算で出す。写真は `company_photos` の「使ってよい」と確かめたものだけ。画面と紙（A3横）の見た目は `SHEET_CSS` だけで決める
+- **ホームページの読み取り**：同じサイトの中だけ・6ページまで・`robots.txt` を守る・社内の場所や IP には行かない。電話とメールは AI に渡す前に消す。保存は人が押したときだけ
+- **打ち合わせ**（`app/meets.js`）：毎月の枠（第○・曜日・時刻）→ 年度末までの日付、議題の下書き、決まったこと（だれが・何を・いつまでに）、最終報告会の日。企業へは自動で送らない（文をコピーして人が送る）。学生との面談は `meetings.js`、小売店との商談の記録は `meeting.js` で、別のもの
+- **名刺**（`app/namecards.js`）：参加企業の担当の方だけ。表は v10 の `company_contacts`（運営だけ。partner・学生には DB が出さない）。写真は読み取り（`mode: "card"`）にだけ使い、残さない。海外のバイヤー・取材先の名刺は入れない。**氏名・連絡先を入れてよいのは、この表だけ**
+- 見えるのは、概要・打ち合わせ＝運営と日本エージェンシー（概要を直せるのは運営だけ）、名刺＝運営だけ。表が無いあいだは欄が出ない
+- 本番に流す手順（中村さんが承認してから・この順で）：`supabase/checks/v45_prod_status.sql`（読むだけ）→ `supabase/v45_company_sheet.sql` → もう一度 `v45_prod_status.sql` → Edge Function `ocr-extract` を新しい `handler.ts` に → 画面を取り込む
+- 試験：`node supabase/checks/meets_check.mjs`（11本）・`company_sheet_check.mjs`（12本）・`node --experimental-transform-types supabase/checks/ocr_company_check.ts`（10本）・`v45_check.sql`（手元の DB で38項目）・`scripts/smoke.mjs`
 ## 面談の記録と型（v44・2026-12-28）
 
 - 「1か月の要約」の下に「面談の記録」を置く。聞いたこと・次の約束（だれが・何を・いつまでに）・次の面談の日を残し、済んでいない約束は次の「聞くこと」の先頭に出る。決まりは `app/meetings.js` だけに書く
