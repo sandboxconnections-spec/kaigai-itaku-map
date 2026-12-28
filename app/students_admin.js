@@ -5,6 +5,7 @@ import { esc } from './worldmap.js';
 import { mountNotices } from './notices_admin.js';
 import { curFY, groupByCompany, surveyLabel } from './company_pick.js';
 import { monday, shift, weekDays, weekRows } from './report_week.js';
+import { FLOW, monthRange, monthSummary, toText } from './student_month.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const ST = { ctx: null, loaded: false, wired: false, students: [], links: [], deadlines: [], materials: [], subs: [], projects: [], companies: [], pick: null, reports: [], todayRep: [], repSid: '', repMode: 'week', repFrom: '', repWk: {}, progress: [], template: [], planCount: {}, taskSid: '', det: null, mapDay: '', view: 'day', trips: [], tripLinks: {} };
@@ -170,6 +171,21 @@ const db = {
     const { data, error } = await ST.ctx.sb.from('daily_reports').select('*').gte('report_date', from).lte('report_date', to).order('report_date').limit(1000);
     if (error) throw new Error(error.message);
     ST.repWk[from] = data;
+  },
+  // 1か月の要約：開いた学生の、その30日の分だけを読む（表に残っている件数の上限で欠けないように）
+  async loadMonth(sid, from, to) {
+    if (ST.ctx.demo) {
+      const recs = [['店頭調査', -3, '確認済み', 'rpD2'], ['インタビュー', -6, '未確認', 'rpD2'], ['机上調査', -11, '確認済み', 'rpD1'], ['店頭調査', -12, '差し戻し', 'rpD2']].map(([kind, d, status, plan_item_id]) => ({ student_id: 'stD1', kind, status, plan_item_id, recorded_on: addDays(d) }));
+      return { reports: ST.reports.filter((r) => r.student_id === sid), records: recs, photos: [{ student_id: 'stD1', captured_at: addDays(-3), review_status: '未確認', plan_item_id: null }] };
+    }
+    const sb = ST.ctx.sb; const until = shift(to, 2);
+    const [a, b, c] = await Promise.all([
+      sb.from('daily_reports').select('id,student_id,report_date,body,is_off,audio_path').eq('student_id', sid).gte('report_date', from).lte('report_date', to).order('report_date'),
+      sb.from('research_records').select('student_id,kind,status,plan_item_id,recorded_on,created_at').eq('student_id', sid).gte('created_at', from).lt('created_at', until).limit(1000),
+      sb.from('field_observations').select('*').eq('student_id', sid).gte('created_at', from).lt('created_at', until).limit(1000),
+    ]);
+    for (const x of [a, b, c]) if (x.error) throw new Error(x.error.message);
+    return { reports: a.data, records: b.data, photos: c.data };
   },
   // 録音は非公開。聞くときだけ10分で切れる署名付きのリンクを作る
   async audioUrl(path) {
@@ -348,8 +364,8 @@ function reportsSec() {
     <div class="rt ${yet.length ? 'ng' : 'ok'}"><p class="f">本日まだ報告していない<b>${yet.length}人</b></p>${yet.map((x) => `<span class="tag">${esc(name(x.student_id))}</span>`).join(' ') || '<span class="note">全員が報告済み</span>'}</div>
     <div class="rt ok"><p class="f">本日報告済み<b>${done.length}人</b></p>${done.map((x) => `<span class="tag">${esc(name(x.student_id))}</span>`).join(' ') || '<span class="note">まだいない</span>'}</div>
    </div>
-   <div class="repmode" role="group" aria-label="報告の見かた">${[['week', '週の表'], ['list', '一覧']].map(([k, t]) => `<button type="button" class="chip" data-repmode="${k}" aria-pressed="${ST.repMode === k}">${t}</button>`).join('')}</div>
-   ${week ? weekHtml() : `<div class="repfil"><label class="f" for="repSid">学生</label><select id="repSid"><option value="">すべての学生（新しい${list.length}件）</option>${ST.students.map((s) => `<option value="${esc(s.id)}"${s.id === ST.repSid ? ' selected' : ''}>${esc(name(s.id))}</option>`).join('')}</select></div>
+   <div class="repmode" role="group" aria-label="報告の見かた">${[['week', '週の表'], ['month', '1か月の要約'], ['list', '一覧']].map(([k, t]) => `<button type="button" class="chip" data-repmode="${k}" aria-pressed="${ST.repMode === k}">${t}</button>`).join('')}</div>
+   ${week ? weekHtml() : ST.repMode === 'month' ? monthHtml() : `<div class="repfil"><label class="f" for="repSid">学生</label><select id="repSid"><option value="">すべての学生（新しい${list.length}件）</option>${ST.students.map((s) => `<option value="${esc(s.id)}"${s.id === ST.repSid ? ' selected' : ''}>${esc(name(s.id))}</option>`).join('')}</select></div>
    ${list.length ? list.map((r) => `<article class="case rep" data-repid="${esc(r.id)}">
      <div class="org">${esc(name(r.student_id))}｜${esc(r.report_date)}${r.is_off ? '｜<span class="tag">休み</span>' : ''}｜${esc(r.transcribed_by || '録音だけ')}${r.masked ? '｜<span class="tag money">連絡先らしい文字を伏せた</span>' : ''}</div>
      <p class="subbody">${esc(r.body || '（文字なし）')}</p>
@@ -373,12 +389,40 @@ function weekHtml() {
     const body = p ? `<button type="button" class="wc ${c.state}" data-wcell="${esc(p.id)}" aria-label="${esc(lbl)}の報告を開く">${p.audio_path ? '<i class="rec" title="録音あり">録音</i>' : ''}${c.state === 'off' ? '<b>休み</b>' : `<span>${esc(p.body || '（録音だけ）')}</span>`}</button>` : T[c.state] ? `<span class="wn ${c.state}">${T[c.state]}</span>` : '';
     return `<td class="${c.today ? 'now' : ''} st-${c.state}">${tags}${body}</td>`;
   };
-  const row = (r) => `<tr><th scope="row"><b>${esc(r.s.display_name || '（表示名なし）')}</b><small>${esc(r.s.login_no || '')}</small>${co(r.s.id).map((x) => `<small class="wco">${esc(x)}</small>`).join('')}${r.due ? `<small class="wcnt${r.done < r.due ? ' ng' : ''}">報告 ${r.done}／${r.due}日</small>` : ''}<button type="button" class="linkish" data-wsid="${esc(r.s.id)}">一覧で読む</button></th>${r.cells.map((c) => cell(r, c)).join('')}</tr>`;
+  const row = (r) => `<tr><th scope="row"><b>${esc(r.s.display_name || '（表示名なし）')}</b><small>${esc(r.s.login_no || '')}</small>${co(r.s.id).map((x) => `<small class="wco">${esc(x)}</small>`).join('')}${r.due ? `<small class="wcnt${r.done < r.due ? ' ng' : ''}">報告 ${r.done}／${r.due}日</small>` : ''}<button type="button" class="linkish" data-msid="${esc(r.s.id)}">面談の準備</button> <button type="button" class="linkish" data-wsid="${esc(r.s.id)}">一覧で読む</button></th>${r.cells.map((c) => cell(r, c)).join('')}</tr>`;
   const t0 = ST.todayRep.map((x) => x.local_date).sort().pop() || today();
   const table = (rows) => `<div class="tscroll wkwrap"><table class="wktable"><thead><tr><th scope="col">学生</th>${days.map((d, i) => `<th scope="col" class="${i === 5 ? 'sat' : i === 6 ? 'sun' : ''}${now && d.day === t0 ? ' now' : ''}">${md(d.day)}（${d.wd}）</th>`).join('')}</tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`;
   return `${nav}${w.rows.length ? table(w.rows) : '<p class="empty">この週に出す学生がいない。</p>'}
    ${w.rest.length ? `<details class="wkrest"><summary>担当企業がなく、この週の報告もない学生（${w.rest.length}人）</summary><p>${w.rest.map((r) => `<span class="tag">${esc(r.s.display_name || r.s.login_no)}</span>`).join(' ')}</p></details>` : ''}
    <p class="note wkleg"><span><span class="wn miss">報告なし</span>過ぎた日に報告がない</span><span><span class="wn yet">まだ</span>今日の分がまだ</span><span><span class="wt trip">出張</span><span class="wt due">締切</span>予定</span><span>マスを押すと全文が開く</span></p>`;
+}
+// 1か月の要約：面談の前の30分で読む（計算は student_month.js）
+const MN = { sid: '', back: 0, key: '', data: null, err: '' };
+const monthStudents = () => ST.students.filter((s) => s.active !== false).sort((a, b) => co(b.id).length - co(a.id).length);
+const monthNow = () => { const s = stu(MN.sid); const t = repToday(MN.sid); const r = monthRange(t, MN.back); return s && MN.data ? monthSummary({ student: s, ...MN.data, trips: ST.trips, deadlines: ST.deadlines, progress: MN.back ? null : ST.progress.find((x) => x.student_id === s.id) || null, ...r, today: t }) : null; };
+function monthHtml() {
+  const list = monthStudents(); if (!list.length) return '<p class="empty">まだ学生がいない。</p>';
+  const r = monthRange(repToday(MN.sid), MN.back); const m = MN.key === `${MN.sid}|${r.from}` ? monthNow() : null;
+  const pick = `<div class="mnbar"><label class="f" for="mnSid">学生</label><select id="mnSid">${list.map((s) => `<option value="${esc(s.id)}"${s.id === MN.sid ? ' selected' : ''}>${esc(s.display_name || s.login_no)}${co(s.id).length ? `（${esc(co(s.id).join('・'))}）` : ''}</option>`).join('')}</select><span class="wkbtn"><button type="button" class="btn sm" data-mnb="1">‹ 前の30日</button><button type="button" class="btn sm" data-mnb="-1"${MN.back ? '' : ' disabled'}>次の30日 ›</button></span></div>`;
+  if (!m) return `${pick}<p class="empty">${esc(MN.err || '読み込んでいる…')}</p>`;
+  const tile = (n, l, sub, bad) => `<div class="mnt${bad ? ' ng' : ''}"><span>${l}</span><b>${n}</b><small>${sub}</small></div>`;
+  const kinds = Object.entries(m.kinds).map(([k, v]) => `${esc(k)} ${v}`).join('・');
+  return `${pick}
+   <div class="mnhead"><h3>${esc(m.s.display_name || m.s.login_no)}　${md(m.from)}〜${md(m.to)}</h3><button type="button" class="btn sm primary" data-mncopy>面談のメモに貼る文をコピー</button></div>
+   <div class="mntiles">${tile(`${m.rep + m.off}<i>／${m.due}日</i>`, '報告した日', m.due ? `うち休み ${m.off}日` : 'この期間は対象の日がない')}${tile(`${m.miss}<i>日</i>`, '報告がない日', m.gaps.length ? m.gaps.slice(-3).map((g) => (g.n > 1 ? `${md(g.from)}〜${md(g.to)}` : md(g.from))).join('・') : 'なし', m.miss >= 2)}${tile(`${m.total}<i>件</i>`, '調査の記録', kinds || 'この期間はなし', m.rep >= 5 && !m.field)}${tile(m.left == null ? '—' : m.left < 0 ? '帰国済み' : `${m.left}<i>日</i>`, '帰国まで', m.next ? `次の締切 ${md(m.next.due_on)} ${esc(m.next.title)}` : '次の締切なし', m.left != null && m.left >= 0 && m.left <= 30)}</div>
+   ${m.wait || m.back || m.loose ? `<p class="note">確認を待っている記録 ${m.wait}件・差し戻し ${m.back}件・課題が付いていない記録 ${m.loose}件</p>` : ''}
+   <div class="mncols"><section><h4>聞くこと</h4><ul class="mnask">${m.ask.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+     ${m.worry.length ? `<h4>気になる言葉がある報告</h4><ul class="mnw">${m.worry.map((w) => `<li><b>${md(w.day)}</b>${esc(w.text)}</li>`).join('')}</ul><p class="note">言葉で拾っただけなので、前後は「一覧」で読む。</p>` : ''}</section>
+    <section><h4>面談の進め方（30分）</h4><ol class="mnflow">${FLOW.map(([a, b]) => `<li><b>${esc(a)}</b>${esc(b)}</li>`).join('')}</ol></section></div>
+   <h4>報告の抜き出し（1日1文・新しい週から）</h4>
+   <div class="mnweeks">${m.weeks.map((w, i) => `<details${i < 2 ? ' open' : ''}><summary>${md(w.from)}〜${md(w.to)}<small>報告 ${w.rep}・休み ${w.off}・なし ${w.miss}</small></summary>${w.lines.length ? `<ul>${w.lines.map((l) => `<li><b>${md(l.day)}</b>${esc(l.text)}</li>`).join('')}</ul>` : '<p class="note">この週の報告はない。</p>'}</details>`).join('')}</div>`;
+}
+async function openMonth(sid = MN.sid, back = MN.back) {
+  const list = monthStudents(); if (!list.some((s) => s.id === sid)) sid = list[0]?.id || '';
+  MN.sid = sid; MN.back = Math.max(0, back); MN.err = ''; const r = monthRange(repToday(sid), MN.back); const key = `${sid}|${r.from}`;
+  if (MN.key !== key) MN.data = null; paintReports(); if (!sid || MN.key === key) return;
+  try { const d = await db.loadMonth(sid, r.from, r.to); if (MN.sid !== sid || `${sid}|${monthRange(repToday(sid), MN.back).from}` !== key) return; MN.data = d; MN.key = key; } catch (err) { MN.err = '読み込めなかった：' + err.message; }
+  if (ST.repMode === 'month') paintReports();
 }
 // 週の表だけを描き直す（ほかの欄の打ちかけの文字を消さない）
 function paintReports() { const el = $('#stRep'); if (el) { el.outerHTML = reportsSec(); wkScroll(); } }
@@ -535,9 +579,12 @@ async function onClick(e) {
   const vw = t.closest('[data-stview]'); if (vw) { showView(vw.dataset.stview); return; }
   try {
     if (t.dataset.play) { await playAudio(t); return; }
-    const rm = t.closest('[data-repmode]'); if (rm) { ST.repMode = rm.dataset.repmode; paintReports(); if (ST.repMode === 'week') await openWeek(ST.repFrom || curWeek()); return; }
+    const rm = t.closest('[data-repmode]'); if (rm) { ST.repMode = rm.dataset.repmode; if (ST.repMode === 'month') { MN.key = ''; await openMonth(); return; } paintReports(); if (ST.repMode === 'week') await openWeek(ST.repFrom || curWeek()); return; }
     const wk = t.closest('[data-wk]'); if (wk) { await openWeek(wk.dataset.wk === '0' ? curWeek() : shift(ST.repFrom, +wk.dataset.wk)); return; }
     const wc = t.closest('[data-wcell]'); if (wc) { openReport(wc.dataset.wcell); return; }
+    const ms = t.closest('[data-msid]'); if (ms) { ST.repMode = 'month'; MN.key = ''; await openMonth(ms.dataset.msid, 0); $('#stRep')?.scrollIntoView({ block: 'start' }); return; }
+    const mb = t.closest('[data-mnb]'); if (mb) { await openMonth(MN.sid, MN.back + Number(mb.dataset.mnb)); return; }
+    if (t.closest('[data-mncopy]')) { const m = monthNow(); try { await navigator.clipboard.writeText(toText(m, { company: co(m.s.id).join('・') })); t.textContent = 'コピーした'; } catch { t.textContent = 'コピーできなかった'; } return; }
     const ws = t.closest('[data-wsid]'); if (ws) { ST.repMode = 'list'; ST.repSid = ws.dataset.wsid; paintReports(); $('#stRep')?.scrollIntoView({ block: 'start' }); return; }
     if (t.dataset.aud || t.dataset.pho) {
       const box = t.parentElement;
@@ -651,6 +698,7 @@ async function onClick(e) {
 
 async function onChange(e) {
   const t = e.target; const tr = t.closest('tr[data-sid]'); const sid = tr?.dataset.sid;
+  if (t.id === 'mnSid') { await openMonth(t.value, 0); return; }
   if (t.id === 'repSid') { ST.repSid = t.value; paintReports(); return; }
   if (t.id === 'mapDay') { ST.mapDay = t.value; render(); return; }
   try {

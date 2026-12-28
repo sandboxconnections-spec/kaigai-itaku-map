@@ -199,6 +199,14 @@ for (const role of ["admin", "partner"]) {
     await page.locator("#dSurvey [data-svclose]").first().click(); await settle(page, 200); opened += 4;
     page.here = "④ admin › 学生の切り替え";
     await goTab("stu", "students");
+    // 1か月の要約（面談の準備）：週の表から開き、学生・期間を替え、貼る文を作る
+    { const h = page.here; page.here = "④ admin › 学生 › 1か月の要約"; await settle(page, 300); await page.locator("[data-msid]").first().click(); await page.waitForSelector(".mntiles", { timeout: 5000 });
+      const tx = await page.innerText("#stRep"); for (const w of ["報告した日", "報告がない日", "聞くこと", "面談の進め方", "報告の抜き出し"]) if (!tx.includes(w)) problems.push(`${page.here}：「${w}」が出ない`);
+      if (process.env.SHOT_DIR) await page.locator("#stRep").screenshot({ path: join(process.env.SHOT_DIR, "month-summary.png") });
+      await page.click('[data-mnb="1"]'); await settle(page, 300); if (await page.locator('[data-mnb="-1"]').isDisabled()) problems.push(`${page.here}：前の30日へ移れない`); await page.click('[data-mnb="-1"]'); await settle(page, 200);
+      await page.selectOption("#mnSid", "stD2"); await settle(page, 300); if (!/学生B/.test(await page.innerText(".mnhead")) || !/報告がない。何があったか/.test(await page.innerText(".mnask"))) problems.push(`${page.here}：学生Bの、続けて報告がない日が「聞くこと」に出ない`);
+      const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 300); const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 1) problems.push(`${page.here}：スマホで横にはみ出す ${over}px`); if (process.env.SHOT_DIR) await page.locator("#stRep").screenshot({ path: join(process.env.SHOT_DIR, "month-summary-sp.png") }); await page.setViewportSize(vp);
+      await page.click('[data-repmode="week"]'); await settle(page, 300); opened += 2; page.here = h; }
     // 毎朝の活動報告：週の表（縦に学生・横に曜日）
     { page.here = "④ admin › 学生 › 週の表"; await settle(page, 300);
       if ((await page.locator(".wktable thead th").count()) !== 8) problems.push(`${page.here}：7日分の列が出ない`); if ((await page.locator(".wktable tbody tr").count()) < 2) problems.push(`${page.here}：学生の行が足りない`);

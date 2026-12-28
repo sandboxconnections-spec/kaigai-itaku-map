@@ -1,0 +1,22 @@
+// 学生の1か月の要約（app/student_month.js）：node supabase/checks/student_month_check.mjs
+import assert from 'node:assert/strict';
+import { monthRange, monthSummary, toText } from '../../app/student_month.js';
+import { shift } from '../../app/report_week.js';
+let n = 0; const t = (name, f) => { f(); n++; console.log('○', name); };
+const today = '2027-08-30'; const R = monthRange(today); const S = { id: 'a', display_name: '学生A', created_at: '2027-05-01', return_date: '2027-12-20' };
+const rep = (d, body = '昨日はスーパーで価格を調べました。今日は聞き取りに行きます', o = {}) => ({ student_id: 'a', report_date: d, body, is_off: false, ...o });
+const every = (skip = []) => Array.from({ length: 30 }, (_, i) => shift(R.from, i)).filter((d) => !skip.includes(d)).map((d) => rep(d));
+const go = (o = {}) => monthSummary({ student: S, ...R, today, reports: every(), records: [{ student_id: 'a', kind: '店頭調査', status: '確認済み', plan_item_id: 'x', recorded_on: '2027-08-10' }], ...o });
+t('期間は今日までの30日。1つ前はその前の30日で、重ならない', () => { assert.deepEqual(R, { from: '2027-08-01', to: '2027-08-30' }); assert.deepEqual(monthRange(today, 1), { from: '2027-07-02', to: '2027-07-31' }); });
+t('全部出していれば、報告なし0・気になることなし', () => { const m = go(); assert.deepEqual([m.due, m.rep, m.off, m.miss], [30, 30, 0, 0]); assert.equal(m.ask.length, 1); assert.match(m.ask[0], /気になることはない/); });
+t('休みは「報告した日」に入り、報告なしには入らない', () => { const m = go({ reports: [...every(['2027-08-05']), rep('2027-08-05', '本日は休み', { is_off: true })] }); assert.deepEqual([m.rep, m.off, m.miss], [29, 1, 0]); });
+t('続けて出していない日は、いちばん長いかたまりを聞く', () => { const m = go({ reports: every(['2027-08-03', '2027-08-10', '2027-08-11', '2027-08-12']) }); assert.equal(m.miss, 4); assert.match(m.ask[0], /8\/10〜8\/12の3日間/); });
+t('今日の分がまだでも「報告なし」にしない。登録の前・帰国のあとも数えない', () => { assert.equal(go({ reports: every([today]) }).miss, 0); const m = monthSummary({ student: { ...S, created_at: '2027-08-21', return_date: '2027-08-25' }, ...R, today, reports: [] }); assert.equal(m.due, 5); });
+t('ほかの学生・期間の外の報告と記録は混ぜない', () => { const m = go({ records: [{ student_id: 'b', kind: '店頭調査', recorded_on: '2027-08-10' }, { student_id: 'a', kind: '店頭調査', recorded_on: '2027-07-31' }] }); assert.equal(m.total, 0); assert.ok(m.ask.some((x) => /記録が0件/.test(x))); });
+t('気になる言葉は、元の文のまま日付つきで出す', () => { const m = go({ reports: [...every(['2027-08-07']), rep('2027-08-07', '昨日は市場に行きました。熱が出て病院に行きました。')] }); assert.deepEqual(m.worry, [{ day: '2027-08-07', text: '熱が出て病院に行きました' }]); assert.match(m.ask.join(), /気になる言葉/); });
+t('ふつうの調査の文は、気になる言葉にしない', () => assert.equal(go({ reports: every().map((r) => ({ ...r, body: '辛いソースの価格を調べ、熱帯の果物の棚を撮りました' })) }).worry.length, 0));
+t('写真も現地の記録に数える。差し戻し・確認待ち・課題なしも出す', () => { const m = go({ records: [], photos: [{ student_id: 'a', captured_at: '2027-08-10T05:00:00Z', review_status: '差し戻し' }, { student_id: 'a', captured_at: '2027-08-11T05:00:00Z', review_status: '未確認' }] }); assert.deepEqual([m.field, m.back, m.wait, m.loose], [2, 1, 1, 1]); assert.match(m.ask.join(), /差し戻しが1件/); });
+t('短い報告が続くとき・帰国が近いとき・課題の遅れを聞く', () => { const m = go({ student: { ...S, return_date: '2027-09-10' }, reports: every().map((r) => ({ ...r, body: '調査しました' })), progress: { late: true } }); assert.match(m.ask.join(), /報告が短い（平均6字）/); assert.match(m.ask.join(), /あと11日/); assert.match(m.ask.join(), /遅れている/); });
+t('週ごとの抜き出しは新しい週が上で、日数の合計が合う', () => { const m = go({ reports: every(['2027-08-20']) }); assert.equal(m.weeks[0].to, today); assert.equal(m.weeks.reduce((a, w) => a + w.rep + w.off + w.miss, 0), 30); assert.equal(m.weeks.at(-1).lines[0].text, '昨日はスーパーで価格を調べました'); });
+t('貼る文に、決めたことを書く欄がある', () => { const x = toText(go(), { company: '見本食品' }); assert.match(x, /報告：30／30日/); assert.match(x, /担当企業：見本食品/); assert.match(x, /次の面談の日：/); });
+console.log(`${n}本すべて通った`);
