@@ -593,9 +593,8 @@ dialog.deckdlg{max-width:1180px;width:96vw}
 .inrepbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}.inrepbar b{margin-right:auto}
 .inrepcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px}
 .inrepcols textarea{width:100%;font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;min-height:420px}
-.inprev{border:1.5px solid var(--line);border-radius:10px;padding:10px 16px;max-height:640px;overflow:auto;font-size:16px}
-.inprev h3{font-size:22px;margin:6px 0}.inprev h4{font-size:19px;margin:14px 0 4px}.inprev h5{font-size:17px;margin:10px 0 2px}
-.inprev ul{margin:4px 0;padding-left:1.3em}
+.inpaper{width:100%;height:min(80vh,820px);border:1.5px solid var(--line);border-radius:10px;background:#fff}
+.inchk{background:var(--panel);border-radius:10px;padding:10px 14px;margin:0 0 12px}.inchk p{margin:0 0 4px;font-weight:700}.inchk .over{color:var(--mag)}.inchk details{background:none;padding:0}.inchk summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:center}.injumps{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 8px}.injumps b{color:var(--acc);margin-left:4px}.inwarn{margin:4px 0;padding-left:1.3em;color:var(--mag)}.inwarn li{margin:2px 0}
 #dInMenu .intab td,#dInMenu .intab th{padding:4px}
 .incard .row{justify-content:flex-start}
 .inrepbar select{width:auto;min-height:36px}
