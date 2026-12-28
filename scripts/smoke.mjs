@@ -271,6 +271,9 @@ for (const role of ["admin", "partner"]) {
   page.here = `④ ${role} › 成果`;
   // 続けて確認する（v40）：1件ずつ全文・課題のおすすめ・差し戻しは理由が要る
   { const h = page.here; page.here = `${h} 次にやること`; await page.click('.pviews [data-pview="steps"]'); await settle(page, 300);
+    // 長い企業名・商品名でも、となりの列に重ならない（本番で見つけた・2026-12-28）
+    const hit = await page.evaluate(() => { const th = document.querySelector(".colist tr[data-open] th"); const b = th.querySelector(".conm"), m = th.querySelector("small"); const o = [b.textContent, m.textContent]; b.textContent = "とても長い名前の技術協力事業（見本工業 等、要確認）".repeat(2); m.textContent = "2026年度・タイ・".concat("とても長い商品名の説明".repeat(5)); const r = th.getBoundingClientRect().right; const out = [b, m].some((x) => { const g = document.createRange(); g.selectNodeContents(x); return g.getBoundingClientRect().right > r + 1; }); b.textContent = o[0]; m.textContent = o[1]; return out; });
+    if (hit) problems.push(`④ ${role} › 参加企業：長い企業名が、となりの列に重なる`);
     const dlg = () => page.evaluate(() => [...document.querySelectorAll("dialog[open]")].map((d) => d.id).join());
     const shut = async () => { await page.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close())); await settle(page, 150); };
     const more = page.locator(".colist .nxmore"); if (!(await more.count())) problems.push(`④ ${role} › 次にやること：「ほか」が出ない`);
