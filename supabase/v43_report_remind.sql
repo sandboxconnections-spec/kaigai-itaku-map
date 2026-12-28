@@ -107,7 +107,8 @@ language plpgsql security definer set search_path = public as $$
 begin
   if not coalesce(public.is_internal(), false) then raise exception '運営だけが変えられます'; end if;
   if p_enabled is null or p_hour is null or p_hour not between 8 and 20 then raise exception '時刻は8時から20時まで'; end if;
-  update public.report_remind_settings set enabled = p_enabled, hour = p_hour, updated_at = now(), updated_by = lower(coalesce(auth.jwt() ->> 'email', ''));
+  update public.report_remind_settings set enabled = p_enabled, hour = p_hour, updated_at = now(), updated_by = lower(coalesce(auth.jwt() ->> 'email', ''))
+   where id;   -- 1行だけの表。本番の API は、WHERE の無い UPDATE を断るため必ず書く
   return p_enabled;
 end $$;
 revoke all on function public.set_report_remind(boolean, int) from public, anon;
