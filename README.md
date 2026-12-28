@@ -251,7 +251,7 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
 - **名刺**（`app/namecards.js`）：参加企業の担当の方だけ。表は v10 の `company_contacts`（運営だけ。partner・学生には DB が出さない）。写真は読み取り（`mode: "card"`）にだけ使い、残さない。海外のバイヤー・取材先の名刺は入れない。**氏名・連絡先を入れてよいのは、この表だけ**
 - 見えるのは、概要・打ち合わせ＝運営と日本エージェンシー（概要を直せるのは運営だけ）、名刺＝運営だけ。表が無いあいだは欄が出ない
 - 本番に流す手順（中村さんが承認してから・この順で）：`supabase/checks/v45_prod_status.sql`（読むだけ）→ `supabase/v45_company_sheet.sql` → もう一度 `v45_prod_status.sql` → Edge Function `ocr-extract` を新しい `handler.ts` に → 画面を取り込む
-- 試験：`node supabase/checks/meets_check.mjs`（11本）・`company_sheet_check.mjs`（12本）・`node --experimental-transform-types supabase/checks/ocr_company_check.ts`（10本）・`v45_check.sql`（手元の DB で37項目）・`scripts/smoke.mjs`
+- 試験：`node supabase/checks/meets_check.mjs`（11本）・`company_sheet_check.mjs`（12本）・`node --experimental-transform-types supabase/checks/ocr_company_check.ts`（10本）・`v45_check.sql`（手元の DB で38項目）・`scripts/smoke.mjs`
 ## 面談の記録と型（v44・2026-12-28）
 
 - 「1か月の要約」の下に「面談の記録」を置く。聞いたこと・次の約束（だれが・何を・いつまでに）・次の面談の日を残し、済んでいない約束は次の「聞くこと」の先頭に出る。決まりは `app/meetings.js` だけに書く

@@ -106,6 +106,9 @@ create trigger trg_company_meetings_touch before insert or update on public.comp
 alter table public.company_contacts add column if not exists dept    text not null default '';
 alter table public.company_contacts add column if not exists met_on  date;
 alter table public.company_contacts add column if not exists is_main boolean not null default false;
+-- 本番で見つけた余分な権限を外す（12/28）。読み書きは今までも運営だけだったが、名刺を入れる前に、ログインなしの権限を無くし、使わない権限（表を空にする など）も外す
+revoke all on public.company_contacts from anon;
+revoke truncate, references, trigger on public.company_contacts from authenticated;
 
 ------------------------------------------------------------
 -- 5. 権限

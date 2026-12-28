@@ -43,6 +43,7 @@ select pg_temp.try('担当の学生：概要', $q$select 1 from public.company_p
 reset role; set role anon; select set_config('request.jwt.claims','{}',false);
 select pg_temp.try('ログインなし：概要', $q$select 1 from public.company_profiles$q$, '断られた'); select pg_temp.try('ログインなし：打ち合わせ', $q$select 1 from public.company_meetings$q$, '断られた'); select pg_temp.try('ログインなし：名刺', $q$select 1 from public.company_contacts$q$, '断られた');
 reset role;
+insert into out(k,v) select '名刺の表：ログインなしの権限が無い・表を空にする権限が無い', case when not exists (select 1 from information_schema.role_table_grants where table_name = 'company_contacts' and (grantee = 'anon' or (grantee = 'authenticated' and privilege_type in ('TRUNCATE', 'TRIGGER', 'REFERENCES')))) then 'OK' else 'NG' end;
 delete from public.projects where id = 'zz45'; delete from public.companies where id = 'zzc45'; delete from public.students where id = 'zzs1'; delete from public.members where email like 'zz-%@example.invalid';
 insert into out(k,v) select '片づけ（企業を消すと、概要も名刺も消える）', case when not exists (select 1 from public.company_profiles where company_id = 'zzc45') and not exists (select 1 from public.company_contacts where company_id = 'zzc45') and not exists (select 1 from public.company_meetings where project_id = 'zz45') then 'OK' else 'NG' end;
 \o
