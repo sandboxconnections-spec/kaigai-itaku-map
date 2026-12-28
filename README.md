@@ -242,6 +242,13 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
 - 30日分の、報告した日・休み・報告がない日・記録の件数・帰国までと、「聞くこと」、1日1文の抜き出しを出す。決まりは `app/student_month.js` だけに書く
 - 文章は作り足さず、報告から抜き出すだけ。AI には送らない。気になる言葉は言葉で拾うだけなので、前後は人が読む
 - 試験：`node supabase/checks/student_month_check.mjs`（12本）、`scripts/smoke.mjs`
+## 面談の記録と型（v44・2026-12-28）
+
+- 「1か月の要約」の下に「面談の記録」を置く。聞いたこと・次の約束（だれが・何を・いつまでに）・次の面談の日を残し、済んでいない約束は次の「聞くこと」の先頭に出る。決まりは `app/meetings.js` だけに書く
+- **型の中身（見出しと聞くこと）はコードに書かない**。運営が画面の「面談の型」に、1行1つ「見出し：聞くこと」で貼る。直すたびに新しい版として残り、前に残した記録は変わらない。型が入るまでは「聞いたこと」の欄1つ
+- 見えるのは運営（admin）だけ。学生・日本エージェンシーには出ない。連絡先は DB でも断る。体調・病気のことは書かない（画面に注意を出す）。AI には送らない
+- 表が無いあいだは欄が出ない。本番に流す手順（中村さんが承認してから・この順で）：`supabase/checks/v44_prod_status.sql`（読むだけ）→ `supabase/v44_meetings.sql` → もう一度 `v44_prod_status.sql`
+- 試験：`node supabase/checks/meetings_check.mjs`（11本）・`supabase/checks/v44_check.sql`（手元の DB で19項目）・`scripts/smoke.mjs`
 ## 概況報告（インテリジェンスの納品物）の型（2026-12-28・DB の変更なし）
 
 - 「メニュー・インテリジェンス」→「概況報告」。下書き・確かめ・紙の見た目の決まりは `app/overview_report.js` だけに書く

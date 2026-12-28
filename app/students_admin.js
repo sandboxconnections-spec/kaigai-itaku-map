@@ -6,6 +6,7 @@ import { mountNotices } from './notices_admin.js';
 import { curFY, groupByCompany, surveyLabel } from './company_pick.js';
 import { monday, shift, weekDays, weekRows } from './report_week.js';
 import { remindHtml, setupText } from './remind.js';
+import { askFrom, buildMeeting, emptyDraft, formItems, meetingsHtml, parseForm, readDraft } from './meetings.js';
 import { FLOW, monthRange, monthSummary, toText } from './student_month.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -182,6 +183,16 @@ const db = {
     ST.repWk[from] = data;
   },
   // 1か月の要約：開いた学生の、その30日の分だけを読む（表に残っている件数の上限で欠けないように）
+  // 面談の記録（v44）。表が無いあいだは null（欄を出さない）
+  async loadMeetings(sid) {
+    if (ST.ctx.demo) { ST.mtDemo ||= { form: null, rows: [{ id: 'mtD1', student_id: 'stD1', met_on: addDays(-32), answers: [{ h: '聞いたこと', t: 'スーパーの調べ方には慣れた。輸入業者への連絡の取り方が分からず、止まっている（架空の例）' }], actions: [{ who: '学生', what: '輸入業者を3社、一覧にする', due: addDays(-10), done: false }, { who: '運営', what: '問い合わせの文の見本を渡す', due: addDays(-25), done: true }], next_on: addDays(1), created_at: '' }] }; return { form: ST.mtDemo.form, rows: ST.mtDemo.rows.filter((x) => x.student_id === sid) }; }
+    const sb = ST.ctx.sb; const [f, m] = await Promise.all([sb.from('meeting_form').select('id,items').order('id', { ascending: false }).limit(1), sb.from('student_meetings').select('*').eq('student_id', sid).order('met_on', { ascending: false }).limit(60)]);
+    const e = f.error || m.error; if (e) { if (/does not exist|schema cache/.test(e.message)) return null; throw new Error(e.message); }
+    return { form: f.data[0] || null, rows: m.data };
+  },
+  async addMeeting(row) { if (ST.ctx.demo) { ST.mtDemo.rows.push({ ...row, id: 'mtD' + Date.now(), created_at: new Date().toISOString() }); return; } const { error } = await ST.ctx.sb.from('student_meetings').insert(row); if (error) throw new Error(error.message); },
+  async setActions(id, actions) { if (ST.ctx.demo) { ST.mtDemo.rows.find((x) => x.id === id).actions = actions; return; } const { data, error } = await ST.ctx.sb.from('student_meetings').update({ actions }).eq('id', id).select('id'); if (error || !data.length) throw new Error(error?.message || '行が見つからない'); },
+  async addForm(items) { if (ST.ctx.demo) { ST.mtDemo.form = { items }; return; } const { error } = await ST.ctx.sb.from('meeting_form').insert({ items }); if (error) throw new Error(error.message); },
   async loadMonth(sid, from, to) {
     if (ST.ctx.demo) {
       const recs = [['店頭調査', -3, '確認済み', 'rpD2'], ['インタビュー', -6, '未確認', 'rpD2'], ['机上調査', -11, '確認済み', 'rpD1'], ['店頭調査', -12, '差し戻し', 'rpD2']].map(([kind, d, status, plan_item_id]) => ({ student_id: 'stD1', kind, status, plan_item_id, recorded_on: addDays(d) }));
@@ -300,6 +311,7 @@ function showView(v) {
 }
 export function preset(v) { if (VIEWS.some(([k]) => k === v)) ST.view = v; }
 function render() {
+  mtKeep();
   const root = $('#stRoot');
   const pending = ST.subs.filter((x) => x.status === '未確認').length;
   // 見出しの数字：運営の確認を待っているもの
@@ -412,6 +424,23 @@ async function saveRemind(on, hour) {
   paintReports(); const m = document.getElementById('rmMsg'); if (m && err) { m.hidden = false; m.textContent = err; }
 }
 const MN = { sid: '', back: 0, key: '', data: null, err: '' };
+const MT = { sid: '', data: null, open: false, draft: null, formOpen: false, formDraft: null, msg: '' };   // 面談の記録。学生を替えると打ちかけは消える
+const mtSec = () => (MT.sid === MN.sid && MT.data ? meetingsHtml({ ...MT.data, ...MT, today: repToday(MN.sid) }) : MT.sid === MN.sid && MT.msg ? `<p class="note">${esc(MT.msg)}</p>` : '');
+const mtKeep = () => { const b = $('#mtBox'); if (!b || b.dataset.sid !== MT.sid) return; const d = readDraft(b); MT.formOpen = d.formOpen; MT.formDraft = d.formDraft; if (d.draft) MT.draft = d.draft; };
+async function onMeeting(t) {
+  mtKeep(); MT.msg = ''; const sid = MT.sid; const td = repToday(sid);
+  const done = async (ok) => { const d = await db.loadMeetings(sid); if (MT.sid === sid) { MT.data = d; MT.msg = ok; } };
+  t.disabled = true;
+  try {
+    if (t.dataset.mtdone) { const [id, i] = t.dataset.mtdone.split(':'); const m = MT.data.rows.find((x) => x.id === id); await db.setActions(id, m.actions.map((x, k) => (k === Number(i) ? { ...x, done: true } : x))); await done('約束を「済み」にした。'); }
+    else if (t.dataset.mt === 'open') { MT.open = true; MT.draft ||= emptyDraft(td); }
+    else if (t.dataset.mt === 'close') MT.open = false;   // 打ちかけは残し、もう一度開くと続きから書ける
+    else if (t.dataset.mt === 'row') MT.draft.a.push({ who: '学生', what: '', due: '' });
+    else if (t.dataset.mt === 'save') { const { row, err } = buildMeeting(sid, MT.draft, formItems(MT.data.form), td); if (err.length) MT.msg = err.join('。') + '。'; else { await db.addMeeting(row); if (MT.sid === sid) { MT.open = false; MT.draft = null; } await done('面談を残した。'); } }
+    else if (t.dataset.mt === 'form') { const { items, err } = parseForm(MT.formDraft); if (err.length) MT.msg = err.join('。') + '。'; else { await db.addForm(items); MT.formDraft = null; MT.formOpen = false; if (MT.draft) MT.draft.t = []; await done(`型を入れた（${items.length}項目）。次の記録からこの順に並ぶ。`); } }
+  } catch (e) { MT.msg = '残せなかった：' + e.message; }
+  paintReports(false);
+}
 const monthStudents = () => ST.students.filter((s) => s.active !== false).sort((a, b) => co(b.id).length - co(a.id).length);
 const monthNow = () => { const s = stu(MN.sid); const t = repToday(MN.sid); const r = monthRange(t, MN.back); return s && MN.data ? monthSummary({ student: s, ...MN.data, trips: ST.trips, deadlines: ST.deadlines, progress: MN.back ? null : ST.progress.find((x) => x.student_id === s.id) || null, ...r, today: t }) : null; };
 function monthHtml() {
@@ -420,14 +449,17 @@ function monthHtml() {
   const pick = `<div class="mnbar"><label class="f" for="mnSid">学生</label><select id="mnSid">${list.map((s) => `<option value="${esc(s.id)}"${s.id === MN.sid ? ' selected' : ''}>${esc(s.display_name || s.login_no)}${co(s.id).length ? `（${esc(co(s.id).join('・'))}）` : ''}</option>`).join('')}</select><span class="wkbtn"><button type="button" class="btn sm" data-mnb="1">‹ 前の30日</button><button type="button" class="btn sm" data-mnb="-1"${MN.back ? '' : ' disabled'}>次の30日 ›</button></span></div>`;
   if (!m) return `${pick}<p class="empty">${esc(MN.err || '読み込んでいる…')}</p>`;
   const tile = (n, l, sub, bad) => `<div class="mnt${bad ? ' ng' : ''}"><span>${l}</span><b>${n}</b><small>${sub}</small></div>`;
+  const form = MT.sid === MN.sid && MT.data?.form?.items?.length ? MT.data.form.items : null;
+  const ask = [...(MN.back || MT.sid !== MN.sid || !MT.data ? [] : askFrom(MT.data.rows, repToday(MN.sid))), ...m.ask];
   const kinds = Object.entries(m.kinds).map(([k, v]) => `${esc(k)} ${v}`).join('・');
   return `${pick}
    <div class="mnhead"><h3>${esc(m.s.display_name || m.s.login_no)}　${md(m.from)}〜${md(m.to)}</h3><button type="button" class="btn sm primary" data-mncopy>面談のメモに貼る文をコピー</button></div>
    <div class="mntiles">${tile(`${m.rep + m.off}<i>／${m.due}日</i>`, '報告した日', m.due ? `うち休み ${m.off}日` : 'この期間は対象の日がない')}${tile(`${m.miss}<i>日</i>`, '報告がない日', m.gaps.length ? m.gaps.slice(-3).map((g) => (g.n > 1 ? `${md(g.from)}〜${md(g.to)}` : md(g.from))).join('・') : 'なし', m.miss >= 2)}${tile(`${m.total}<i>件</i>`, '調査の記録', kinds || 'この期間はなし', m.rep >= 5 && !m.field)}${tile(m.left == null ? '—' : m.left < 0 ? '帰国済み' : `${m.left}<i>日</i>`, '帰国まで', m.next ? `次の締切 ${md(m.next.due_on)} ${esc(m.next.title)}` : '次の締切なし', m.left != null && m.left >= 0 && m.left <= 30)}</div>
    ${m.wait || m.back || m.loose ? `<p class="note">確認を待っている記録 ${m.wait}件・差し戻し ${m.back}件・課題が付いていない記録 ${m.loose}件</p>` : ''}
-   <div class="mncols"><section><h4>聞くこと</h4><ul class="mnask">${m.ask.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+   <div class="mncols"><section><h4>聞くこと</h4><ul class="mnask">${ask.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
      ${m.worry.length ? `<h4>気になる言葉がある報告</h4><ul class="mnw">${m.worry.map((w) => `<li><b>${md(w.day)}</b>${esc(w.text)}</li>`).join('')}</ul><p class="note">言葉で拾っただけなので、前後は「一覧」で読む。</p>` : ''}</section>
-    <section><h4>面談の進め方（30分）</h4><ol class="mnflow">${FLOW.map(([a, b]) => `<li><b>${esc(a)}</b>${esc(b)}</li>`).join('')}</ol></section></div>
+    <section><h4>${form ? '面談の型' : '面談の進め方（30分・型が決まるまでの案）'}</h4><ol class="mnflow">${(form ? form.map((x) => [x.h, x.q]) : FLOW).map(([a, b]) => `<li><b>${esc(a)}</b>${esc(b)}</li>`).join('')}</ol></section></div>
+   ${mtSec()}
    <h4>報告の抜き出し（1日1文・新しい週から）</h4>
    <div class="mnweeks">${m.weeks.map((w, i) => `<details${i < 2 ? ' open' : ''}><summary>${md(w.from)}〜${md(w.to)}<small>報告 ${w.rep}・休み ${w.off}・なし ${w.miss}</small></summary>${w.lines.length ? `<ul>${w.lines.map((l) => `<li><b>${md(l.day)}</b>${esc(l.text)}</li>`).join('')}</ul>` : '<p class="note">この週の報告はない。</p>'}</details>`).join('')}</div>`;
 }
@@ -435,11 +467,13 @@ async function openMonth(sid = MN.sid, back = MN.back) {
   const list = monthStudents(); if (!list.some((s) => s.id === sid)) sid = list[0]?.id || '';
   MN.sid = sid; MN.back = Math.max(0, back); MN.err = ''; const r = monthRange(repToday(sid), MN.back); const key = `${sid}|${r.from}`;
   if (MN.key !== key) MN.data = null; paintReports(); if (!sid || MN.key === key) return;
+  if (MT.sid !== sid) Object.assign(MT, { sid, data: null, open: false, draft: null, formOpen: false, formDraft: null, msg: '' });
+  try { const g = await db.loadMeetings(sid); if (MT.sid === sid) MT.data = g; } catch (err) { if (MT.sid === sid) MT.msg = '面談の記録を読み込めなかった：' + err.message; }
   try { const d = await db.loadMonth(sid, r.from, r.to); if (MN.sid !== sid || `${sid}|${monthRange(repToday(sid), MN.back).from}` !== key) return; MN.data = d; MN.key = key; } catch (err) { MN.err = '読み込めなかった：' + err.message; }
   if (ST.repMode === 'month') paintReports();
 }
 // 週の表だけを描き直す（ほかの欄の打ちかけの文字を消さない）
-function paintReports() { const el = $('#stRep'); if (el) { el.outerHTML = reportsSec(); wkScroll(); } }
+function paintReports(keep = true) { const el = $('#stRep'); if (el) { if (keep) mtKeep(); el.outerHTML = reportsSec(); wkScroll(); } }
 // スマホでは今日の列が見えるところまで横に動かす
 function wkScroll() { const box = $('.wkwrap'); const th = box?.querySelector('thead th.now'); const first = box?.querySelector('thead th'); if (box && th && box.scrollWidth > box.clientWidth) box.scrollLeft = th.offsetLeft - first.offsetWidth - 4; }
 async function openWeek(from) {
@@ -601,8 +635,9 @@ async function onClick(e) {
     const wk = t.closest('[data-wk]'); if (wk) { await openWeek(wk.dataset.wk === '0' ? curWeek() : shift(ST.repFrom, +wk.dataset.wk)); return; }
     const wc = t.closest('[data-wcell]'); if (wc) { openReport(wc.dataset.wcell); return; }
     const ms = t.closest('[data-msid]'); if (ms) { ST.repMode = 'month'; MN.key = ''; await openMonth(ms.dataset.msid, 0); $('#stRep')?.scrollIntoView({ block: 'start' }); return; }
+    const mt = t.closest('[data-mt],[data-mtdone]'); if (mt) { await onMeeting(mt); return; }
     const mb = t.closest('[data-mnb]'); if (mb) { await openMonth(MN.sid, MN.back + Number(mb.dataset.mnb)); return; }
-    if (t.closest('[data-mncopy]')) { const m = monthNow(); try { await navigator.clipboard.writeText(toText(m, { company: co(m.s.id).join('・') })); t.textContent = 'コピーした'; } catch { t.textContent = 'コピーできなかった'; } return; }
+    if (t.closest('[data-mncopy]')) { const m = monthNow(); if (!MN.back && MT.sid === MN.sid && MT.data) m.ask = [...askFrom(MT.data.rows, repToday(MN.sid)), ...m.ask]; try { await navigator.clipboard.writeText(toText(m, { company: co(m.s.id).join('・') })); t.textContent = 'コピーした'; } catch { t.textContent = 'コピーできなかった'; } return; }
     const ws = t.closest('[data-wsid]'); if (ws) { ST.repMode = 'list'; ST.repSid = ws.dataset.wsid; paintReports(); $('#stRep')?.scrollIntoView({ block: 'start' }); return; }
     if (t.dataset.aud || t.dataset.pho) {
       const box = t.parentElement;
