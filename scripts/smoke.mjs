@@ -108,6 +108,25 @@ for (const role of ["admin", "partner"]) {
   const hc = page.locator("#homeRoot [data-hgo]").first();
   if (await hc.count()) { const to = await hc.getAttribute("data-hgo"); await hc.click(); await settle(page); if (!(await page.locator(`#view${to === "map" ? "Map" : to === "inbox" ? "Inbox" : to[0].toUpperCase() + to.slice(1)}:not([hidden])`).count())) problems.push(`④ ${role}：ホームのカードから ${to} が開かない`); }
   const goTab = async (g, t) => { await page.click(`.nav [data-group="${g}"]`); await settle(page, 300); const b = page.locator(`.nav [data-tab="${t}"]:visible`); if (await b.count()) await b.first().click(); await settle(page); };
+  // 概況報告：下書き → 紙の見本 → 残っている所 → 書き残しがあれば「確認済み」にしない → 作り直しは2回押す
+  await goTab("goods", "intel"); page.here = `④ ${role} › 概況報告`; await page.click('#inRoot [data-inview="report"]'); await settle(page, 300);
+  if (role !== "admin") { if (await page.locator("[data-indraft]").count()) problems.push(`④ ${role} › 概況報告：下書きのボタンが出ている`); }
+  else {
+    const chk = () => page.innerText("#inChk"); const paper = () => page.frameLocator("#inPrev").locator("main");
+    await page.locator("[data-indraft]").first().click(); await page.waitForSelector("#inChk summary", { timeout: 5000 }); await settle(page, 300);
+    if (!/まだ書いていない所 \d+つ/.test(await chk()) || !/長さ：約\dページ（契約は5ページ/.test(await chk())) problems.push(`④ 概況報告：残っている所か長さが出ない「${(await chk()).slice(0, 60)}」`);
+    if (!/タイの概況/.test(await paper().innerText()) || !/店頭の価格/.test(await paper().innerText())) problems.push("④ 概況報告：紙の見本に概況か値札が出ない");
+    if (!/未確認の記録・値札 \d+件は入れていない/.test(await page.innerText("#inMsg"))) problems.push("④ 概況報告：未確認の件数を知らせない");
+    await page.click("#inChk summary"); await page.locator("[data-injump]").first().click(); const sel = await page.$eval("#inRepBody", (b) => b.value.slice(b.selectionStart, b.selectionEnd)); if (!/^［書く：.*］$/.test(sel)) problems.push(`④ 概況報告：押しても、書く所が選ばれない「${sel}」`);
+    if (process.env.SHOT_DIR) await page.locator(".inrep").screenshot({ path: join(process.env.SHOT_DIR, "intel-report.png") });
+    await page.selectOption("#inRepSt", "納品済み"); await page.click("[data-inrepsave]"); await settle(page, 300); if ((await page.inputValue("#inRepSt")) !== "下書き" || !/「下書き」のまま/.test(await page.innerText("#inMsg"))) problems.push("④ 概況報告：書き残しがあるのに納品済みになる");
+    await page.fill("#inRepBody", (await page.inputValue("#inRepBody")).replace(/［(書く|選ぶ)：[^］]*］/g, "見本")); await settle(page, 900); if (!/書く所は全部うまった/.test(await chk())) problems.push("④ 概況報告：全部書いても、うまったと出ない");
+    await page.selectOption("#inRepSt", "確認済み"); await page.click("[data-inrepsave]"); await settle(page, 300); if ((await page.inputValue("#inRepSt")) !== "確認済み") problems.push("④ 概況報告：書き終えても確認済みにできない");
+    await page.locator("[data-indraft]").first().click(); await settle(page, 200); if (/［書く：/.test(await page.inputValue("#inRepBody"))) problems.push("④ 概況報告：1回押しただけで、書いた文が消える");
+    const [pop] = await Promise.all([page.waitForEvent("popup"), page.click("[data-inprint]")]); await pop.waitForSelector("main h1"); if (!/概況報告/.test(await pop.innerText("main"))) problems.push("④ 概況報告：印刷の画面が空"); await pop.close();
+    await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 500); const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (ov > 1) problems.push(`④ 概況報告 › スマホ：横にはみ出す ${ov}px`);
+    if (process.env.SHOT_DIR) await page.locator(".inrep").screenshot({ path: join(process.env.SHOT_DIR, "intel-report-sp.png") }); await page.setViewportSize({ width: 1366, height: 900 }); await settle(page, 200);
+  }
   // EC（admin だけ）：3つの表示と、デモの AI（文言の案・出品項目の下書き）を押す
   if (role === "admin") {
     page.here = "④ admin › EC";
@@ -180,6 +199,14 @@ for (const role of ["admin", "partner"]) {
     await page.locator("#dSurvey [data-svclose]").first().click(); await settle(page, 200); opened += 4;
     page.here = "④ admin › 学生の切り替え";
     await goTab("stu", "students");
+    // 1か月の要約（面談の準備）：週の表から開き、学生・期間を替え、貼る文を作る
+    { const h = page.here; page.here = "④ admin › 学生 › 1か月の要約"; await settle(page, 300); await page.locator("[data-msid]").first().click(); await page.waitForSelector(".mntiles", { timeout: 5000 });
+      const tx = await page.innerText("#stRep"); for (const w of ["報告した日", "報告がない日", "聞くこと", "面談の進め方", "報告の抜き出し"]) if (!tx.includes(w)) problems.push(`${page.here}：「${w}」が出ない`);
+      if (process.env.SHOT_DIR) await page.locator("#stRep").screenshot({ path: join(process.env.SHOT_DIR, "month-summary.png") });
+      await page.click('[data-mnb="1"]'); await settle(page, 300); if (await page.locator('[data-mnb="-1"]').isDisabled()) problems.push(`${page.here}：前の30日へ移れない`); await page.click('[data-mnb="-1"]'); await settle(page, 200);
+      await page.selectOption("#mnSid", "stD2"); await settle(page, 300); if (!/学生B/.test(await page.innerText(".mnhead")) || !/報告がない。何があったか/.test(await page.innerText(".mnask"))) problems.push(`${page.here}：学生Bの、続けて報告がない日が「聞くこと」に出ない`);
+      const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 300); const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 1) problems.push(`${page.here}：スマホで横にはみ出す ${over}px`); if (process.env.SHOT_DIR) await page.locator("#stRep").screenshot({ path: join(process.env.SHOT_DIR, "month-summary-sp.png") }); await page.setViewportSize(vp);
+      await page.click('[data-repmode="week"]'); await settle(page, 300); opened += 2; page.here = h; }
     // 毎朝の活動報告：週の表（縦に学生・横に曜日）
     { page.here = "④ admin › 学生 › 週の表"; await settle(page, 300);
       if ((await page.locator(".wktable thead th").count()) !== 8) problems.push(`${page.here}：7日分の列が出ない`); if ((await page.locator(".wktable tbody tr").count()) < 2) problems.push(`${page.here}：学生の行が足りない`);

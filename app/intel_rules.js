@@ -2,7 +2,7 @@
 //   納品の予定：メニューの中身から1年分を作る（年n回は1年をn等分した区切りの前日・m か月ごとは m か月ごとの前日）
 //   有事対応：上限は「月ごと」（その月の時間）か「年間」（上限×12 を1年でまとめて使う）。契約ごとに切り替える
 //   実費：別に請求する。請求した日が無いものを「未請求」として合計する
-//   概況報告の下書き：調査の記録・業界の概況・確認済みのAIの下調べ・有事対応・ヒアリングから Markdown を作る（人が直して納品）
+//   概況報告の下書きは overview_report.js
 // 日付はすべて 'YYYY-MM-DD'（日本時間の日付）で扱う
 
 export const KINDS = ['アドバイス', '報告', 'ヒアリング', '講演会', '視察ミッション', 'その他'];
@@ -108,48 +108,5 @@ export function reportPeriod(contract, dels, del) {
   const from = i > 0 ? addDays(reps[i - 1].due_on, 1) : contract.starts_on;
   return [from, del?.due_on || oneYear(contract.starts_on)];
 }
-export const pagesOf = (label) => Number((String(label || '').match(/(\d+)\s*ページ/) || [])[1] || 0);
-
-// 概況報告の下書き（Markdown）。人が直して納品する
-//   briefs：確認済みのAIの下調べを {country, subject, text} にしたもの（出典つきの文）
-export function reportDraft({ contract, project, menu, period, records = [], overviews = [], briefs = [], obs = [], logs = [], dels = [], del = null }) {
-  const [from, to] = period; const inP = (d) => d && d.slice(0, 10) >= from && d.slice(0, 10) <= to;
-  const cs = contract.countries?.length ? contract.countries : [project?.country].filter(Boolean);
-  const L = [];
-  const company = project?.client_name || '（企業名）';
-  L.push(`# ${company} 様　概況報告（${from} 〜 ${to}）`, '');
-  L.push(`- メニュー：${menu?.name || ''}`, `- 作成：まるごと海外事業部（SandBoxConnections × 日本エージェンシー）`, '- 状態：下書き（数字・出典を確かめてから納品する）', '');
-  L.push('## 1. 要約（3行）', '- （この期間でいちばん大きな変化を1行で）', '- （御社のサプライチェーンへの影響を1行で）', '- （おすすめの打ち手を1行で）', '');
-  L.push('## 2. 見ている国と品目', `- 国：${cs.join('・') || '（未設定）'}`, `- 品目・仕入先・取引先：${contract.watch_items || '（未設定）'}`, '');
-  L.push('## 3. 国ごとの概況');
-  for (const c of cs) {
-    L.push('', `### ${c}`);
-    const ov = overviews.filter((o) => o.country === c);
-    if (ov.length) for (const o of ov.slice(0, 4)) L.push(`- 業界の概況（${o.industry || o.market || '全体'}）：${firstLine(o.body) || '（本文なし）'}${o.source ? `（出典：${o.source}）` : ''}`);
-    const bf = briefs.filter((b) => b.country === c);
-    for (const b of bf.slice(0, 3)) L.push(`- AIの下調べ（確認済み）${b.subject ? `｜${b.subject}` : ''}：`, ...b.text.split('\n').map((x) => x.trim()).filter((x) => /^[-・]/.test(x)).slice(0, 6).map((x) => '  ' + x.replace(/^[・]/, '-')));
-    const rs = records.filter((r) => r.country === c && r.status !== '差し戻し' && inP(r.recorded_on || r.created_at));
-    for (const r of rs.slice(0, 5)) L.push(`- 現地で分かったこと（${(r.recorded_on || r.created_at || '').slice(0, 10)}・${r.place || r.city || ''}）：${r.findings}`);
-    const ob = obs.filter((o) => o.country === c && o.price != null && inP(o.captured_at || o.created_at));
-    if (ob.length) L.push(`- 店頭の価格：${ob.slice(0, 5).map((o) => `${o.product_name} ${o.price}${o.currency || ''}（${o.store || o.city || ''}）`).join('／')}`);
-    if (!ov.length && !bf.length && !rs.length && !ob.length) L.push('- （この国の材料がまだない。業界の概況を足すか、AIの下調べをする）');
-  }
-  L.push('');
-  const lg = logs.filter((l) => l.contract_id === contract.id && inP(l.worked_on)).sort((a, b) => a.worked_on.localeCompare(b.worked_on));
-  L.push('## 4. この期間の有事対応');
-  if (lg.length) {
-    L.push('', '| 日 | 時間 | 中身 |', '|:--|--:|:--|', ...lg.map((l) => `| ${l.worked_on} | ${l.hours} | ${l.what.replace(/\|/g, '／')} |`));
-    L.push('', `- 合計 ${Math.round(lg.reduce((t, l) => t + Number(l.hours), 0) * 10) / 10} 時間（上限：${contract.crisis_cap_mode === '年間' ? `年${contract.crisis_cap_hours * 12}時間` : `月${contract.crisis_cap_hours}時間`}）`);
-  } else L.push('- この期間はなし');
-  L.push('');
-  const hs = dels.filter((d) => ['ヒアリング', 'アドバイス', '講演会', '視察ミッション'].includes(d.kind) && d.done_on && inP(d.done_on));
-  L.push('## 5. ヒアリング・アドバイスで分かったこと');
-  if (hs.length) for (const d of hs) L.push(`- ${d.done_on} ${d.label}：${d.note || '（要点を書く）'}`); else L.push('- この期間はなし');
-  L.push('');
-  const pages = pagesOf(del?.label);
-  L.push(`## 6. 個別レポート${pages ? `（${pages}ページ）` : ''}`, '- 御社のサプライチェーンへの影響：（調達品目・仕入先の国ごとに）', '- 起こりうること（3か月・1年）：', '- 打ち手の候補（代わりの仕入先・在庫・契約・保険）：', '');
-  L.push('## 7. 次の期間に見ること', '- ', '');
-  L.push('---', '出典は各行のとおり。AIの下調べは人が出典を開いて確かめたもの（確認済み）だけを使っている。');
-  return L.join('\n');
-}
-const firstLine = (s) => String(s || '').split(/\n|。/).map((x) => x.trim()).filter(Boolean)[0]?.slice(0, 160) || '';
+// 概況報告の下書き・確かめ・紙の見た目は overview_report.js
+export { pagesOf } from './overview_report.js';
