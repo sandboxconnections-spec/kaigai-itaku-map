@@ -7,6 +7,7 @@
 // 計算は intel_rules.js だけで行う
 import { esc } from './worldmap.js';
 import * as R from './intel_rules.js';
+import * as O from './overview_report.js';
 import { DEMO_MENU, setMenuCache } from './menu_store.js';
 import { pickerHtml } from './company_pick.js';
 
@@ -188,31 +189,6 @@ function crisisView() {
 }
 
 // ---- Markdown を画面に（見出し・箇条書き・表だけ） ----
-function md2html(md) {
-  const out = []; let list = 0; let table = null;
-  const close = () => { while (list > 0) { out.push('</ul>'); list--; } if (table) { out.push(`<table class="intab">${table.join('')}</table>`); table = null; } };
-  for (const raw of String(md || '').split('\n')) {
-    const line = raw.replace(/\s+$/, '');
-    if (/^\|/.test(line)) {
-      if (list) { while (list > 0) { out.push('</ul>'); list--; } }
-      if (/^\|\s*:?-/.test(line)) continue;
-      const cells = line.replace(/^\||\|$/g, '').split('|').map((x) => esc(x.trim()));
-      if (!table) table = [`<thead><tr>${cells.map((x) => `<th>${x}</th>`).join('')}</tr></thead>`]; else table.push(`<tr>${cells.map((x, i) => `<td${i === 1 ? ' class="num"' : ''}>${x}</td>`).join('')}</tr>`);
-      continue;
-    }
-    if (table) { out.push(`<table class="intab">${table.join('')}</table>`); table = null; }
-    const m = line.match(/^(\s*)[-・]\s+(.*)$/);
-    if (m) { const depth = m[1].length >= 2 ? 2 : 1; while (list < depth) { out.push('<ul>'); list++; } while (list > depth) { out.push('</ul>'); list--; } out.push(`<li>${esc(m[2])}</li>`); continue; }
-    close();
-    if (!line.trim()) continue;
-    const h = line.match(/^(#{1,4})\s+(.*)$/);
-    if (h) out.push(`<h${Math.min(6, h[1].length + 2)}>${esc(h[2])}</h${Math.min(6, h[1].length + 2)}>`);
-    else if (/^---+$/.test(line)) out.push('<hr>');
-    else out.push(`<p>${esc(line)}</p>`);
-  }
-  close();
-  return out.join('');
-}
 function reportView() {
   const c = curCon(); if (!c) return `<section class="insec"><h2 class="sech">概況報告</h2>${pickBar('report')}</section>`;
   const ds = delsOf(c.id); const reps = ds.filter((d) => d.kind === '報告');
@@ -220,13 +196,14 @@ function reportView() {
   const cur = rs.find((r) => r.id === I.rid) || rs[0] || null;
   return `<section class="insec"><h2 class="sech">概況報告（下書きから納品まで）</h2>
     ${pickBar('report')}
-    <p class="note">下書きは、この企業の<b>調査の記録・店頭の価格・業界の概況・確認済みのAIの下調べ・有事対応・ヒアリングの要点</b>から作る（期間の中のものだけ）。数字と出典を人が確かめ、「確認済み」→「納品済み」にする。AIの下調べは確認済みのものだけを使う。</p>
+    <p class="note">下書きは、この企業の<b>調査の記録・店頭の価格・業界の概況・確認済みのAIの下調べ・有事対応・ヒアリングの要点</b>から作る（期間の中のものだけ）。使うのは確認済みの記録・値札・下調べだけ。黄色の［書く：…］を人が埋めて、「確認済み」→「納品済み」にする。</p>
     ${reps.length ? `<div class="tscroll"><table class="intab"><thead><tr><th>報告</th><th>期間</th><th>期限</th><th>下書き</th>${W() ? '<th></th>' : ''}</tr></thead><tbody>
     ${reps.map((d) => { const [f, t] = R.reportPeriod(c, ds, d); const r = rs.find((x) => x.deliverable_id === d.id); return `<tr><td>${esc(d.label)}</td><td class="num">${esc(f)} 〜 ${esc(t)}</td><td class="num">${esc(d.due_on)}${d.done_on ? `<small>（済み ${esc(d.done_on)}）</small>` : ''}</td><td>${r ? `<button class="btn sm" data-inrep="${esc(r.id)}">${esc(r.status)}を開く</button>` : '—'}</td>${W() ? `<td><button class="btn sm${r ? ' ghost' : ''}" data-indraft="${esc(d.id)}">${r ? '作り直す' : '下書きを作る'}</button></td>` : ''}</tr>`; }).join('')}
     </tbody></table></div>` : '<p class="note">報告の予定がまだない（「契約と納品の予定」で予定を作る）。</p>'}
     ${W() ? `<p class="row"><button class="btn sm" data-inbrief="${esc(c.id)}">AIで国の概況を下調べ（出典つき・確認してから使う）</button></p>` : ''}
-    ${cur ? `<div class="inrep"><div class="inrepbar"><b>${esc(cur.title)}</b>${W() ? `<select id="inRepSt" aria-label="状態">${opts(['下書き', '確認済み', '納品済み'], cur.status)}</select><button class="btn sm primary" data-inrepsave="${esc(cur.id)}">保存</button>` : `<span class="instat">${esc(cur.status)}</span>`}<button class="btn sm" data-incopy="${esc(cur.id)}">文をコピー</button><button class="btn sm" data-inmd="${esc(cur.id)}">Markdownで保存</button></div>
-      <div class="inrepcols">${W() ? `<textarea id="inRepBody" rows="24" maxlength="20000" aria-label="報告の本文（Markdown）">${esc(cur.body)}</textarea>` : ''}<div class="inprev" id="inPrev">${md2html(cur.body)}</div></div></div>` : ''}
+    ${cur ? `<div class="inrep"><div class="inrepbar"><b>${esc(cur.title)}</b>${W() ? `<select id="inRepSt" aria-label="状態">${opts(['下書き', '確認済み', '納品済み'], cur.status)}</select><button class="btn sm primary" data-inrepsave="${esc(cur.id)}">保存</button>` : `<span class="instat">${esc(cur.status)}</span>`}<button class="btn sm" data-inprint="${esc(cur.id)}">印刷・PDFにする</button><button class="btn sm" data-incopy="${esc(cur.id)}">文をコピー</button><button class="btn sm" data-inmd="${esc(cur.id)}">Markdownで保存</button></div>
+      ${W() ? '<div id="inChk" class="inchk" aria-live="polite"></div>' : ''}
+      <div class="inrepcols">${W() ? `<textarea id="inRepBody" rows="24" maxlength="20000" aria-label="報告の本文（Markdown）">${esc(cur.body)}</textarea>` : ''}<iframe class="inpaper" id="inPrev" title="概況報告の見本（紙の見た目）" sandbox="allow-same-origin"></iframe></div></div>` : ''}
   </section>`;
 }
 
@@ -237,8 +214,7 @@ function render() {
     <nav class="inviews" aria-label="表示の切り替え">${VIEWS.map(([k, l]) => `<button type="button" class="chip" data-inview="${k}" aria-pressed="${I.view === k}">${l}</button>`).join('')}</nav>
     <p class="note" id="inMsg" role="status">${esc(I.msg)}</p>
     ${I.view === 'menu' ? menuView() : I.view === 'contracts' ? contractsView() : I.view === 'crisis' ? crisisView() : reportView()}`;
-  const prev = $('#inPrev'); const body = $('#inRepBody');
-  if (body && prev) body.addEventListener('input', () => { prev.innerHTML = md2html(body.value); });
+  const body = $('#inRepBody'); if ($('#inPrev')) { paper(); let t = 0; body?.addEventListener('input', () => { clearTimeout(t); t = setTimeout(paper, 350); }); }
 }
 
 /* ---------- ダイアログ ---------- */
@@ -353,30 +329,60 @@ function openAddDel(cid) {
 }
 
 /* ---------- 概況報告の下書き ---------- */
+const curRep = () => I.reports.find((r) => r.id === $('[data-inprint]')?.dataset.inprint) || null;
+// 紙の見本・長さ・残っていることを出し直す
+let paperNo = 0;
+async function paper() {
+  const r = curRep(); const f = $('#inPrev'); if (!r || !f) return; const no = ++paperNo; const md = $('#inRepBody')?.value ?? r.body;
+  const top = f.contentWindow?.scrollY || 0; f.onload = () => f.contentWindow?.scrollTo(0, top); f.srcdoc = O.toDoc(md, r.title);
+  const box = $('#inChk'); if (!box) return;
+  const del = I.dels.find((d) => d.id === r.deliverable_id); const lim = O.pagesOf(del?.label); const n = await pageCount(md); if (no !== paperNo || !$('#inChk')) return;
+  const c = O.overviewCheck(md); const over = lim && n > lim;
+  const g = c.todo.length;
+  box.innerHTML = `<p class="inlen${over ? ' over' : ''}">長さ：約${n}ページ${lim ? `（契約は${lim}ページ${over ? '。文を短くする' : ''}）` : ''}</p>
+    ${g ? `<details${box.dataset.open === '1' ? ' open' : ''}><summary>まだ書いていない所 ${g}つ</summary><div class="injumps">${O.todoBySection(md).map((x) => `<button type="button" class="chip" data-injump="${x.at}" data-inlen="${x.len}">${esc(x.name)} <b>${x.n}</b></button>`).join('')}</div></details>` : '<p class="ok">書く所は全部うまった</p>'}
+    ${c.warn.length ? `<ul class="inwarn">${c.warn.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`;
+  const dt = $('details', box); if (dt) dt.addEventListener('toggle', () => { box.dataset.open = dt.open ? '1' : ''; });
+}
+// 紙の幅で組んで、何ページになるかを数える（目安）
+function pageCount(md) {
+  return new Promise((ok) => { const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-same-origin'); f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1; f.style.cssText = `position:fixed;left:-9999px;top:0;width:${O.PAGE_W}px;height:100px;border:0`;
+    f.onload = () => { const bs = [...(f.contentDocument?.querySelector('main')?.children || [])].map((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, tag: e.tagName }; }); f.remove(); ok(O.countPages(bs, O.PAGE_H)); };
+    f.srcdoc = O.toDoc(md, '', '@media screen{main{padding:0}}'); document.body.appendChild(f); });
+}
+function printReport(r) {
+  const w = window.open('', '_blank'); if (!w) { flash('印刷の画面を開けなかった（ポップアップの許可を確かめてください）'); return; }
+  w.document.open(); w.document.write(O.toDoc($('#inRepBody')?.value ?? r.body, r.title)); w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+}
 async function materials(c) {
   const p = projOf(c.project_id); const cs = c.countries?.length ? c.countries : [p?.country].filter(Boolean);
   if (I.ctx.demo) return { records: I.records.filter((r) => r.project_id === c.project_id), overviews: I.overviews.filter((o) => cs.includes(o.country)), obs: I.obs.filter((o) => o.project_id === c.project_id), briefs: [] };
   const sb = I.ctx.sb;
   const [r, o, b, ob] = await Promise.all([
     sb.from('research_records').select('country,city,place,findings,status,recorded_on,created_at').eq('project_id', c.project_id).order('recorded_on', { ascending: false }).limit(200),
-    cs.length ? sb.from('market_overviews').select('country,industry,market,body,source').in('country', cs).limit(50) : Promise.resolve({ data: [] }),
+    cs.length ? sb.from('market_overviews').select('country,industry,market,body,source,level,project_id').in('country', cs).limit(200) : Promise.resolve({ data: [] }),
     sb.from('research_briefs').select('id,project_id,topic_kind,country,subject,body,status,created_at').eq('project_id', c.project_id).eq('status', '確認済み'),
     sb.from('field_observations').select('product_name,store,city,country,price,currency,captured_at,created_at,review_status').eq('project_id', c.project_id).limit(500),
   ]);
   let briefs = [];
   if (b.data?.length) { const { plainText } = await import('./brief.js'); briefs = b.data.map((x) => ({ country: x.country, subject: x.subject, text: plainText(x) })); }
-  return { records: r.data || [], overviews: o.data || [], obs: (ob.data || []).filter((x) => x.review_status !== '差し戻し'), briefs };
+  return { records: r.data || [], overviews: o.data || [], obs: ob.data || [], briefs };
 }
 async function makeDraft(delId) {
   const del = I.dels.find((x) => x.id === delId); const c = conOf(del.contract_id); const ds = delsOf(c.id);
   flash('下書きを作っています…');
   try {
     const mt = await materials(c);
-    const body = R.reportDraft({ contract: c, project: projOf(c.project_id), menu: menuOf(c.menu_id), period: R.reportPeriod(c, ds, del), del, dels: ds, logs: I.logs, ...mt });
+    // 前の報告（この契約で、期限が1つ前のもの）の見立てを「前回からの変化」に入れる
+    const before = ds.filter((d) => d.kind === '報告' && d.due_on < del.due_on).sort((a, b) => b.due_on.localeCompare(a.due_on)).map((d) => I.reports.find((r) => r.deliverable_id === d.id)).find(Boolean);
+    const body = O.overviewDraft({ prev: before?.body || '', today: T(), contract: c, project: projOf(c.project_id), menu: menuOf(c.menu_id), period: R.reportPeriod(c, ds, del), del, dels: ds, logs: I.logs, ...mt });
     const old = I.reports.find((r) => r.deliverable_id === delId);
     const saved = await save('intel_reports', 'reports', { ...(old ? { id: old.id } : {}), contract_id: c.id, deliverable_id: delId, title: `${nameOf(c)}｜${del.label}`.slice(0, 80), body, status: '下書き', updated_by: I.ctx.email(), updated_at: new Date().toISOString() });
-    I.rid = saved.id; flash('下書きを作った。数字と出典を確かめて直す'); render();
-    document.getElementById('inRepBody')?.scrollIntoView({ block: 'start' });
+    I.rid = saved.id; render();
+    const [f, t] = R.reportPeriod(c, ds, del); const inP = (d) => { const x = String(d || '').slice(0, 10); return x >= f && x <= t; };
+    const un = mt.records.filter((r) => r.status === '未確認' && inP(r.recorded_on || r.created_at)).length + mt.obs.filter((o) => o.review_status === '未確認' && inP(o.captured_at || o.created_at)).length;
+    flash(`下書きを作った。黄色の所を書いて仕上げる${un ? `（未確認の記録・値札 ${un}件は入れていない。先に「参加企業」で確認すると使える）` : ''}`);
+    $('.inrep')?.scrollIntoView({ block: 'start' });
   } catch (err) { flash('下書きを作れなかった：' + err.message); }
 }
 function download(name, text, type) {
@@ -409,10 +415,17 @@ function wire() {
       try { for (const l of rows) await save('intel_crisis_logs', 'logs', { id: l.id, billed_on: T() }); flash(`${rows.length}件を「請求した」にした（${T()}）`); render(); } catch (err) { flash(err.message); }
       return;
     }
-    if ((x = t('[data-indraft]'))) { await makeDraft(x.dataset.indraft); return; }
+    if ((x = t('[data-indraft]'))) {
+      // 作り直すと、人が直した文が消える。もう一度押すまで作り直さない
+      if (I.reports.some((r) => r.deliverable_id === x.dataset.indraft) && x.dataset.sure !== '1') { x.dataset.sure = '1'; x.textContent = 'もう一度押すと、書いた文を消して作り直す'; return; }
+      await makeDraft(x.dataset.indraft); return;
+    }
+    if ((x = t('[data-inprint]'))) { printReport(curRep()); return; }
+    if ((x = t('[data-injump]'))) { const b = $('#inRepBody'); const at = +x.dataset.injump; b.focus(); b.setSelectionRange(at, at + +x.dataset.inlen); b.scrollTop = Math.max(0, b.value.slice(0, at).split('\n').length * 22 - 120); return; }
     if ((x = t('[data-inrep]'))) { I.rid = x.dataset.inrep; render(); return; }
     if ((x = t('[data-inrepsave]'))) {
-      try { await save('intel_reports', 'reports', { id: x.dataset.inrepsave, body: $('#inRepBody').value, status: $('#inRepSt').value, updated_by: I.ctx.email(), updated_at: new Date().toISOString() }); I.rid = x.dataset.inrepsave; flash('報告を保存した'); render(); } catch (err) { flash('保存できなかった：' + err.message); }
+      const md = $('#inRepBody').value; const left = O.overviewCheck(md).todo.length; const want = $('#inRepSt').value; const st = left && want !== '下書き' ? '下書き' : want;
+      try { await save('intel_reports', 'reports', { id: x.dataset.inrepsave, body: md, status: st, updated_by: I.ctx.email(), updated_at: new Date().toISOString() }); I.rid = x.dataset.inrepsave; flash(st !== want ? `文は保存した。まだ書いていない所が ${left}つあるので「下書き」のまま` : '報告を保存した'); render(); } catch (err) { flash('保存できなかった：' + err.message); }
       return;
     }
     if ((x = t('[data-incopy]'))) { const r = I.reports.find((y) => y.id === x.dataset.incopy); const text = $('#inRepBody')?.value ?? r.body; try { await navigator.clipboard.writeText(text); flash('文をコピーした'); } catch { flash('コピーできなかった（本文を選んでコピーしてください）'); } return; }
@@ -441,4 +454,3 @@ export async function show(ctx) {
   try { await load(); } catch (err) { if (root) root.innerHTML = `<p class="note">読み込めなかった：${esc(err.message)}</p>`; return; }
   render();
 }
-export const _test = { md2html };

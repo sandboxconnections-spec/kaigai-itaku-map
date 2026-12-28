@@ -1,7 +1,7 @@
 // インテリジェンスの計算（app/intel_rules.js）の確かめ：deno test supabase/checks/intel_rules_check.ts
 // 外部の取り込みなしで比べる（ネットにつながらない環境でも動く）
 const assertEquals = (a: unknown, b: unknown) => { const x = JSON.stringify(a), y = JSON.stringify(b); if (x !== y) throw new Error(`違う\n 実際：${x}\n 期待：${y}`); };
-import { addMonths, oneYear, schedule, progress, crisisUsage, expenses, expenseCsv, revenue, reportPeriod, reportDraft, annualYen, itemTimes, pagesOf } from "../../app/intel_rules.js";
+import { addMonths, oneYear, schedule, progress, crisisUsage, expenses, expenseCsv, revenue, reportPeriod, annualYen, itemTimes, pagesOf } from "../../app/intel_rules.js";
 
 const ITEMS30 = [
   { kind: "アドバイス", label: "松島先生のアドバイス", per_year: 1 },
@@ -71,23 +71,7 @@ Deno.test("売上・年額・回数の言葉・ページ数", () => {
   assertEquals(pagesOf("概況報告＋個別レポート（5ページ）（1/2）"), 5);
 });
 
-Deno.test("概況報告の下書き：期間の中の材料だけ・国ごと・有事対応の表", () => {
-  const dels = [{ id: "r1", kind: "報告", label: "概況報告＋個別レポート（2ページ）（1/2）", due_on: "2027-07-30" }, { id: "r2", kind: "報告", label: "（2/2）", due_on: "2028-01-30" }, { id: "h1", kind: "ヒアリング", label: "ヒアリング（1/4）", due_on: "2027-04-30", done_on: "2027-04-20", note: "港の混雑が心配" }];
+Deno.test("概況報告の期間：前の報告の翌日から（下書きの試験は overview_report_check.mjs）", () => {
+  const dels = [{ id: "r1", kind: "報告", label: "（1/2）", due_on: "2027-07-30" }, { id: "r2", kind: "報告", label: "（2/2）", due_on: "2028-01-30" }];
   assertEquals(reportPeriod(C, dels, dels[1]), ["2027-07-31", "2028-01-30"]);
-  // deno-lint-ignore no-explicit-any
-  const md = reportDraft(({
-    contract: C, project: { client_name: "見本食品（架空）", country: "タイ" }, menu: { name: "インテリジェンス 月10万円" }, period: reportPeriod(C, dels, dels[0]), del: dels[0], dels,
-    records: [{ country: "タイ", recorded_on: "2027-03-01", place: "店頭", findings: "減塩の棚が広がった", status: "確認済み" }, { country: "タイ", recorded_on: "2026-01-01", findings: "期間の外", status: "確認済み" }],
-    overviews: [{ country: "タイ", industry: "調味料", body: "都市部で伸びている。2行目", source: "見本の統計" }],
-    briefs: [{ country: "タイ", subject: "物流", text: "【概況ブリーフ】\n\n## 要点\n- 港のストが続く[1]\n\n出典\n[1] x" }],
-    logs: [{ contract_id: "ic1", worked_on: "2027-05-01", hours: 4.5, what: "代わりの港を提案" }],
-  }) as any);
-  assertEquals(md.includes("# 見本食品（架空） 様　概況報告（2027-01-31 〜 2027-07-30）"), true);
-  assertEquals(md.includes("減塩の棚が広がった"), true);
-  assertEquals(md.includes("期間の外"), false);
-  assertEquals(md.includes("- 業界の概況（調味料）：都市部で伸びている（出典：見本の統計）"), true);
-  assertEquals(md.includes("  - 港のストが続く[1]"), true);
-  assertEquals(md.includes("| 2027-05-01 | 4.5 | 代わりの港を提案 |"), true);
-  assertEquals(md.includes("2027-04-20 ヒアリング（1/4）：港の混雑が心配"), true);
-  assertEquals(md.includes("## 6. 個別レポート（2ページ）"), true);
 });
