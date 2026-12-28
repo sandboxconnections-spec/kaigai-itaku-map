@@ -53,7 +53,7 @@ export const FLOW = [['はじめの10分', '学生が話す。この1か月で�
 // 面談のメモに貼る文
 export function toText(m, { company = '' } = {}) {
   const L = [`${m.s.display_name || '（表示名なし）'}｜面談の準備（${md(m.from)}〜${md(m.to)}）`]; if (company) L.push(`担当企業：${company}`);
-  L.push(`報告：${m.rep + m.off}／${m.due}日（休み ${m.off}日・報告なし ${m.miss}日）`, `記録：${m.total}件${Object.keys(m.kinds).length ? `（${Object.entries(m.kinds).map(([k, v]) => `${k} ${v}`).join('・')}）` : ''}`);
+  L.push(`報告：${m.rep + m.off}／${m.due}日（うち休み ${m.off}日・報告なし ${m.miss}日）`, `記録：${m.total}件${Object.keys(m.kinds).length ? `（${Object.entries(m.kinds).map(([k, v]) => `${k} ${v}`).join('・')}）` : ''}`);
   if (m.left != null && m.left >= 0) L.push(`帰国まで：あと${m.left}日`);
   L.push('', '【聞くこと】', ...m.ask.map((x) => `・${x}`)); if (m.worry.length) L.push('', '【気になる言葉がある報告】', ...m.worry.map((w) => `・${md(w.day)} ${w.text}`));
   L.push('', '【面談で決めたこと】', '・だれが：', '・何を：', '・いつまでに：', '・次の面談の日：');
