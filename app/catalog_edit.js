@@ -252,7 +252,7 @@ export async function openCompany(id) {
   let contact = null;
   if (internal && CO.v10) {
     if (ctx().demo) contact = (CO.contacts || []).find((x) => x.company_id === id) || null;
-    else { const r = await ctx().sb.from('company_contacts').select('*').eq('company_id', id).limit(1); contact = r.data?.[0] || null; }
+    else { const r = await ctx().sb.from('company_contacts').select('*').eq('company_id', id).order('created_at').limit(1); contact = r.data?.[0] || null; }
   }
   const k = contact || {};
   const d = dialog('dCompany', '企業の編集');
@@ -273,7 +273,7 @@ export async function openCompany(id) {
     ${f('order_contact', '発注の担当窓口', 'maxlength="120" placeholder="部署名など（人の名前・電話番号は下の担当者へ）"')}` : ''}
     <div class="wide"><label class="chk"><input type="checkbox" id="ce_verified"${c.verified ? ' checked' : ''}> 確認済み（現地調査で自動で追加した企業は、確かめたら付ける）</label></div>
    </div>
-   ${internal && CO.v10 ? `<h3 class="dsec">担当者の連絡先 <span class="cnt">SandBoxConnections だけが見る</span></h3>
+   ${internal && CO.v10 ? `<h3 class="dsec">担当者の連絡先 <span class="cnt">SandBoxConnections だけが見る</span></h3><p class="note">ここに出るのは1人目だけ。2人目からは「参加企業」の企業の画面の「名刺」で足す。</p>
    <div class="form">${cf('contact_name', '担当者の名前')}${cf('title', '役職')}${cf('tel', '電話', 'tel')}${cf('mobile', '携帯', 'tel')}${cf('email', 'メール', 'email')}${cf('fax', 'FAX', 'tel')}</div>` : ''}
    <p class="note" id="ceMsg" role="status"></p>
    <div class="row dfoot"><button class="btn primary" value="save">保存する</button>${internal ? '<button type="button" class="btn ghost" id="ceDel">この企業を削除</button>' : ''}</div>

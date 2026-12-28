@@ -16,6 +16,8 @@ import { suggestPlan, isField, overlaps, overlapGroups } from './plan_match.js';
 import { openBulk } from './bulk_plan.js';
 import { openMerge } from './plan_merge.js';
 import { nextSteps } from './next_step.js';
+import { checkProfile, cleanProfile, fromForm, kindBars, profileForm, readForm as readProfForm, sheetDoc, sheetHtml, SHEET_CSS, fitZoom } from './company_sheet.js';
+import { agendaItems, agendaText, buildMeet, meetSection, movedWith, nextMeet, openDec, overdue, readRun, runHtml } from './meets.js';
 import { askText, gateFrom, intakeState, intakeSummary, openIntake } from './intake.js';
 import { askCount, noteFor, titleOf, unitOf, likeItem } from './assign_text.js';
 import { TYPES, TYPE_IDS, FRAME, GATE, GATE_TASKS, typeOf, suggest } from './mkt_types.js';
@@ -76,7 +78,7 @@ const NEXTS = ['', 'なし', '展示会パッケージ', 'アリババ掲載', '
 const NEXT_OK = ['展示会パッケージ', 'アリババ掲載', '商談中', '取引開始'];
 const man = (yen) => `${(Math.round(yen / 1000) / 10).toLocaleString()}万円`;
 
-const P = { intake: [], intakeReady: false, merges: [], mergeReady: false, recLack: false, recNoItem: false, rv: null, goals: [], goalReady: false, goalF: '調査中', month: '', mnotes: [], dchecks: [], shareReady: false, saving: null, finOk: '', ctx: null, menu: [], projects: [], companies: [], steps: [], tasks: [], overviews: [], plan: [], records: [], obs: [], surveys: [], sresp: [], ritems: [], riReady: false, obsOk: false, pstu: [], studs: [], assigns: [], asReady: false, pushReady: {}, costs: [], cready: true, costYr: 'すべて', rready: true, recPid: '', recKind: 'すべて', recSt: 'すべて', yr: '進行中', mapSel: '', ovInd: 'すべて', ovLevel: 'すべて', ovYr: 'すべて', ovMode: 'card', wloaded: false, view: 'steps', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
+const P = { profs: [], meets: [], cmeets: [], csReady: false, cphotos: {}, cards: [], intake: [], intakeReady: false, merges: [], mergeReady: false, recLack: false, recNoItem: false, rv: null, goals: [], goalReady: false, goalF: '調査中', month: '', mnotes: [], dchecks: [], shareReady: false, saving: null, finOk: '', ctx: null, menu: [], projects: [], companies: [], steps: [], tasks: [], overviews: [], plan: [], records: [], obs: [], surveys: [], sresp: [], ritems: [], riReady: false, obsOk: false, pstu: [], studs: [], assigns: [], asReady: false, pushReady: {}, costs: [], cready: true, costYr: 'すべて', rready: true, recPid: '', recKind: 'すべて', recSt: 'すべて', yr: '進行中', mapSel: '', ovInd: 'すべて', ovLevel: 'すべて', ovYr: 'すべて', ovMode: 'card', wloaded: false, view: 'steps', q: '', country: '', org: 'すべて', year: 'すべて', showDone: false, loaded: false, wired: false, editing: null };
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const md = (iso) => (iso ? `${+iso.slice(5, 7)}/${+iso.slice(8, 10)}` : '');
@@ -204,6 +206,7 @@ const db = {
       if (!P.overviews.length) P.overviews = d.overviews || (await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({}))).overviews || [];
       P.gapStu = 1;   // デモ：報告が途絶えた学生（架空）
       P.shareReady = true; P.mnotes = d.mnotes || []; P.dchecks = d.dchecks || []; P.goalReady = true; P.goals = d.goals || []; P.intakeReady = true; P.intake = d.intake || [];
+      P.csReady = true; P.profs = d.profs || []; P.meets = d.meets || []; P.cmeets = d.cmeets || []; P.cards = d.cards || [];
       if (!P.ritems.length) P.ritems = d.ritems || RITEMS_DEMO.map((x) => ({ ...x }));
       P.riReady = true; P.mergeReady = true; P.merges = d.merges || [];
       // デモ：担当学生（架空）。学生Aだけ通知がオン
@@ -217,7 +220,7 @@ const db = {
     for (const r of [a, b, c]) if (r.error) throw r.error;
     Object.assign(P, { projects: a.data, steps: b.data, tasks: c.data });
     P.typeReady = !!a.data[0] && 'survey_type' in a.data[0];   // v36 が無ければ、型の欄を出さない
-    const co = await sb.from('companies').select('id,name,name_norm'); P.companies = co.error ? [] : co.data;
+    const co = await sb.from('companies').select('id,name,name_norm,url,prefecture'); P.companies = co.error ? [] : co.data;
     const o = await sb.from('market_overviews').select('*').order('country').order('industry');
     P.overviews = o.error ? [] : o.data;
     const [rp, rr] = await Promise.all([sb.from('research_plan_items').select('*'), sb.from('research_records').select('*').order('recorded_on', { ascending: false })]);
@@ -238,6 +241,9 @@ const db = {
     P.goalReady = !gl.error; P.goals = gl.error ? [] : gl.data;
     const ik = await sb.from('project_intake').select('*');   // 企業の受け入れシート（v42・無ければ欄を出さない）
     P.intakeReady = !ik.error; P.intake = ik.error ? [] : ik.data;
+    // 企業概要・毎月の打ち合わせ（v45・無ければ欄を出さない）
+    const [pf, mt, cm] = await Promise.all([sb.from('company_profiles').select('*'), sb.from('project_meets').select('*'), sb.from('company_meetings').select('*')]);
+    P.csReady = !pf.error && !mt.error && !cm.error; P.profs = pf.error ? [] : pf.data; P.meets = mt.error ? [] : mt.data; P.cmeets = cm.error ? [] : cm.data; P.cphotos = {};
     // 担当学生への課題（v21・運営だけ）
     if (P.ctx.internal()) {
       const [ps, st, ta, tp, pr] = await Promise.all([sb.from('project_students').select('project_id,student_id'), sb.from('students').select('id,display_name,active,return_date'),
@@ -258,7 +264,7 @@ const db = {
       P.lateStu = pg.error ? 0 : pg.data.filter((x) => x.late).length;
     }
   },
-  keep() { if (P.ctx.demo) try { localStorage.setItem(LSK, JSON.stringify({ merges: P.merges, projects: P.projects, companies: P.companies, steps: P.steps, tasks: P.tasks, plan: P.plan, records: P.records, costs: P.costs, ritems: P.ritems, obs: P.obs, assigns: P.assigns, surveys: P.surveys, sresp: P.sresp, mnotes: P.mnotes, dchecks: P.dchecks, goals: P.goals })); } catch { /* 保存できない環境 */ } },
+  keep() { if (P.ctx.demo) try { localStorage.setItem(LSK, JSON.stringify({ merges: P.merges, projects: P.projects, companies: P.companies, steps: P.steps, tasks: P.tasks, plan: P.plan, records: P.records, costs: P.costs, ritems: P.ritems, obs: P.obs, assigns: P.assigns, surveys: P.surveys, sresp: P.sresp, mnotes: P.mnotes, dchecks: P.dchecks, goals: P.goals, intake: P.intake, profs: P.profs, meets: P.meets, cmeets: P.cmeets, cards: P.cards })); } catch { /* 保存できない環境 */ } },
   async project(doc) {
     doc.updated_at = new Date().toISOString();
     if (P.ctx.demo) { if (!doc.id) doc.id = 'pj' + Date.now(); const i = P.projects.findIndex((p) => p.id === doc.id); if (i >= 0) P.projects[i] = { ...P.projects[i], ...doc }; else P.projects.unshift(doc); this.keep(); return proj(doc.id); }
@@ -626,7 +632,12 @@ function nudgeItems() {
   const notype = P.typeReady ? P.projects.filter((p) => ['STEP1', 'STEP2'].includes(p.stage) && !typeOf(p)) : [];
   const live = P.goalReady ? P.projects.filter((p) => ['STEP2', 'STEP3', 'STEP4'].includes(p.stage)) : [];
   const nogoal = live.filter((p) => !goalOf(p.id)); const pace = live.filter((p) => p.stage !== 'STEP2' && goalOf(p.id) && evalOf(p).late.length);
+  const runP = P.csReady ? P.projects.filter((p) => RUN.includes(p.stage)) : []; const mlate = runP.map((p) => [p, overdue(meetsOf(p.id), today()).length]).filter((x) => x[1]);
+  const msoon = runP.filter((p) => { const x = nextMeet(slotOf(p.id), meetsOf(p.id), today()); return x && x <= addDays(today(), 7); }); const nofin = runP.filter((p) => !slotOf(p.id)?.final_on); const one = (l) => (nCo(l) === 1 ? l[0].id : '');
   return [
+    mlate.length && { nd: 'mlate', pid: one(mlate.map((x) => x[0])), n: mlate.reduce((a, x) => a + x[1], 0), unit: '件', label: '企業との打ち合わせの約束が、期限を過ぎている', warn: 1, title: mlate.map((x) => x[0].client_name).join('、') },
+    msoon.length && { nd: 'msoon', pid: one(msoon), n: nCo(msoon), unit: '社', label: '7日以内に、企業との打ち合わせがある（議題を確かめる）', title: msoon.map((p) => p.client_name).join('、') },
+    nofin.length && { nd: 'nofinal', pid: one(nofin), n: nCo(nofin), unit: '社', label: '最終報告会の日がまだ決まっていない', title: nofin.map((p) => p.client_name).join('、') },
     nogoal.length && { nd: 'nogoal', n: nCo(nogoal), unit: '社', label: '成果の目標（何を決めるか・いくつなら進むか）がまだ', title: nogoal.map((p) => p.client_name).join('、') },
     pace.length && { nd: 'pace', n: nCo(pace), unit: '社', label: '今のペースだと情報が目標に足りない', warn: 1, title: pace.map((p) => p.client_name).join('、') },
     notype.length && { nd: 'notype', n: nCo(notype), unit: '社', label: '調査の型がまだ（STEP1・2）', title: notype.map((p) => p.client_name).join('、') },
@@ -677,7 +688,7 @@ export function preset(k, pid) {
   else if (k === 'noitem') { P.view = 'rec'; P.recPid = ''; P.recKind = 'すべて'; P.recSt = 'すべて'; P.recNoItem = true; P.recLack = false; }
   else if (k === 'late') P.view = 'tasks';
   else if (k === 'dlv') P.view = 'month';
-  else { P.view = 'steps'; P.yr = '進行中'; }
+  else { P.view = 'steps'; P.yr = '進行中'; if (['mlate', 'msoon', 'nofinal'].includes(k) && pid) P.pend = pid; }
 }
 // 概況の小さなカード（要点を先に、本文は開いたときだけ）
 function ovMini(o) {
@@ -704,7 +715,11 @@ function openDetail(pid) {
   // この企業の調査（年度・国ごと）。押すと、下の中身がその調査に変わる
   const svRows = co.surveys.map((x) => { const r = progOf(x.id); return `<tr class="${x.id === pid ? 'sel' : ''}"><td><button type="button" class="chip" data-dsv="${esc(x.id)}" aria-pressed="${x.id === pid}">${esc(surveyLabel(x, null))}</button></td><td>${esc(x.product_name || '—')}</td><td>${esc(x.stage)}</td><td>${r.recs ? `${r.recs}件` : '—'}</td></tr>`; }).join('');
   d.innerHTML = `<div class="dhead"><h2>${esc(co.name)}</h2><button class="btn" data-dclose aria-label="閉じる">×</button></div>
-    <h3 class="dsec">この企業の調査<span class="cnt">${co.surveys.length}件</span></h3>
+    ${P.csReady ? `<nav class="dnav" aria-label="この画面の中"><button type="button" class="chip" data-djump="csBox">企業概要</button><button type="button" class="chip" data-djump="cmWrap">打ち合わせ</button>${P.ctx.internal() ? '<button type="button" class="chip" data-djump="ncWrap">名刺</button>' : ''}<button type="button" class="chip" data-djump="dSurv">調査</button></nav>
+    <div id="csBox" class="csbox"></div>
+    <h3 class="dsec" id="cmWrap">企業との打ち合わせ<span class="cnt">${esc(surveyLabel(p, co))}</span></h3><div id="cmHost"></div>
+    ${P.ctx.internal() ? '<h3 class="dsec" id="ncWrap">名刺</h3><div id="ncHost"></div>' : ''}` : ''}
+    <h3 class="dsec" id="dSurv">この企業の調査<span class="cnt">${co.surveys.length}件</span></h3>
     <table class="stack cosv"><thead><tr><th>年度・国</th><th>商品</th><th>段階</th><th>調査の記録</th></tr></thead><tbody>${svRows}</tbody></table>
     <div class="row"><button type="button" class="chip" data-dadd="${esc(pid)}">＋ 別の年度・国の調査を足す</button></div>
     <h3 class="dsec">${esc(surveyLabel(p, co))}の調査</h3>
@@ -730,7 +745,7 @@ function openDetail(pid) {
       <p class="note">事前調査（STEP1）の出発点に使える。</p>
       <div class="row"><button class="chip" data-ovgo="${esc(ctys[0] || '')}|${esc(p.industry || 'すべて')}">業界の概況一覧で開く</button></div>
       <div class="cgrid">${rel.slice(0, 4).map(ovMini).join('')}</div>${rel.length > 4 ? `<p class="note">ほか${rel.length - 4}件は「業界の概況一覧で開く」から見られる。</p>` : ''}` : ''}`;
-  if (!d.open) d.showModal(); d.scrollTop = 0;
+  if (!d.open) d.showModal(); d.scrollTop = 0; if (P.csReady) openCompanyParts(p);
   const svg = $('#dtWorld');
   const paint = () => drawWorld(svg, { on: new Set(ctys.map((c) => CINFO[c]?.iso).filter(Boolean)), points: ctys.filter((c) => CINFO[c]).map((c) => ({ key: c, lat: CINFO[c].lat, lng: CINFO[c].lng, title: c })), zoom: true });
   delete svg.dataset.ready;
@@ -739,6 +754,8 @@ function openDetail(pid) {
     d.dataset.wired = '1';
     d.addEventListener('click', (e) => {
       if (e.target.closest('[data-dclose]')) { d.close(); return; }
+      const jp = e.target.closest('[data-djump]'); if (jp) { document.getElementById(jp.dataset.djump)?.scrollIntoView({ block: 'start' }); return; }
+      const cb = e.target.closest('#csBox button,#cmHost button'); if (cb) { onCompany(cb); return; }
       const sv = e.target.closest('[data-dsv]'); if (sv) { openDetail(sv.dataset.dsv); return; }
       const ad = e.target.closest('[data-dadd]'); if (ad) { const x = proj(ad.dataset.dadd); d.close(); openEditor(null, { client_name: groupOf(x).name, industry: x.industry || '', sales_org: x.sales_org || 'SandBoxConnections', country: '', stage: 'STEP1' }); return; }
       const dv = e.target.closest('[data-ddlv]'); if (dv) { d.close(); openDelivery(dv.dataset.ddlv); return; }
@@ -757,6 +774,94 @@ function openDetail(pid) {
     });
   }
 }
+// ---- 企業概要の1枚・企業との打ち合わせ・名刺（v45）----
+const CS = { pid: '', form: null, url: '', note: '', msg: '', busy: false, edit: '', cmsg: '' };   // 詳細の画面の書きかけ。別の企業を開くと消える
+const RUNF = {};   // 打ち合わせの書きかけ（調査ごと）。閉じても残る
+const slotOf = (pid) => P.meets.find((x) => x.project_id === pid) || null; const meetsOf = (pid) => P.cmeets.filter((x) => x.project_id === pid);
+const profOf = (cid) => (cid && P.profs.find((x) => x.company_id === cid)) || null; const compOf = (p) => { const g = groupOf(p); return P.companies.find((c) => c.id === (g.id || g.key)) || null; };
+const lackOf = (p) => (P.intakeReady ? intakeState(intakeOf(p.id), p).items.filter((x) => !x.ok && (!/^STEP[345]$/.test(p.stage) || ['owner', 'how'].includes(x.key))) : []);   // 調査が始まったあとは、担当者と進め方だけ
+const planDone = (pid) => planOf(pid).map((x) => ({ kind: x.kind, target: x.target, step: x.step, goal: +x.goal || 0, done: doneOf(x) }));
+function sheetData(p) {
+  const c = compOf(p); const plan = planDone(p.id); const step = RUN.indexOf(p.stage) + 1; const cur = stepsOf(p.id).find((x) => x.step === step); const rows = meetsOf(p.id); const slot = slotOf(p.id);
+  return { name: groupOf(p).name, prof: profOf(c?.id), pref: c?.prefecture || '', country: p.country || '', stepLabel: step ? `STEP${step}` : p.stage === '納品完了' ? '納品完了' : p.stage, photos: P.cphotos[c?.id] || [], today: today(),
+    study: { bars: kindBars(plan), finished: p.stage === '納品完了', step, late: !!(cur?.end_date && cur.end_date < today() && !['報告済み', '確定'].includes(cur.status)) || plan.some((x) => x.step && x.step < step && x.done < x.goal) },
+    meet: { next: nextMeet(slot, rows, today()), tm: slot?.wk ? slot.tm : '', final: slot?.final_on || '', late: overdue(rows, today()), open: openDec(rows).length, lack: lackOf(p).map((x) => x.name) } };
+}
+function paintSheet() {
+  const p = proj(CS.pid), box = $('#csBox'); if (!p || !box) return; const c = compOf(p); const pr = profOf(c?.id); const inn = P.ctx.internal();
+  if (!document.getElementById('csCss')) { const st = document.createElement('style'); st.id = 'csCss'; st.textContent = SHEET_CSS; document.head.appendChild(st); }
+  box.innerHTML = `${sheetHtml(sheetData(p))}<div class="row csact">${inn && pr && pr.status !== '確認済み' && !CS.form ? '<button type="button" class="btn primary" data-cs="ok">内容を確かめた</button>' : ''}${inn && c && !CS.form ? `<button type="button" class="btn${pr ? '' : ' primary'}" data-cs="edit">${pr ? '概要を直す・取り直す' : '概要を作る'}</button>` : ''}<button type="button" class="btn" data-cs="print">A3で印刷・PDF</button></div>
+    ${inn && !c ? '<p class="note">この企業は「関連企業・商品」に登録されていないので、概要を入れられない。先に登録する。</p>' : ''}${CS.msg && !CS.form ? `<p class="cmmsg" role="status">${esc(CS.msg)}</p>` : ''}${CS.form ? profileForm(CS.form, CS) : ''}`;
+}
+const paintMeet = () => { const p = proj(CS.pid), h = $('#cmHost'); if (p && h) h.innerHTML = meetSection({ p, slot: slotOf(p.id), rows: meetsOf(p.id), today: today(), hint: intakeOf(p.id)?.meet_slot || '', edit: CS.edit, msg: CS.cmsg }); };
+async function openCompanyParts(p) {
+  Object.assign(CS, { pid: p.id, form: null, url: '', note: '', msg: '', busy: false, edit: '', cmsg: '' }); paintSheet(); paintMeet(); const c = compOf(p);
+  if (P.ctx.internal() && $('#ncHost')) { if (c) import('./namecards.js').then((m) => m.mountCards(P.ctx, $('#ncHost'), { id: c.id, name: c.name }, today(), P.cards)).catch((e) => { $('#ncHost').textContent = '名刺を開けなかった：' + e.message; }); else $('#ncHost').innerHTML = '<p class="note">「関連企業・商品」に登録すると、名刺を入れられる。</p>'; }
+  if (P.ctx.demo || !c || P.cphotos[c.id]) return;   // 企業の写真：資料に使ってよいと確かめたものだけ
+  try { const r = await P.ctx.sb.from('company_photos').select('path,caption,kind').eq('company_id', c.id).eq('use_ok', true).neq('kind', 'ロゴ').order('created_at').limit(3); if (r.error || !r.data.length) { P.cphotos[c.id] = []; return; }
+    const u = await P.ctx.sb.storage.from('company-assets').createSignedUrls(r.data.map((x) => x.path), 3600); P.cphotos[c.id] = r.data.map((x) => ({ caption: x.caption || x.kind, url: (u.data || []).find((y) => y.path === x.path)?.signedUrl })).filter((x) => x.url); if (CS.pid === p.id && !CS.form) paintSheet(); } catch { /* 写真が無くても1枚は読める */ }
+}
+async function saveMeets(pid, doc) { await db.shared('project_meets', 'meets', { project_id: pid }, doc); }
+async function onCompany(b) {
+  const p = proj(CS.pid); if (!p) return; const c = compOf(p); const f = $('#csForm'); if (f && CS.form) { CS.form = { ...fromForm(readProfForm(f), CS.form) }; CS.url = $('#csUrl').value.trim(); }
+  const v = (id) => $(id)?.value || ''; const k = b.dataset.cs || b.dataset.cm; const d = b.dataset; CS.msg = ''; CS.cmsg = '';
+  try {
+    if (d.cs === 'print') { const w = window.open('', '_blank'); if (!w) { CS.msg = '印刷の画面を開けなかった（ポップアップの許可を確かめる）。'; paintSheet(); return; } w.document.open(); w.document.write(sheetDoc(sheetHtml(sheetData(p)), `${groupOf(p).name}_企業概要`)); w.document.close(); w.focus(); setTimeout(() => { const e = w.document.querySelector('.cs'); if (e) e.style.zoom = fitZoom(e.offsetHeight); w.print(); }, 500); return; }
+    if (d.cs === 'edit') { const pr = profOf(c.id); Object.assign(CS, { form: cleanProfile(pr?.body || {}), url: pr?.source_url || c.url || '', note: '', fetched: null }); paintSheet(); $('#csForm')?.scrollIntoView({ block: 'start' }); return; }
+    if (d.cs === 'close') { CS.form = null; paintSheet(); return; }
+    if (d.cs === 'ok') { await db.shared('company_profiles', 'profs', { company_id: c.id }, { status: '確認済み' }); CS.msg = '確認済みにした。'; paintSheet(); return; }
+    if (d.cs === 'ai') {
+      if (!/^https?:\/\/.+/.test(CS.url)) { CS.msg = 'ホームページの URL を入れる（http(s):// で始まるもの）。'; paintSheet(); return; }
+      CS.busy = true; paintSheet(); const pid = CS.pid;
+      try { const r = await (await import('./ocr.js')).readSite(P.ctx, CS.url, c.name); if (CS.pid !== pid || !CS.form) return; CS.form = cleanProfile(r.body); CS.fetched = today(); CS.note = `${r.pages.length}ページを読んで、下書きを入れた。まだ保存していない。ホームページと見くらべて、直してから保存する。`; }
+      finally { CS.busy = false; } paintSheet(); $('#csForm')?.scrollIntoView({ block: 'start' }); return;
+    }
+    if (d.cs === 'save') {
+      const ng = checkProfile(CS.form, CS.url); if (ng) { CS.msg = `${ng}。`; paintSheet(); return; } b.disabled = true;
+      await db.shared('company_profiles', 'profs', { company_id: c.id }, { body: CS.form, source_url: CS.url, ...(CS.fetched ? { fetched_on: CS.fetched } : {}), ...(P.ctx.demo ? { status: '下書き' } : {}) });
+      if (CS.url && !c.url) { if (!P.ctx.demo) await P.ctx.sb.from('companies').update({ url: CS.url }).eq('id', c.id); c.url = CS.url; }
+      CS.form = null; CS.msg = '保存した。中身を確かめたら「内容を確かめた」を押す。'; paintSheet(); $('#csBox')?.scrollIntoView({ block: 'start' }); return;
+    }
+    if (d.cm === 'run') { openRun(p.id); return; }
+    if (d.cmed) CS.edit = CS.edit === d.cmed ? '' : d.cmed;
+    if (d.cm === 'slot') { const g = (x) => $(`#cmHost [data-mk="${x}"]`).value; const wk = +g('wk') || null, wd = +g('wd') || null; if (!wk || !wd) CS.cmsg = '何週目と曜日を、両方選ぶ。'; else { const o = slotOf(p.id); await saveMeets(p.id, { wk, wd, tm: g('tm'), ...(o && (o.wk !== wk || o.wd !== wd) ? { moved: {} } : {}) }); CS.cmsg = '毎月の枠を決めた。'; } }
+    if (d.cm === 'final') { const x = v('#cmFin'); if (x && x < today()) CS.cmsg = '最終報告会の日は、今日より後の日にする。'; else { await saveMeets(p.id, { final_on: x || null }); CS.cmsg = x ? '最終報告会の日を決めた。' : '最終報告会の日を空にした。'; } }
+    if (d.cmmv) { const x = v('#cmMv'); if (!x || x < today()) CS.cmsg = '今日より後の日を選ぶ。'; else { const o = slotOf(p.id); await saveMeets(p.id, { moved: { ...(o.moved || {}), [d.cmmv]: x } }); CS.edit = ''; CS.cmsg = '日を変えた。企業への連絡は、人がする。'; } }
+    if (d.cmdone) { const [on, i] = d.cmdone.split(':'); const m = meetsOf(p.id).find((x) => x.met_on === on); await db.shared('company_meetings', 'cmeets', { project_id: p.id, met_on: on }, { decisions: m.decisions.map((x, n) => (n === +i ? { ...x, done: true } : x)) }); CS.cmsg = '約束を「済み」にした。'; }
+    paintMeet(); if (!CS.form) paintSheet();
+  } catch (e) { if (d.cs) { CS.msg = 'できなかった：' + (e.message || e); paintSheet(); } else { CS.cmsg = 'できなかった：' + (e.message || e); paintMeet(); } }
+}
+/** 打ち合わせ1回分：議題 → 決まったこと → 次回の日 */
+function openRun(pid) {
+  const p = proj(pid); if (!p) return; let d = $('#dRun'); if (!d) { d = document.createElement('dialog'); d.id = 'dRun'; d.className = 'wide'; d.setAttribute('aria-label', '企業との打ち合わせ'); document.body.appendChild(d); }
+  const slot = () => slotOf(pid), rows = () => meetsOf(pid); const next = nextMeet(slot(), rows(), today()); const step = RUN.indexOf(p.stage) + 1; let msg = '';
+  const nextOf = (on) => nextMeet(slot(), [...rows(), { met_on: on || today(), next_on: null }], today());
+  RUNF[pid] ||= { ag: agendaItems({ rows: rows(), records: recsOf(pid), plan: planDone(pid), lack: lackOf(p), step, today: today() }).map((x) => ({ ...x, on: true })), on: today(), next: slot()?.wk ? nextOf(today()) : '', dec: [{ who: '企業', what: '', due: '' }, { who: 'SandBox', what: '', due: '' }] };
+  const paint = () => { d.innerHTML = runHtml({ name: groupOf(p).name, next, slot: slot(), f: RUNF[pid], msg, today: today() }); d.querySelectorAll('.cmags textarea').forEach((x) => { x.style.height = 'auto'; x.style.height = x.scrollHeight + 4 + 'px'; }); };
+  d.onclose = () => { if (d.querySelector('#crOn') && RUNF[pid]) RUNF[pid] = readRun(d, RUNF[pid]); };
+  d.onclick = async (e) => {
+    const b = e.target.closest('[data-cr]'); if (!b) return; const f = RUNF[pid] = readRun(d, RUNF[pid]); msg = ''; const k = b.dataset.cr;
+    if (k === 'x') { d.close(); return; }
+    if (k === 'copy') { const m = d.querySelector('#crCopy'); const a = f.ag.filter((x) => x.on && x.text.trim()).map((x) => x.text.trim()); if (!a.length) { m.textContent = '議題がまだない。'; return; } const t = agendaText(next, slot()?.tm || '', a); try { await navigator.clipboard.writeText(t); m.textContent = '議題の文をコピーした。メールに貼って送る。'; } catch { m.textContent = 'コピーできなかった。もう一度押す。'; } return; }
+    if (k === 'ag') f.ag.push({ on: true, src: '足した議題', text: '' }); if (k === 'dec') f.dec.push({ who: '企業', what: '', due: '' });
+    if (k === 'save') {
+      const { row, err } = buildMeet(pid, f, rows(), today()); if (err.length) msg = err.join('。') + '。';
+      else { b.disabled = true; try { const mv = movedWith(slot(), row.next_on); const { met_on, ...doc } = row; await db.shared('company_meetings', 'cmeets', { project_id: pid, met_on }, doc); delete RUNF[pid]; d.querySelector('#crOn').remove(); if (mv) await saveMeets(pid, { moved: mv }); d.close(); CS.cmsg = '打ち合わせを残した。'; } catch (x) { if (RUNF[pid]) msg = '残せなかった：' + (x.message || x); else { d.close(); CS.cmsg = '打ち合わせは残した。次回の日は入らなかったので、下の表で直す：' + (x.message || x); } } if (!RUNF[pid]) { if (CS.pid === pid) { paintMeet(); if (!CS.form) paintSheet(); } return; } }
+    }
+    paint();
+  };
+  d.onchange = (e) => { if (e.target.id === 'crOn' && slot()?.wk) { RUNF[pid] = readRun(d, RUNF[pid]); RUNF[pid].next = nextOf(e.target.value); paint(); } };
+  paint(); if (!d.open) d.showModal(); paint(); d.scrollTop = 0;
+}
+/** ホームの企業カード：進行中の企業を1社1枚 */
+export async function homeCompanies(ctx) {
+  P.ctx = ctx; if (!P.loaded) { await db.load(); P.loaded = true; } if (!P.csReady) return [];
+  return groupByCompany(P.projects.filter((p) => RUN.includes(p.stage)), P.companies).map((g) => {
+    const p = g.surveys[0], ds = g.surveys.map(sheetData); const next = ds.map((x) => x.meet.next).filter(Boolean).sort()[0] || '';
+    return { pid: p.id, name: g.name, prof: ds[0].prof, pref: ds[0].pref, study: g.surveys.map((x) => `${x.country || '国未定'} ${x.stage}`).join('・'), next, late: ds.reduce((a, x) => a + x.meet.late.length, 0), noFinal: ds.some((x) => !x.meet.final), canEdit: ctx.internal() };
+  }).sort((a, b) => (b.late ? 1 : 0) - (a.late ? 1 : 0) || (a.next || '9').localeCompare(b.next || '9'));
+}
+export function pick(pid) { P.pend = pid; }
 // 業界の概況一覧を国・業界で絞って開く
 function goOv(v) {
   const [c, i] = v.split('|');

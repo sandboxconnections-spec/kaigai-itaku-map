@@ -527,6 +527,40 @@ for (const role of ["admin", "partner"]) {
   await page.context().close();
 }
 
+// ④ 企業概要の1枚・企業との打ち合わせ・名刺（v45）：ホームのカードから開き、作る・直す・残す・消すまで（文はすべて架空）
+for (const role of ["admin", "partner"]) {
+  const page = await newPage({ width: 1280, height: 900 }); page.here = `④ ${role} › 企業概要と打ち合わせ`; const bad = (t) => problems.push(`${page.here}：${t}`); const inn = role === "admin";
+  const cut = async (q, name) => { if (process.env.SHOT_DIR) await page.locator(q).screenshot({ path: join(process.env.SHOT_DIR, `${name}-${role}.png`) }); };
+  await page.goto(`${BASE}/index.html?demo=${role}`, { waitUntil: "networkidle" }); await page.locator("#hTodo").first().waitFor({ timeout: 15000 }); await settle(page);
+  if ((await page.locator(".hco").count()) !== 2) bad("ホームに、進行中の2社のカードが出ない"); if (!/打ち合わせの約束が、期限を過ぎている/.test(await page.innerText("#homeRoot"))) bad("期限切れの約束が「今日やること」に出ない"); await cut(".hcos", "home-co");
+  await page.locator(".hco", { hasText: "サンプル食品" }).locator("[data-hco]").click(); await page.waitForSelector("#dDetail[open] .cs"); await settle(page, 400); opened++; const D = page.locator("#dDetail"), T = (q) => D.locator(q).innerText();
+  for (const w of ["事業：調味料の製造・販売", "強み：", "調査：", "次の一手：期限を過ぎた約束を片づける"]) if (!(await T(".cs")).includes(w)) bad(`1枚に「${w}」が出ない`); await cut("#csBox .cs", "sheet");
+  if ((await D.locator("#ncHost, [data-cs=edit], [data-cs=ok]").count()) !== (inn ? 3 : 0)) bad(inn ? "名刺・概要を直すボタンが出ない" : "日本エージェンシーに、名刺か、概要を直すボタンが出ている");
+  // 日程：枠を変える → 1つの月だけ変える → 報告会の日
+  await D.locator('[data-mk="wd"]').selectOption("3"); await D.locator('[data-cm="slot"]').click(); await settle(page, 200); if (/（金）/.test(await D.locator(".cmmon").innerText()) || !/（水）/.test(await D.locator(".cmmon").innerText())) bad("曜日を変えても、日付が並び直さない");
+  await D.locator("[data-cmed]").nth(1).click(); await settle(page, 100); const mv = D.locator("#cmMv"); const ym = (await mv.inputValue()).slice(0, 7); await mv.fill(`${ym}-28`); await D.locator("[data-cmmv]").click(); await settle(page, 200); if (!/28（.）\s*変更した/.test(await D.locator(".cmmon").innerText())) bad("1つの月だけ日を変えられない");
+  await D.locator("#cmFin").fill("2020-01-01"); await D.locator('[data-cm="final"]').click(); await settle(page, 150); if (!/今日より後/.test(await T("#cmHost .cmmsg"))) bad("過ぎた日を報告会の日にできる"); const fin = `${new Date().getFullYear() + 1}-02-19`; await D.locator("#cmFin").fill(fin); await D.locator('[data-cm="final"]').click(); await settle(page, 200); if (await D.locator(".cmfin.warn").count() || /日が未定/.test(await T(".cs"))) bad("報告会の日を決めても、未定のまま"); await cut("#cmHost", "meets");
+  // 議題と決まったこと：書きかけは閉じても残る → 残す → 次に引き継がれる
+  await D.locator('[data-cm="run"]').click(); const R = page.locator("#dRun"); await settle(page, 200); opened++; if (!/サンプルを20個/.test(await R.locator("[data-crag]").first().inputValue())) bad("前の約束が議題に出ない"); await R.locator('[data-cr="save"]').click(); await settle(page, 100); if (!/1つは入れる/.test(await R.locator(".cmmsg").innerText())) bad("決まったことが無くても残せる");
+  await R.locator('[data-crd="0"] input[type=text]').fill("見本の価格表を送る"); await page.keyboard.press("Escape"); await settle(page, 150); await D.locator('[data-cm="run"]').click(); await settle(page, 200); if ((await R.locator('[data-crd="0"] input[type=text]').inputValue()) !== "見本の価格表を送る") bad("閉じると、書きかけが消える"); await R.locator("[data-cron]").last().uncheck(); await cut("#dRun", "meet-run");
+  await R.locator('[data-cr="save"]').click(); await settle(page, 300); if (await R.isVisible()) bad(`打ち合わせを残せない：${await R.locator(".cmmsg").innerText()}`); if (!/見本の価格表を送る/.test(await D.locator("#cmHost .cmtodo").first().innerText())) bad("決まったことが、済んでいない約束に出ない");
+  const n0 = await D.locator("[data-cmdone]").count(); await D.locator("[data-cmdone]").first().click(); await settle(page, 200); if ((await D.locator("[data-cmdone]").count()) !== n0 - 1) bad("「済みにする」を押しても残る");
+  if (inn) {
+    // 概要：ホームページから下書き → 直して保存 → 確かめた。連絡先は止める
+    await D.locator('[data-cs="edit"]').click(); await settle(page, 100); await D.locator('[data-cs="ai"]').click(); await D.locator(".csnote").waitFor({ timeout: 15000 }); if (!/まだ保存していない/.test(await T(".csnote"))) bad("ホームページからの下書きが入らない"); await D.locator('[data-pf="lead"]').fill("電話 076-123-4567"); await D.locator('[data-cs="save"]').click(); await settle(page, 150); if (!/電話番号/.test(await T("#csForm .cmmsg"))) bad("概要に電話番号が入る");
+    await cut("#csForm", "sheet-form"); await D.locator('[data-pf="lead"]').fill("主力はたれ12種"); await D.locator('[data-cs="save"]').click(); await settle(page, 250); if (!/12/.test(await T(".csk em >> nth=0")) || !/下書き/.test(await T(".cst"))) bad("直した概要が出ない"); await D.locator('[data-cs="ok"]').click(); await settle(page, 200); if (!/確認済み/.test(await T(".cst"))) bad("確かめても、下書きのまま");
+    // 名刺：写真から読み取る → 残す → 主な窓口は1人 → 2回押して消す
+    await D.locator('[data-nc="add"]').click(); await D.locator("#ncFile").setInputFiles(join(site, "img", "logo.png")); await D.locator("#ncFile:enabled").waitFor(); await D.locator('#ncForm .cmmsg[role=alert]:not([hidden])').waitFor({ timeout: 15000 }); if ((await D.locator('[data-ncf="contact_name"]').inputValue()) !== "見本 次郎") bad("名刺の読み取りが欄に入らない"); await D.locator('[data-ncf="email"]').fill("x"); await D.locator('[data-nc="save"]').click(); await settle(page, 150); if (!/メールの形/.test(await T("#ncForm .cmmsg"))) bad("おかしなメールで残せる");
+    await D.locator('[data-ncf="email"]').fill("jiro@example.invalid"); await D.locator('[data-ncf="is_main"]').check(); await cut("#ncForm", "card-form"); await D.locator('[data-nc="save"]').click(); await settle(page, 200); if ((await D.locator(".ncl li").count()) !== 2 || (await D.locator(".ncl .tag.nx").count()) !== 1) bad("名刺が2枚にならない・主な窓口が1人にならない"); await D.locator('[data-nc="del"]').first().click(); await settle(page, 100); if ((await D.locator(".ncl li").count()) !== 2) bad("1回押しただけで名刺が消える"); await D.locator('[data-nc="del"]').first().click(); await settle(page, 200); if ((await D.locator(".ncl li").count()) !== 1) bad("名刺を消せない");
+    // 紙：A3 横の1枚に収まる
+    await page.context().addInitScript(() => { window.print = () => { window.printed = true; }; });   // 印刷の窓は出さず、PDF にして数える
+    for (const long of [0, 1]) { if (long) { await D.locator('[data-cs="edit"]').click(); await D.locator('[data-pf="rows"]').fill(Array.from({ length: 6 }, (_, i) => `項目${i}：${"見本の長い内容です。".repeat(15)}`).join("\n")); await D.locator('[data-pf="points"]').fill(Array.from({ length: 4 }, () => "見本の長い特徴".repeat(10)).join("\n")); await D.locator('[data-cs="save"]').click(); await settle(page, 250); }
+    const [w] = await Promise.all([page.context().waitForEvent("page"), D.locator('[data-cs="print"]').click()]); await w.waitForFunction(() => window.printed, null, { timeout: 5000 }); const pdf = await w.pdf({ preferCSSPageSize: true, printBackground: true }); const nP = (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) || []).length; if (nP !== 1) bad(`A3の印刷が${nP}ページになる${long ? "（内容が多いとき）" : ""}`); if (process.env.SHOT_DIR) writeFileSync(join(process.env.SHOT_DIR, `sheet-a3${long ? "-long" : ""}.pdf`), pdf); await w.close(); }
+  }
+  await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 300); for (const [q, nm] of [["#dDetail", "企業の画面"], ["html", "ページ"]]) { const o = await page.evaluate((x) => { const e = document.querySelector(x); return e.scrollWidth - e.clientWidth; }, q); if (o > 1) bad(`${nm}：スマホで横にはみ出す ${o}px`); }
+  await D.locator('[data-cm="run"]').click(); await settle(page, 200); const o2 = await page.evaluate(() => { const e = document.querySelector("#dRun"); return e.scrollWidth - e.clientWidth; }); if (o2 > 1) bad(`打ち合わせ：スマホで横にはみ出す ${o2}px`); await page.context().close();
+}
+
 // ③ 学生アプリ：見本の学生（ログイン番号 2400001）で入り、タブを全部開く
 {
   const page = await newPage({ width: 390, height: 844 });

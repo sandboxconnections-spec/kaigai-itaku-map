@@ -2,6 +2,7 @@
 // 数え方は各画面と同じ（参加企業の「今日の確認」・国内自治体案件の「締切が近い案件」・メンバーの承認待ち・新着候補・EC）
 import { esc } from './worldmap.js';
 import { rankItems, shortNames } from './next_step.js';
+import { homeCard, SHEET_CSS } from './company_sheet.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const H = { ctx: null, wired: false };
@@ -48,10 +49,12 @@ async function render() {
   root.innerHTML = '<div class="empty">読み込み中…</div>';
   const items = await gather();
   const groups = rankItems(items);
-  const soon = H.ctx.soonCases();
+  const soon = H.ctx.soonCases(); let cos = []; try { cos = await (await import('./projects.js')).homeCompanies(H.ctx); } catch { /* 参加企業の表がまだのとき */ }
+  if (cos.length && !document.getElementById('csCss')) { const st = document.createElement('style'); st.id = 'csCss'; st.textContent = SHEET_CSS; document.head.appendChild(st); }
   root.innerHTML = `
     <section class="hsec" aria-labelledby="hTodo"><h2 id="hTodo">今日やること${items.length ? `<span class="hcount">${items.length}</span>` : ''}</h2>
       ${groups.map((g) => (g.rows[0].g === 2 ? `<details class="hg"><summary>${esc(g.name)} <small>${g.rows.length}つ</small></summary><div class="hgrid">${g.rows.map(card).join('')}</div></details>` : `<h3 class="hgh g${g.rows[0].g}">${esc(g.name)}</h3><div class="hgrid">${g.rows.map(card).join('')}</div>`)).join('') || '<div class="empty">今日の確認はありません。</div>'}</section>
+    ${cos.length ? `<section class="hsec" aria-labelledby="hCo"><h2 id="hCo">参加企業の概要<small>進行中の${cos.length}社</small></h2><div class="hcos">${cos.slice(0, 6).map(homeCard).join('')}</div>${cos.length > 6 ? `<details class="hg"><summary>ほかの企業 <small>${cos.length - 6}社</small></summary><div class="hcos">${cos.slice(6).map(homeCard).join('')}</div></details>` : ''}</section>` : ''}
     <section class="hsec" aria-labelledby="hSoon"><h2 id="hSoon">締切が近い自治体案件<small>30日以内・検討中と応募予定</small></h2>
       ${soon.length ? `<div class="hlist">${soon.slice(0, 6).map((c) => `<button class="hrow" data-hgo="map"><span><b>${esc(c.title)}</b><small>${esc(c.place)}｜${esc(c.status)}｜担当：${esc(c.owner)}</small></span><span class="hd${c.days <= 7 ? ' near' : ''}">${c.days === 0 ? '今日' : `あと${c.days}日`}</span></button>`).join('')}</div>${soon.length > 6 ? `<p class="note">ほか ${soon.length - 6}件は「国内自治体案件」で見る。</p>` : ''}`
         : '<div class="empty">締切が30日以内の、検討中・応募予定の案件はありません。</div>'}</section>
@@ -64,6 +67,7 @@ export async function show(ctx) {
   if (!H.wired) {
     H.wired = true;
     $('#homeRoot').addEventListener('click', async (e) => {
+      const hc = e.target.closest('[data-hco]'); if (hc) { (await import('./projects.js')).pick(hc.dataset.hco); H.ctx.go('projects'); return; }
       const b = e.target.closest('[data-hgo]'); if (!b) return;
       if (b.dataset.hnd) (await import('./projects.js')).preset(b.dataset.hnd, b.dataset.hpid);
       if (b.dataset.hgo === 'students' && b.classList.contains('hcard')) (await import('./students_admin.js')).preset('day');   // 報告・出張申請・課題は「毎日の確認」
