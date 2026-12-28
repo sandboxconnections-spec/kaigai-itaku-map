@@ -902,13 +902,6 @@ th{font-size:15px}
 @media (max-width:760px){.hcard{padding:14px}.hcard .hn b{font-size:32px}.hcard .hl{font-size:16px}}
 .wkwrap,.reptoday .rt,.tscroll>.intab,.esT{background:var(--card)}
 
-/* 1か月の要約（面談の準備） */
-.mnbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:10px 0}.mnbar .f{margin:0}.mnbar select{flex:1 1 240px;max-width:460px;width:auto}
-.mnhead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:14px 0 10px}.mnhead h3{margin:0;font-size:20px}
-.mntiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 10px}.mnt{background:var(--panel);border-radius:10px;padding:12px 14px;min-width:0}.mnt span,.mnt small{display:block;color:var(--sub);font-size:15px;line-height:1.5;overflow-wrap:anywhere}.mnt b{display:block;font-size:28px;line-height:1.3}.mnt i{font-style:normal;font-size:16px;margin-left:2px}.mnt.ng b{color:var(--mag)}
-.mncols{display:grid;grid-template-columns:3fr 2fr;gap:8px 28px}#stRep h4{font-size:17px;margin:16px 0 6px}.mnask,.mnw,.mnflow{margin:0;padding-left:1.4em}.mnask li,.mnflow li{margin:5px 0;font-size:16.5px;line-height:1.6}.mnflow b{display:block}.mnw li b,.mnweeks li b{display:inline-block;min-width:3.4em;color:var(--sub)}
-.mnweeks details{background:none;padding:0;border-bottom:1px solid var(--line);border-radius:0}.mnweeks summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}.mnweeks summary::before{content:"▸";color:var(--acc)}.mnweeks details[open]>summary::before{content:"▾"}.mnweeks summary small{color:var(--sub);font-weight:500;font-size:15px}.mnweeks ul{list-style:none;margin:0 0 10px;padding:0 0 0 1.4em}.mnweeks li{margin:3px 0;overflow-wrap:anywhere}
-@media(max-width:760px){.mntiles{grid-template-columns:repeat(2,minmax(0,1fr))}.mncols{grid-template-columns:1fr}.mnt b{font-size:24px}}
 /* 使いやすさ（2026-12-27）：ホームは1行ずつ・押すと何をするかを右に。参加企業は一覧をいちばん上に */
 .hgrid{display:flex;flex-direction:column;gap:0;border:1px solid var(--edge);border-radius:12px;overflow:hidden;background:var(--card)}
 .hcard{display:grid;grid-template-columns:96px minmax(0,1fr) auto;align-items:center;gap:6px 18px;padding:14px 18px;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none}.hcard:last-child{border-bottom:0}.hcard:hover{background:var(--panel);box-shadow:none}
@@ -930,3 +923,17 @@ details.nudge summary{cursor:pointer;font-weight:700;font-size:17px;min-height:4
 details.nudge,.guide5{padding:6px 18px}details.nudge[open]>div{padding:4px 0 12px}
 .colist thead th{text-align:left}.inl{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}.inl .f{margin:0}
 @media(max-width:640px){.pjv{position:static}.pjv .wrap{flex-wrap:wrap;overflow:visible}#viewProjects .pjForm{grid-template-columns:minmax(0,1fr) auto}#viewProjects .pjForm .wide{grid-column:1/-1}.hsec h2{flex-wrap:wrap;gap:6px 10px}.mxc .late{border:0!important;padding:0!important}}
+
+/* 企業の受け入れシート（v42） */
+.itk ul{list-style:none;padding:0;margin:0}.itk>ul:first-child{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:8px;margin:0 0 10px}.itk>ul:first-child li{background:var(--panel);border-radius:10px;padding:10px 12px;min-width:0}.itk li span{display:block;font-size:15.5px;color:var(--sub);overflow-wrap:anywhere}.itk li.ng b{color:var(--mag)}.itk li.na b{color:var(--sub)}
+.itkl{font-weight:700;color:var(--mag);margin:8px 0 4px}.itkl.ok{color:var(--acc)}.itk ul.itka,.itka{list-style:disc;padding-left:1.4em;margin:2px 0 12px}.itka li{margin:2px 0}
+.itks{border:0;border-top:1px solid var(--line);padding:12px 0 14px;margin:0}.itks legend{float:left;width:100%;padding:0;font-size:15.5px;color:var(--sub);display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;margin:0 0 6px}.itks legend b{font-size:18px;color:var(--ink)}.itks legend em{font-style:normal;font-size:14.5px;color:var(--mag);font-weight:700}.itks legend+*{clear:both}
+.itkr{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}.itkr label{display:flex;gap:8px;align-items:flex-start;border:1.5px solid var(--line);border-radius:10px;padding:9px 14px;cursor:pointer;background:var(--card);min-height:44px}.itkr label:has(input:checked){border-color:var(--acc);background:var(--panel)}.itkr input[type=radio]{width:20px;height:20px;min-height:0;padding:0;margin:4px 0 0;flex:none;accent-color:var(--acc)}.itkr label>span{min-width:0}.itkr small{display:block;color:var(--sub);font-size:14.5px}.itks p.f{margin:6px 0 4px}
+.itkc{font-size:15px;color:var(--mag);margin:6px 0}.itkc.ok{color:var(--acc)}
+/* 1か月の要約（面談の準備） */
+.mnbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:10px 0}.mnbar .f{margin:0}.mnbar select{flex:1 1 240px;max-width:460px;width:auto}
+.mnhead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:14px 0 10px}.mnhead h3{margin:0;font-size:20px}
+.mntiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 10px}.mnt{background:var(--panel);border-radius:10px;padding:12px 14px;min-width:0}.mnt span,.mnt small{display:block;color:var(--sub);font-size:15px;line-height:1.5;overflow-wrap:anywhere}.mnt b{display:block;font-size:28px;line-height:1.3}.mnt i{font-style:normal;font-size:16px;margin-left:2px}.mnt.ng b{color:var(--mag)}
+.mncols{display:grid;grid-template-columns:3fr 2fr;gap:8px 28px}#stRep h4{font-size:17px;margin:16px 0 6px}.mnask,.mnw,.mnflow{margin:0;padding-left:1.4em}.mnask li,.mnflow li{margin:5px 0;font-size:16.5px;line-height:1.6}.mnflow b{display:block}.mnw li b,.mnweeks li b{display:inline-block;min-width:3.4em;color:var(--sub)}
+.mnweeks details{background:none;padding:0;border-bottom:1px solid var(--line);border-radius:0}.mnweeks summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}.mnweeks summary::before{content:"▸";color:var(--acc)}.mnweeks details[open]>summary::before{content:"▾"}.mnweeks summary small{color:var(--sub);font-weight:500;font-size:15px}.mnweeks ul{list-style:none;margin:0 0 10px;padding:0 0 0 1.4em}.mnweeks li{margin:3px 0;overflow-wrap:anywhere}
+@media(max-width:760px){.mntiles{grid-template-columns:repeat(2,minmax(0,1fr))}.mncols{grid-template-columns:1fr}.mnt b{font-size:24px}}

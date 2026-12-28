@@ -288,6 +288,24 @@ for (const role of ["admin", "partner"]) {
     await page.click('.pviews [data-pview="steps"]'); await settle(page, 200); await page.locator(".colist .conm").first().click(); await settle(page, 300); if (!/dDetail/.test(await dlg())) problems.push(`④ ${role} › 企業名を押しても中身が開かない`); await shut();
     await page.click("#pjMore"); if (!(await page.locator('#pjMoreBox [data-pview="end"]').isVisible())) problems.push(`④ ${role} › 「ほかの表示」が開かない`); await page.click('#pjMoreBox [data-pview="map"]'); await settle(page, 300); if (!(await page.locator("#pjMoreBox").isVisible())) problems.push(`④ ${role} › 中を見ているのに「ほかの表示」が閉じる`);
     page.here = h; }
+  // 企業の受け入れシート：足りないものが出る → 埋めて保存 → そろった・型の質問に答えが入る
+  { const h = page.here; page.here = `${h} 受け入れシート`; await page.click('.pviews [data-pview="steps"]'); await settle(page, 200);
+    const row = page.locator('.colist tr[data-open="pjs2"]'); if (!/担当者・時期を決める/.test(await row.innerText())) problems.push(`④ ${role} › 受け入れシート：次にやることに、足りないものが出ない`);
+    await row.locator('[data-intake="pjs2"]').click(); await settle(page, 300); const d = page.locator("#dIntake");
+    if (!/見極めから始める/.test(await d.locator("#itkNow").innerText())) problems.push(`④ ${role} › 受け入れシート：時期がまだの売り込みに、すすめが出ない`);
+    await d.locator('input[name="owner_state"][value="いる"]').check(); await d.locator("#it_owner_role").fill("営業 090-1234-5678"); await d.locator('input[name="when_state"][value="進出する日"]').check(); await d.locator("#it_when_on").fill("2027-10-01");
+    if (process.env.SHOT_DIR) await d.screenshot({ path: join(process.env.SHOT_DIR, `intake-${role}.png`) });
+    await d.locator(".btn.primary").click(); await settle(page, 200); if (!/連絡先は書かない/.test(await d.innerText())) problems.push(`④ ${role} › 受け入れシート：電話番号が入ったまま保存できる`);
+    await d.locator("#it_owner_role").fill("営業部 課長"); await d.locator(".btn.primary").click(); await settle(page, 400); if (await d.evaluate((x) => x.open)) problems.push(`④ ${role} › 受け入れシート：保存しても閉じない`);
+    if (await page.locator('.colist tr[data-open="pjs2"] [data-intake]').count()) problems.push(`④ ${role} › 受け入れシート：そろったのに、まだ次にやることに出る`);
+    await page.locator('.colist tr[data-open="pjs2"] .conm').click(); await settle(page, 300); if (!/営業部 課長/.test(await page.innerText("#dDetail .itk"))) problems.push(`④ ${role} › 受け入れシート：企業の中身に出ない`);
+    if (process.env.SHOT_DIR) await page.locator("#dDetail .itk").screenshot({ path: join(process.env.SHOT_DIR, `intake-sum-${role}.png`) });
+    await page.locator("#dDetail [data-dedit]").click(); await settle(page, 300); if (!(await page.locator('#pjTypeBox input[name="gt_owner"][value="yes"]').isChecked())) problems.push(`④ ${role} › 受け入れシート：型の質問に、分かっている答えが入らない`);
+    await page.evaluate(() => document.querySelectorAll("dialog[open]").forEach((x) => x.close())); await page.click('.pviews [data-pview="lead"]'); await settle(page, 200); if (!/目的・担当者・時期がそろった/.test(await page.innerText("#pjList"))) problems.push(`④ ${role} › 受け入れシート：見込み客に状況が出ない`);
+    const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); await page.locator('[data-intake="pjs4"]').first().click(); await settle(page, 300); const over = await page.evaluate(() => { const x = document.querySelector("#dIntake"); return x.scrollWidth - x.clientWidth; }); if (over > 1) problems.push(`④ ${role} › 受け入れシート › スマホ：横にはみ出す ${over}px`);
+    const tall = await page.evaluate(() => [...document.querySelectorAll("#dIntake .itkr label")].filter((x) => x.offsetHeight > 90 || x.querySelector("input").offsetWidth > 26).length); if (tall) problems.push(`④ ${role} › 受け入れシート › スマホ：選択肢が崩れている（${tall}個）`);
+    if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, `intake-sp-${role}.png`) });
+    await page.evaluate(() => document.querySelectorAll("dialog[open]").forEach((x) => x.close())); await page.setViewportSize(vp); await page.click('.pviews [data-pview="steps"]'); await settle(page, 200); opened += 2; page.here = h; }
   { const h = page.here; page.here = `${h} 続けて確認する`; await page.click('.pviews [data-pview="steps"]'); await settle(page, 300); if (!(await page.locator('details.nudge[open]').count())) await page.click('details.nudge > summary'); await page.click('.nudge [data-nd="unchecked"]'); await settle(page, 400);
     if (!(await page.locator("[data-rreview]").count())) problems.push(`${page.here}：ボタンが無い（確認待ちが0件？）`);
     else { await page.click("[data-rreview]"); await settle(page, 300); await shot(page, "review");

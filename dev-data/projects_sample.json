@@ -1092,5 +1092,37 @@
    "spent_on": "2026-11-10",
    "note": "架空の見本"
   }
+ ],
+ "intake": [
+  {
+   "project_id": "pjs2",
+   "aim": "売り込み型",
+   "why": "ベトナムの飲食店に純米酒を置きたい",
+   "owner_state": "まだ",
+   "owner_role": "",
+   "when_state": "まだ",
+   "when_on": null,
+   "where_note": "",
+   "what_state": "今のまま売る",
+   "how_state": "",
+   "budget": "",
+   "meet_slot": "",
+   "updated_at": "2026-12-01T00:00:00Z"
+  },
+  {
+   "project_id": "pjs3",
+   "aim": "見極め型",
+   "why": "加賀棒茶がインドで受け入れられるかを知りたい",
+   "owner_state": "いる",
+   "owner_role": "海外担当 係長",
+   "when_state": "判断する日",
+   "when_on": "2027-10-01",
+   "where_note": "取引はまだない",
+   "what_state": "今のまま売る",
+   "how_state": "輸入業者に任せる",
+   "budget": "これから",
+   "meet_slot": "第3金曜 9時",
+   "updated_at": "2026-12-01T00:00:00Z"
+  }
  ]
 }

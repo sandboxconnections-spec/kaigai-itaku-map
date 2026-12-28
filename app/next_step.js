@@ -3,13 +3,15 @@
 /**
  * その調査で、次にやること。先に効くものから順に返す（画面は1つ目をボタンで出し、残りはたたむ）
  * 考え方：計画が無ければ何も始まらない → 現地の調査が進まなければ成果が出ない → 届いた記録を使える形にする → 期限切れ → 決めておくこと
- * f：stage・internal・type（型があるか。欄が無いときは null）・plan（課題の数）・dup（重なりの組）・field0・unchecked・noItem・asLate・lateTasks・goal（目標があるか。欄が無いときは null）・dlv（納品前の確認が残っているか）
+ * f：stage・internal・type（型があるか。欄が無いときは null）・plan（課題の数）・dup（重なりの組）・field0・unchecked・noItem・asLate・lateTasks・goal（目標があるか。欄が無いときは null）・dlv（納品前の確認が残っているか）・intake（受け入れシートで足りないもの。欄が無いときは null）
  */
 export function nextSteps(f) {
   const out = []; const add = (key, text, btn) => out.push({ key, text, btn });
   const run = /^STEP[1-5]$/.test(f.stage); const n = run ? +f.stage[4] : 0;
-  if (f.stage === '契約') { add('start', '契約がすんだ。日程を入れて STEP1 を始める', '日程を入れる'); return out; }
+  const lack = () => { if (f.intake?.length) add('intake', `始める前に、企業の${f.intake.join('・')}を決める`, '受け入れシートを書く'); };
+  if (f.stage === '契約') { lack(); add('start', '契約がすんだ。日程を入れて STEP1 を始める', '日程を入れる'); return out; }
   if (!run) return out;
+  if (n <= 2) lack();
   if (n === 5 && f.dlv) add('dlv', '納品の前に、そろっているかを確かめる', '納品前の確認');
   if (n >= 2 && n <= 4 && !f.plan) add('plan', '調査計画がまだ無い', '計画を立てる');
   if (n <= 2 && f.type === false) add('type', '調査の型を決めていない', '型を決める');

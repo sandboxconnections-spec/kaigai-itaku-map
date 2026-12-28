@@ -217,6 +217,14 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
   - 戻すとき：Edge Function は前の版を貼り直す。表は中身が空のうちなら `drop table public.ec_fields, public.ec_copies, public.ec_items;`（中身があるときは消さずに相談）
 - 試験：`supabase/checks/v35_check.sql`（手元の DB で22項目）、`supabase/checks/ocr_ec_check.ts`（偽物の AI で11本）、`scripts/smoke.mjs`（デモで EC の3画面・文言の案・下書きを押す）
 
+## v42：企業の受け入れシート
+
+- 調査を始める前に、目的・担当者・時期・国・商品・進め方の6つを、企業に聞きながら埋める。目的・担当者・時期の3つがそろうまで「始める前に決めること」に出る（止めはしない。始めるかは人が決める）
+- 出る所：参加企業の「次にやること」（契約〜STEP2 だけ）・見込み客のカード・企業の中身。「企業に送る質問をコピー」で、足りない項目だけの文が取れる
+- 決まりは `app/intake.js` だけに書く。目的と商品の答えは「調査の型」の5つの質問にも入る（同じことを2回聞かない。型の画面で入れた答えが先）
+- 担当の方の氏名・電話・メールは入れない（部署・役職だけ。DB でも断る）。見えるのは運営と日本エージェンシー。学生には出さない。表が無いあいだは、欄もボタンも出ない
+- 本番に流す手順（中村さんが承認してから・この順で）：`supabase/checks/v42_prod_status.sql`（読むだけ）→ `supabase/v42_project_intake.sql` → もう一度 `v42_prod_status.sql`
+- 試験：`node supabase/checks/intake_check.mjs`（8本）・`supabase/checks/v42_check.sql`（手元の DB で13項目）・`scripts/smoke.mjs`
 ## 学生の1か月の要約（面談の準備・2026-12-28・DB の変更なし）
 
 - 「学生」→「毎日の確認」→「1か月の要約（面談の準備）」。週の表の「面談の準備」からも開く。運営（admin）だけ
