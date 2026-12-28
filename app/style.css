@@ -902,3 +902,11 @@ th{font-size:15px}
 .hrow{padding:14px 18px;font-size:17px}.hrow small{font-size:15px}
 @media (max-width:760px){.hcard{padding:14px}.hcard .hn b{font-size:32px}.hcard .hl{font-size:16px}}
 .wkwrap,.reptoday .rt,.tscroll>.intab,.esT{background:var(--card)}
+
+/* 1か月の要約（面談の準備） */
+.mnbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:10px 0}.mnbar .f{margin:0}.mnbar select{flex:1 1 240px;max-width:460px;width:auto}
+.mnhead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:14px 0 10px}.mnhead h3{margin:0;font-size:20px}
+.mntiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 10px}.mnt{background:var(--panel);border-radius:10px;padding:12px 14px;min-width:0}.mnt span,.mnt small{display:block;color:var(--sub);font-size:15px;line-height:1.5;overflow-wrap:anywhere}.mnt b{display:block;font-size:28px;line-height:1.3}.mnt i{font-style:normal;font-size:16px;margin-left:2px}.mnt.ng b{color:var(--mag)}
+.mncols{display:grid;grid-template-columns:3fr 2fr;gap:8px 28px}#stRep h4{font-size:17px;margin:16px 0 6px}.mnask,.mnw,.mnflow{margin:0;padding-left:1.4em}.mnask li,.mnflow li{margin:5px 0;font-size:16.5px;line-height:1.6}.mnflow b{display:block}.mnw li b,.mnweeks li b{display:inline-block;min-width:3.4em;color:var(--sub)}
+.mnweeks details{background:none;padding:0;border-bottom:1px solid var(--line);border-radius:0}.mnweeks summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}.mnweeks summary::before{content:"▸";color:var(--acc)}.mnweeks details[open]>summary::before{content:"▾"}.mnweeks summary small{color:var(--sub);font-weight:500;font-size:15px}.mnweeks ul{list-style:none;margin:0 0 10px;padding:0 0 0 1.4em}.mnweeks li{margin:3px 0;overflow-wrap:anywhere}
+@media(max-width:760px){.mntiles{grid-template-columns:repeat(2,minmax(0,1fr))}.mncols{grid-template-columns:1fr}.mnt b{font-size:24px}}

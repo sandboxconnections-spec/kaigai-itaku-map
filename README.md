@@ -217,6 +217,13 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
   - 戻すとき：Edge Function は前の版を貼り直す。表は中身が空のうちなら `drop table public.ec_fields, public.ec_copies, public.ec_items;`（中身があるときは消さずに相談）
 - 試験：`supabase/checks/v35_check.sql`（手元の DB で22項目）、`supabase/checks/ocr_ec_check.ts`（偽物の AI で11本）、`scripts/smoke.mjs`（デモで EC の3画面・文言の案・下書きを押す）
 
+## 学生の1か月の要約（面談の準備・2026-12-28・DB の変更なし）
+
+- 「学生」→「毎日の確認」→「1か月の要約（面談の準備）」。週の表の「面談の準備」からも開く。運営（admin）だけ
+- 30日分の、報告した日・休み・報告がない日・記録の件数・帰国までと、「聞くこと」、1日1文の抜き出しを出す。決まりは `app/student_month.js` だけに書く
+- 文章は作り足さず、報告から抜き出すだけ。AI には送らない。気になる言葉は言葉で拾うだけなので、前後は人が読む
+- 試験：`node supabase/checks/student_month_check.mjs`（12本）、`scripts/smoke.mjs`
+
 ## v41：重なっている課題をまとめる
 
 - 同じことを調べる課題が調査計画に2つ以上あると知らせ、運営が残す課題とまとめる課題を選んで1つにする（`app/plan_merge.js`・見つけ方は `app/plan_match.js` の `overlapGroups`）。知らせが出るのは「調査の記録」の計画・計画の編集・「まとめて課題を付ける」
