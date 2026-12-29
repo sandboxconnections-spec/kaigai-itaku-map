@@ -1,0 +1,72 @@
+[
+ {
+  "title": "{-14} 募集中 「見本の輸出商談会」の参加者の公募を開始します（架空） その他観光関係者 一般の方 旅行業 【締切日】{9}",
+  "source_label": "観光庁 公募情報",
+  "link": "https://example.com/c1.html"
+ },
+ {
+  "title": "{-20} 募集中 「見本の受入れづくり事業」の公募を開始します（架空） その他観光関係者 宿泊業 自治体・DMO 【締切日】{40}",
+  "source_label": "観光庁 公募情報",
+  "link": "https://example.com/c2.html"
+ },
+ {
+  "title": "{-12} 募集中 「見本の国際年」に係る活動の募集を開始します（架空） 一般の方 交通 【締切日】{300}",
+  "source_label": "観光庁 公募情報",
+  "link": "https://example.com/c3.html"
+ },
+ {
+  "title": "{-12} 募集中 「見本の国際年」に係る活動の募集を開始します（架空）～ロゴマークを付与～ 一般の方 交通 【締切日】{300}",
+  "source_label": "観光庁 公募情報",
+  "link": "https://example.com/c3b.html"
+ },
+ {
+  "title": "見本の食品 海外販路づくり支援事業の公募について（架空）",
+  "source_label": "農林水産省 補助事業参加者の公募",
+  "link": "https://example.com/c4.html"
+ },
+ {
+  "title": "[出展募集] 「見本フードショー {Y+1}」ジャパンパビリオン（架空）",
+  "source_label": "ジェトロ 展示会の出展募集（海外展示会マップ用・要確認）",
+  "link": "https://example.com/c5.html"
+ },
+ {
+  "title": "[出展募集] 「見本クラフト見本市 {Y+1}」ジャパン・ブース（架空）",
+  "source_label": "ジェトロ 展示会の出展募集（海外展示会マップ用・要確認）",
+  "link": "https://example.com/c6.html"
+ },
+ {
+  "title": "[出展募集] 「去年の見本市 {Y-1}」ジャパン・パビリオン（架空）",
+  "source_label": "ジェトロ 展示会の出展募集（海外展示会マップ用・要確認）",
+  "link": "https://example.com/c7.html"
+ },
+ {
+  "title": "{-100} 見本の輸出環境づくり事業（1次公募）（架空）",
+  "source_label": "農林水産省 補助事業参加者の公募",
+  "link": "https://example.com/c8.html"
+ },
+ {
+  "title": "{-95} 見本の輸出環境づくり事業（2次公募）（架空）",
+  "source_label": "農林水産省 補助事業参加者の公募",
+  "link": "https://example.com/c9.html"
+ },
+ {
+  "title": "{-200} 見本の海外市場調査の委託先の公募（架空）",
+  "source_label": "農林水産省 補助事業参加者の公募",
+  "link": "https://example.com/c10.html"
+ },
+ {
+  "title": "{-400} 募集終了 「見本の訪日旅行事業」に係る事務局の公募（架空） 一般の方 【締切日】{-380}",
+  "source_label": "観光庁 公募情報",
+  "link": "https://example.com/c11.html"
+ },
+ {
+  "title": "{-300} 採択結果 「見本の訪日旅行事業」採択結果のお知らせ（架空） 旅行業",
+  "source_label": "観光庁 公募情報",
+  "link": "https://example.com/c12.html"
+ },
+ {
+  "title": "{-60} 募集中 「見本の地域づくり事業」の公募（架空） 一般の方 【締切日】{-20}",
+  "source_label": "観光庁 公募情報",
+  "link": "https://example.com/c13.html"
+ }
+]

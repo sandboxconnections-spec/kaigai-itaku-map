@@ -3,6 +3,8 @@
 // 使い方：node scripts/crawl.mjs [--dry-run]
 import { readFile } from 'node:fs/promises';
 import { need, rest } from './lib.mjs';
+import { alreadyOver } from '../app/cand_rules.js';
+import { withRowDates } from './row_dates.mjs';
 
 const DRY = process.argv.includes('--dry-run');
 if (!DRY) need('SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY');
@@ -34,7 +36,8 @@ async function getHtml(url) {
   return bad(utf8) < bad(txt) ? utf8 : txt;
 }
 
-function links(html, base) {
+function links(html0, base) {
+  const html = withRowDates(html0);
   const out = [];
   const re = /<a\b[^>]*href\s*=\s*["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   let m;
@@ -60,6 +63,7 @@ if (!DRY) {
   for (const c of seed.cases) if (c.url) known.add(c.url);
 }
 
+const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); let over = 0;   // はじめから終わっているもの（募集終了・採択結果・締切が過ぎた）は入れない
 const found = new Map();
 const report = [];
 for (const s of sources) {
@@ -79,6 +83,7 @@ for (const s of sources) {
         if (l.text.length < 8 || l.text.length > 200) continue;
         if (s.pick ? !new RegExp(s.pick).test(l.text) : (!TOPIC.test(l.text) || !CALL.test(l.text))) continue;
         if (known.has(l.link) || found.has(l.link)) continue;
+        if (alreadyOver({ title: l.text, link: l.link }, today)) { over++; continue; }
         found.set(l.link, { link: l.link, title: l.text.slice(0, 200), source_label: s.label, pref: guessPref(l.text, s.pref) });
         n++;
       }
@@ -89,7 +94,7 @@ for (const s of sources) {
   }
 }
 
-console.log(report.join('\n'));
+console.log(report.join('\n')); console.log(`終わっているので入れなかったもの ${over}件`);
 const rows = [...found.values()];
 if (DRY) { for (const r of rows) console.log(`  + ${r.title}  ${r.link}`); process.exit(0); }
 if (rows.length) await rest('candidates?on_conflict=link', { method: 'POST', prefer: 'resolution=ignore-duplicates', body: rows });

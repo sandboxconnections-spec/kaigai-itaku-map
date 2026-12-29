@@ -21,8 +21,8 @@ export function parse(c) {
   const head = raw.match(/^(20\d\d)年(\d{1,2})月(\d{1,2})日/); const u = link.match(/\/(\d\d)(\d\d)(\d\d)_\d+(?:-\d+)?\.html?(?:$|[?#])/);
   const posted = head ? iso(+head[1], +head[2], +head[3]) : u ? iso(2000 + +u[1], +u[2], +u[3]) : '';
   const due = datesIn(raw.match(/【締切日】([^【]*)/)?.[1] || raw.match(/【([^】]*)まで交付】/)?.[1] || '')[0] || '';
-  const name = raw.replace(/^20\d\d年\d{1,2}月\d{1,2}日\s*/, '').replace(/^(募集中|募集終了|採択結果|受付終了)\s*/, '').replace(/^\[出展募集\]\s*/, '').split(TAIL)[0].replace(/\s*【締切日】.*$/, '').replace(/^【[^】]*まで交付】\s*/, '').replace(/\s*\[PDF:[^\]]*\]\s*$/i, '').trim() || raw;
-  return { posted, due, name, over: OVER.test(raw), kind: fair ? '展示会' : WORK.test(raw) ? '委託・事務局' : '補助金・支援事業', fit: WEAK.test(raw) ? 0 : GOOD.test(raw) ? 2 : 1 };
+  const name = raw.replace(/^20\d\d年\d{1,2}月\d{1,2}日\s*/, '').replace(/^(募集中|募集終了|採択結果|受付終了)\s*/, '').replace(/^\[出展募集\]\s*/, '').split(TAIL)[0].replace(/\s*【締切日】.*$/, '').replace(/^【[^】]*まで交付】\s*/, '').replace(/\s*\[PDF:[^\]]*\]\s*$/i, '').trim().replace(/\(/g, '（').replace(/\)/g, '）') || raw;
+  return { posted, due, name, over: OVER.test(raw), kind: fair ? '展示会' : WORK.test(raw) ? '委託・事務局' : '補助金・支援事業', fit: fair ? 1 : WEAK.test(raw) ? 0 : GOOD.test(raw) ? 2 : 1 };
 }
 const plain = (s) => nf(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const noYear = (s) => plain(nf(s).replace(/20\d\d\s*年?度?/g, ' '));

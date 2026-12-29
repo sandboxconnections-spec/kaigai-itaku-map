@@ -1,6 +1,9 @@
 // まるごと海外事業部社内ツール（旧：委託案件マップ）— Webアプリ本体
 // Supabase の設定があれば共有モード、なければデモモード（この端末だけに保存）で動く。
 
+import { countNew, show as showInbox } from './candidates.js';
+import { parse as parseCand } from './cand_rules.js';
+
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CATS = ['展示会・商談会', '販路開拓・PR', '調査・伴走支援', '事務局・執行団体', 'インバウンド', 'スタートアップ', '企業向け補助金'];
@@ -13,7 +16,7 @@ const TODAY = new Date(NOW.toLocaleString('en-US', { timeZone: 'Asia/Tokyo' }));
 TODAY.setHours(0, 0, 0, 0);
 
 const S = {
-  prefs: [], cases: [], map: null, tracking: {}, members: [], candidates: [],
+  prefs: [], cases: [], map: null, tracking: {}, members: [], candidates: [], cfairs: [],
   sel: null, cat: 'all', fit: 0, st: 'all', q: '', mon: null, sort: 'fit', dir: -1, mv: 'map',
   tab: 'projects', inboxState: 'new', sb: null, user: null, member: false, internal: false, demo: false,
 };
@@ -69,14 +72,16 @@ const api = {
     return data || [];
   },
   async candidates() {
-    if (S.demo || !S.member) return [];
-    const { data, error } = await S.sb.from('candidates').select('*').order('found_at', { ascending: false }).limit(300);
+    if (!S.member) return [];
+    if (S.demo) { S.cfairs = await fetch('data/fairs.json').then((r) => r.json()).then((d) => d.fairs).catch(() => []); const d = await fetch('data/candidates.json').then((r) => r.json()); const day = (n) => new Date(Date.now() + 9 * 3600e3 + n * 86400e3).toISOString().slice(0, 10); const ja = (n) => { const [y, m, x] = day(n).split('-').map(Number); return `${y}年${m}月${x}日`; }; return d.map((c, i) => ({ state: 'new', pref: '00', id: `d${i}`, found_at: day(-9), ...c, title: c.title.replace(/\{(-?\d+)\}/g, (_, n) => ja(+n)).replace(/\{Y([+-]\d+)\}/g, (_, n) => +day(0).slice(0, 4) + +n) })); }
+    S.sb.from('fairs').select('name,start_date,end_date').then(({ data: f }) => { S.cfairs = (f || []).map((x) => ({ name: x.name, start: x.start_date, end: x.end_date })); if (S.candidates.length) inbox(); });   // 展示会の会期で分けるため。読めなくても候補は出す
+    const { data, error } = await S.sb.from('candidates').select('*').order('found_at', { ascending: false }).limit(1000);
     if (error) throw error;
     return data;
   },
-  async setCandidate(id, state) {
-    const { error } = await S.sb.from('candidates').update({ state }).eq('id', id);
-    if (error) throw error;
+  async setCandidates(ids, state) {
+    if (S.demo) return;
+    for (let i = 0; i < ids.length; i += 50) { const { data, error } = await S.sb.from('candidates').update({ state }).in('id', ids.slice(i, i + 50)).select('id'); if (error) throw error; if (data.length !== ids.slice(i, i + 50).length) throw new Error('一部を保存できなかった。画面を読み込みなおす'); }
   },
 };
 
@@ -211,16 +216,14 @@ function chips() {
   $('#mOn').textContent = on.length ? `：${on.join('・')}` : '';
   $('#bNat').setAttribute('aria-pressed', S.sel === '00'); $('#bAll').setAttribute('aria-pressed', !S.sel);
 }
+const nInbox = () => countNew(S.candidates, S.cfairs);
 function inbox() {
-  const nNew = S.candidates.filter((c) => c.state === 'new').length;
+  const nNew = nInbox();
   $('#tabInbox').hidden = !S.internal; $('#inboxN').hidden = !nNew; $('#inboxN').textContent = nNew; if ($('#gbCases')) syncNav();
   if (S.tab !== 'inbox') return;
   $('#inboxFilter').innerHTML = [['new', '未確認'], ['adopted', '採用'], ['ignored', '対象外']].map(([v, t]) => `<button class="chip" data-inb="${v}" aria-pressed="${S.inboxState === v}">${t}（${S.candidates.filter((c) => c.state === v).length}）</button>`).join('');
-  const v = S.candidates.filter((c) => c.state === S.inboxState);
-  $('#inbox').innerHTML = S.demo ? '<div class="empty">定期チェックの結果は、Supabase を設定し、GitHub Actions を動かすとここに届く。</div>'
-    : v.length ? v.map((c) => `<div class="cand"><div><div class="t">${esc(c.title)}</div><div class="s">${esc(c.source_label || '')}${c.pref ? '｜' + esc(pname(c.pref)) : ''}｜${esc((c.found_at || '').slice(0, 10))}に発見｜${link(c.link)}</div></div>
-      ${c.state === 'new' ? `<div style="display:flex;gap:6px"><button class="btn" data-adopt="${esc(c.id)}">採用して追加</button><button class="btn" data-ignore="${esc(c.id)}">対象外</button></div>` : ''}</div>`).join('')
-      : '<div class="empty">この区分の候補はない。</div>';
+  showInbox($('#inbox'), { rows: () => S.candidates, fairs: () => S.cfairs, state: S.inboxState, pref: pname, save: saveCands, repaint: render,
+    openFair: async (name) => { const m = await import('./fairs.js'); (await m.findRows(ctxOf())).find((x) => x.title === name)?.pick(); setTab('fairs'); } });
 }
 function render() {
   if (S.tab === 'map') { mapView(); chips(); paint(); list(); table(); cal(); kpis(); soon(); }
@@ -237,7 +240,7 @@ function mapView() {
   if (S.mv === 'sub' && S.member) import('./subsidies.js').then((m) => m.show(ctxOf())).catch((err) => state('補助金の画面を読み込めなかった：' + (err.message || '')));
 }
 function pick(c) { S.sel = c; render(); }
-function ctxOf() { return { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo', internal: () => !!S.internal, refreshBadge, go: (t) => setTab(t), can: canOpen, caseRows, soonCases, inboxNew: () => S.candidates.filter((c) => c.state === 'new').length }; }
+function ctxOf() { return { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo', internal: () => !!S.internal, refreshBadge, go: (t) => setTab(t), can: canOpen, caseRows, soonCases, inboxNew: nInbox }; }
 // ホーム：締切が30日以内の、検討中・応募予定の自治体案件（国内自治体案件の「締切が近い案件」と同じ決まり）
 function soonCases() {
   return all().filter((c) => ['検討中', '応募予定'].includes(stOf(c)) && c.deadline && daysLeft(c.deadline) >= 0 && daysLeft(c.deadline) <= 30)
@@ -326,12 +329,11 @@ document.addEventListener('click', async (e) => {
   const mv = e.target.closest('[data-mview]'); if (mv) { S.mv = mv.dataset.mview; render(); if ('hero' in mv.dataset) document.querySelector('.pviews [data-mview="sub"]')?.scrollIntoView({ block: 'start', inline: 'center' }); return; }
   if (e.target.closest('#monClear')) { S.mon = null; render(); return; }
   const g = e.target.closest('.nav [data-group]'); if (g) { goGroup(g.dataset.group); return; }
-  const t = e.target.closest('[data-cat],[data-fit],[data-m],[data-s],[data-stf],[data-tab],[data-inb],[data-save],[data-adopt],[data-ignore]');
+  const t = e.target.closest('[data-cat],[data-fit],[data-m],[data-s],[data-stf],[data-tab],[data-inb],[data-save],[data-adopt]');
   if (!t) return;
   if (t.dataset.tab) { setTab(t.dataset.tab); return; }
   if (t.dataset.save) { e.preventDefault(); await saveEdit(t.dataset.save, t.closest('details')); return; }
   if (t.dataset.adopt) { adopt(t.dataset.adopt); return; }
-  if (t.dataset.ignore) { await candState(t.dataset.ignore, 'ignored'); return; }
   if (t.dataset.inb) S.inboxState = t.dataset.inb;
   else if (t.dataset.cat) S.cat = t.dataset.cat;
   else if (t.dataset.stf) S.st = t.dataset.stf;
@@ -368,17 +370,15 @@ async function saveEdit(id, box) {
   } catch (err) { msg.textContent = '保存できなかった：' + (err.message || ''); }
 }
 
-async function candState(id, st) {
-  try { await api.setCandidate(id, st); const c = S.candidates.find((x) => x.id === id); if (c) c.state = st; render(); }
-  catch (err) { state('更新できなかった：' + (err.message || '')); }
-}
+async function saveCands(ids, st) { await api.setCandidates(ids, st); for (const c of S.candidates) if (ids.includes(c.id)) c.state = st; }
+async function candState(id, st) { try { await saveCands([id], st); render(); } catch (err) { state('更新できなかった：' + (err.message || '')); } }
 let adopting = null;
 function adopt(id) {
   const c = S.candidates.find((x) => x.id === id); if (!c) return;
   adopting = id; S.mv = 'add'; setTab('map');
-  $('#addBox').open = true; $('#fTitle').value = c.title; $('#fUrl').value = /^https:\/\//.test(c.link) ? c.link : '';
+  const p = parseCand(c); $('#addBox').open = true; $('#fTitle').value = p.name; $('#fDl').value = p.due; $('#fMon').value = p.posted ? +p.posted.slice(5, 7) : ''; $('#fUrl').value = /^https:\/\//.test(c.link) ? c.link : '';
   if (/^\d\d$/.test(c.pref || '')) $('#fPref').value = c.pref;
-  $('#fOrg').value = c.pref ? pname(c.pref) : ''; $('#fMsg').textContent = '新着候補から転記した。中身を確かめて「追加する」を押す。';
+  $('#fOrg').value = c.pref && c.pref !== '00' ? pname(c.pref) : (c.source_label || '').split(' ')[0]; $('#fMsg').textContent = '新着候補から転記した。中身を確かめて「追加する」を押す。';
   $('#addSec').scrollIntoView({ behavior: 'smooth' });
 }
 
