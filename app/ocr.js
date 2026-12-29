@@ -42,7 +42,7 @@ const DEMO_SURVEY = {
 
 const DEMO_CARD = { company_name: 'サンプル食品株式会社', contact_name: '見本 次郎', dept: '海外営業部', title: '課長', tel: '000-0000-0000', mobile: '', email: 'jiro@example.invalid', fax: '' };
 
-const DEMO_SITE = { pages: [{ url: 'https://example.com/', title: '見本' }, { url: 'https://example.com/company', title: '会社案内' }], body: { business: '調味料の製造・販売（デモの下書き）', lead: '主力はたれ6種', strength: '県産の素材だけを使う', place: '石川県七尾市', founded: '1975年', staff: '60名', points: ['自社ブランドの商品', '他社ブランドの受託製造'], goods: [{ name: 'たれ', n: 6 }, { name: 'ぽん酢', n: 3 }], rows: [{ item: '品質', text: '県産のゆずと塩だけを使う', src: 'https://example.com/' }, { item: '販路', text: '百貨店・スーパー・自社の通販', src: 'https://example.com/company' }] } };
+const DEMO_SITE = { pages: [{ url: 'https://example.com/', title: '見本' }, { url: 'https://example.com/company', title: '会社案内' }], body: { business: 'たれ・ぽん酢の開発と通販（デモの下書き）', lead: '主力はたれ6種', strength: '県産の素材だけを使う', place: '石川県七尾市', founded: '1975年', staff: '60名', points: ['自社ブランドの商品', '他社ブランドの受託製造'], goods: [{ name: 'たれ', n: 6 }, { name: 'ぽん酢', n: 3 }], rows: [{ item: '品質', text: '県産のゆずと塩だけを使う', src: 'https://example.com/' }, { item: '販路', text: '百貨店・スーパー・自社の通販', src: 'https://example.com/company' }] } };
 
 async function invoke(ctx, body, ms = TIMEOUT_MS) {
   if (ctx.demo) { await new Promise((r) => setTimeout(r, 400)); return structuredClone(body.mode === 'field_survey' ? DEMO_SURVEY : body.mode === 'card' ? DEMO_CARD : body.mode === 'company' ? DEMO_SITE : DEMO_LABEL); }

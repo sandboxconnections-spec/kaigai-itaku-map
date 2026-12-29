@@ -585,14 +585,15 @@ export function htmlText(html: string) {
   const body = unent(html.replace(/<!--[\s\S]*?-->/g, " ").replace(/<(script|style|noscript|svg|iframe|form|template)\b[\s\S]*?<\/\1>/gi, " ").replace(/<(br|\/p|\/div|\/li|\/tr|\/h\d|\/dt|\/dd|\/section|\/td|\/th)[^>]*>/gi, "\n").replace(/<[^>]+>/g, " ")).replace(/[ \t\u3000]+/g, " ").split("\n").map((x) => x.trim()).filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join("\n");
   return { title, text: scrubContact([desc, body].filter(Boolean).join("\n")).slice(0, SITE_CHARS) };
 }
-// 読むページを選ぶ：同じサイトの中の、会社概要・受賞・沿革・商品・強み・販路らしいリンク。種類ごとに数を決め、商品のページばかりにならないようにする
+// 読むページを選ぶ：同じサイトの中の、会社概要・受賞・沿革・商品や事業・事例・強み・販路らしいリンク。種類ごとに数を決め、商品のページばかりにならないようにする
 const WANT: [RegExp, number, number][] = [   // 見分け方・点・読む数の上限
   [/会社(概要|案内|情報)|企業(情報|概要|案内)|法人(概要|案内)|about|company|corporate|profile|outline|gaiyou?/i, 5, 2],
   [/受賞|表彰|認証|認定|納入(先|実績)|導入実績|award|certif/i, 4, 2],
   [/沿革|歴史|あゆみ|歩み|history/i, 4, 1],
-  [/商品|製品|product|item|lineup|ラインナップ|事業|business|service/i, 4, 2],
+  [/商品|製品|product|item|lineup|ラインナップ|事業|部門|業務(案内|内容|紹介)|サービス|business|service/i, 4, 2],
+  [/(施工|工事|管理|導入|制作|開発|活用)(の)?(事例|実績|例)|事例(紹介|一覧)|[/_-](works?|cases?|projects?|sekou|jirei)(?![a-z])/i, 3, 2],
   [/こだわり|強み|品質|製法|特長|特徴|想い|quality|feature|kodawari/i, 3, 1],
-  [/取扱店|取扱い店|販売店|店舗|shop|store|海外|global|export|english/i, 2, 1]];
+  [/取扱店|取扱い店|販売店|店舗|(?<![a-z])(shop|store)|海外|global|export|english/i, 2, 1]];
 const SKIP = /(^|[\/_-])(cart|login|contact|inquiry|privacy|recruit|採用|entry|form|mypage|job)/i;
 const same = (u: string) => u.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
 /** seen：もう読んだ（読もうとした）ページ。used：種類ごとに、もう読んだ数（ここで増やす） */

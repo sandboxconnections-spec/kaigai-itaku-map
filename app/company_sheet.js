@@ -28,21 +28,29 @@ export function fromForm(f, old = {}) {
 /* AI の下書きは、空いている欄だけに入れる。もう書いてある欄は変えず、ちがう案として見せて、人が選ぶ */
 export const PF_NAME = { business: '事業', lead: 'いちばん伝えたいこと', strength: '強み', place: '所在地', founded: '設立', staff: '従業員', points: '特徴', goods: '主な商品', rows: '強みの表' };
 const LISTS = { points: 4, goods: 5, rows: 6 }, plain = (x) => String(x ?? '').replace(/[\s・、。，,（）()「」]/g, ''), keyOf = (k, x) => plain(k === 'points' ? x : k === 'goods' ? x.name : x.text);
+const nums = (t) => (String(t ?? '').normalize('NFKC').replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(\.\d+)?/g) || []);
+const pairs = (t) => { const x = plain(String(t ?? '').normalize('NFKC')); return new Set([...x].slice(1).map((c, i) => [...x][i] + c)); };
+/** 言い方がちがうだけで、新しいことが無い案か。数字が増えている・変わっているときは、ちがう案として見せる */
+export function sameMeaning(k, now, ai) {
+  const n = nums(now), m = nums(ai); if (m.some((x) => !n.includes(x))) return false;
+  if (k === 'founded' || k === 'staff') return m.length ? !['創業', '開業', '連結', 'グループ'].some((w) => ai.includes(w) && !now.includes(w)) : plain(now) === plain(ai);
+  const a = pairs(now), b = pairs(ai); if (!a.size || !b.size) return plain(now) === plain(ai); const c = [...b].filter((x) => a.has(x)).length; return (2 * c) / (a.size + b.size) >= 0.6;
+}
 export function mergeDraft(now, ai) {
-  const a = cleanProfile(now), b = cleanProfile(ai), body = { ...a }, filled = [], alt = [], none = [];
+  const a = cleanProfile(now), b = cleanProfile(ai), body = { ...a }, filled = [], alt = [], none = []; let same = 0;
   for (const k of Object.keys(PF_NAME)) {
     if (!b[k]) { if (!a[k]) none.push(k); continue; } if (!a[k]) { body[k] = b[k]; filled.push(k); continue; }
-    if (!LISTS[k]) { if (plain(a[k]) !== plain(b[k])) alt.push({ k, v: b[k] }); continue; }
-    const have = a[k].map((x) => keyOf(k, x)); const v = b[k].filter((x) => { const t = keyOf(k, x); return !have.some((h) => h.includes(t) || t.includes(h)); }); if (v.length) alt.push({ k, v });
+    if (!LISTS[k]) { if (sameMeaning(k, a[k], b[k])) same++; else alt.push({ k, v: b[k] }); continue; }
+    const have = a[k].map((x) => keyOf(k, x)); const v = b[k].filter((x) => { const t = keyOf(k, x); return !have.some((h) => h.includes(t) || sameMeaning(k, h, t)) && !(k === 'rows' && a.founded && t.length <= 18 && /設立|創業/.test(t) && nums(t)[0] === nums(a.founded)[0]); }); if (v.length) alt.push({ k, v }); else same++;
   }
-  return { body: cleanProfile(body), filled, alt, none };
+  return { body: cleanProfile(body), filled, alt, none, same };
 }
 /** 案を1つ入れる。文の欄は入れかえ、並びの欄は後ろに足す（いっぱいなら入る分だけ。残りを返す） */
 export function applyAlt(now, { k, v }) { const a = cleanProfile(now); if (!LISTS[k]) return { body: cleanProfile({ ...a, [k]: v }), left: null }; const old = a[k] || [], room = Math.max(0, LISTS[k] - old.length); return { body: cleanProfile({ ...a, [k]: [...old, ...v.slice(0, room)] }), left: v.length > room ? { k, v: v.slice(room) } : null }; }
 const altText = ({ k, v }) => (!LISTS[k] ? v : v.map((x) => (k === 'points' ? x : k === 'goods' ? `${x.name}${x.n ? `：${x.n}` : ''}` : `${x.item}：${x.text}`)).join('／'));
-export function draftNote({ filled, alt, none }, pages, missed) {
+export function draftNote({ filled, alt, none, same = 0 }, pages, missed) {
   const names = (l) => l.map((k) => PF_NAME[k]).join('・');
-  return [`${pages}ページを読んだ。${filled.length ? `空いていた欄（${names(filled)}）に入れた。` : '空いていた欄に入れるものは無かった。'}`, alt.length && '書いてある欄は変えていない。ちがう案は下に出した。', none.length && `見つからなかったもの：${names(none)}。`, missed && '別のサイトのページは読めなかった。', 'まだ保存していない。元のページと見くらべてから保存する。'].filter(Boolean).join('');
+  return [`${pages}ページを読んだ。${filled.length ? `空いていた欄（${names(filled)}）に入れた。` : '空いていた欄に入れるものは無かった。'}`, alt.length ? '書いてある欄は変えていない。ちがう案は下に出した。' : same && '書いてある欄は、読んだページの内容とほとんど同じだった。', none.length && `見つからなかったもの：${names(none)}。`, missed && '別のサイトのページは読めなかった。', 'まだ保存していない。元のページと見くらべてから保存する。'].filter(Boolean).join('');
 }
 export const toForm = (b = {}) => ({ ...b, points: (b.points || []).join('\n'), goods: (b.goods || []).map((x) => (x.n ? `${x.name}：${x.n}` : x.name)).join('\n'), rows: (b.rows || []).map((x) => `${x.item}：${x.text}`).join('\n') });
 
