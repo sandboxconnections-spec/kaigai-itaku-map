@@ -382,9 +382,16 @@ for (const role of ["admin", "partner"]) {
   // 国内自治体案件：4つの切り替え（追加は admin だけ）。カレンダーの月を押すと一覧に移る
   page.here = `④ ${role} › 国内自治体案件の切り替え`;
   await goTab("cases", "map");
-  const mviews = await page.$$eval("[data-mview]", (els) => els.filter((e) => !e.hidden).map((e) => e.dataset.mview));
-  if (mviews.join() !== (role === "admin" ? "map,table,cal,add" : "map,table,cal")) problems.push(`④ ${role} › 国内自治体案件：切り替えが ${mviews.join("・")}`);
-  for (const v of mviews) { await page.click(`[data-mview="${v}"]`); await settle(page, 300); opened++; }
+  const mviews = await page.$$eval(".pviews [data-mview]", (els) => els.filter((e) => !e.hidden).map((e) => e.dataset.mview));
+  if (mviews.join() !== (role === "admin" ? "map,table,cal,sub,add" : "map,table,cal,sub")) problems.push(`④ ${role} › 国内自治体案件：切り替えが ${mviews.join("・")}`);
+  for (const v of mviews) { await page.click(`.pviews [data-mview="${v}"]`); await settle(page, 300); opened++; }
+  // 補助金をさがす（v47）：受付中だけが出る・地域でしぼる・印を付ける・AI で探す（運営だけ）。スマホでも横にはみ出さない
+  { page.here = `④ ${role} › 補助金をさがす`; const bad = (m) => problems.push(`${page.here}：${m}`); await page.click("[data-hero]"); await page.locator("#subRoot .sbc").first().waitFor({ timeout: 8000 }).catch(() => bad("一覧が出ない")); const T = () => page.innerText("#subRoot");
+    if (await page.locator("#mFil").isVisible()) bad("案件の絞り込みが残っている"); if (/去年の海外販路|店づくり補助金/.test(await T())) bad("終わったもの・対象外が出ている"); if (!/出典：Jグランツ/.test(await T())) bad("出典が出ない"); if (!/候補/.test(await page.locator(".sbc").first().innerText())) bad("候補が先に出ない");
+    await page.selectOption("#sbPref", "石川県"); await settle(page, 200); if (/北の食品/.test(await T())) bad("ほかの県の制度が出ている"); if (!/輸出チャレンジ/.test(await T())) bad("その県の制度が出ない");
+    const c = page.locator(".sbc", { hasText: "越境ECはじめて" }); await c.locator('[data-sbs="候補"]').click(); await settle(page, 200); await page.click('[data-sbf="view"][data-v="pick"]'); await settle(page, 150); if (!/越境ECはじめて/.test(await T())) bad("候補にしても、候補の一覧に出ない"); await page.click('[data-sbf="view"][data-v="open"]'); await settle(page, 150);
+    if (role === "admin") { await page.locator("[data-sbai]").click(); await page.locator(".sbc", { hasText: "AI が見つけた" }).first().waitFor({ timeout: 8000 }).catch(() => bad("AI で探した結果が出ない")); if (!/AI が見つけた/.test(await page.locator(".sbc").first().innerText())) bad("見つけたものが上に出ない"); if (!/元のページで確かめた：制度の名前・上限額・締切/.test(await T())) bad("確かめたことが出ない"); if (!/公式のページではないかもしれない/.test(await T())) bad("公式でないページの注意が出ない"); await page.locator(".sbc", { hasText: "Jグランツ" }).first().locator("[data-sbd]").click(); await page.locator(".sbd").waitFor({ timeout: 5000 }).catch(() => bad("内容が読めない")); } else if (await page.locator("[data-sbai],[data-sbsync]").count()) bad("運営だけのボタンが出ている");
+    if (process.env.SHOT_DIR) await page.locator("#subRoot").screenshot({ path: join(process.env.SHOT_DIR, `sub-${role}.png`) }); const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 200); const w = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (w > 1) bad(`スマホで横にはみ出す ${w}px`); if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, `sub-sp-${role}.png`) }); if (process.env.SHOT_DIR) { await page.evaluate(() => scrollTo(0, 0)); await settle(page, 150); await page.screenshot({ path: join(process.env.SHOT_DIR, `sub-top-${role}.png`) }); } await page.setViewportSize(vp); await settle(page, 200); }
   // 公募ページが無くなった案件（v37）：開けないリンクの代わりに、探し方を出す。admin は新しい URL に入れ替えられる
   page.here = `④ ${role} › 公募ページが無くなった案件`;
   await page.click('[data-mview="table"]'); await settle(page, 200);

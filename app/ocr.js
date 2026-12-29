@@ -60,6 +60,9 @@ async function invoke(ctx, body, ms = TIMEOUT_MS) {
   } finally { clearTimeout(timer); }
 }
 
+/** 写真のほかの頼みごと（補助金をさがす など） */
+export const askFunction = (ctx, body, ms) => invoke(ctx, body, ms);
+
 // ラベルの写真1枚 → { result: { product_name, category, fields, hs_candidates, ocr_confidence }, image: 縮めた写真 }
 export async function readLabel(ctx, file) {
   const image = await shrink(file);
