@@ -7,6 +7,10 @@ import { hasContact } from './contacts.js';
 export const AIMS = [['売り込み型', '今ある商品を売りたい'], ['現地化型', '現地に合う形を知りたい'], ['見極め型', '行くかどうかを決めたい'], ['学生との交流', '学生・大学とつながりたい'], ['新規事業づくり', 'これから何をするかを考えたい']];
 export const OTHER = ['学生との交流', '新規事業づくり'];   // 通常の海外調査とは別のメニューで受けるもの
 export const WHEN = ['進出する日', '判断する日', 'まだ'], WHAT = ['今のまま売る', '直して売る', 'サービス・技術', 'これからつくる'], HOW = ['自社で売る', '輸入業者に任せる', 'まだ'], BUDGET = ['ある', 'これから', 'ない'];
+// v46：申し込みのときに聞くこと（2026-12-28 日本エージェンシーとの打ち合わせから）。何年で進めるか・これまでの経験・展示会への関心と、各段階の目安
+export const YEARS = ['1年', '2年', '3年', '4年より長い', 'まだ'], EXP = ['はじめて', '調べたことがある', '展示会に出た', '輸出している'], FAIR = ['出たい', '見に行きたい', '考えていない'];
+export const ROAD = [['fair', '展示会に出る'], ['deal', '最初の取引'], ['grow', '続けて売る']], ROAD_WHEN = ['1年目', '2年目', '3年目', '4年目より後', 'まだ'];
+const cleanRoad = (r) => Object.fromEntries(ROAD.map(([k]) => [k, r?.[k]]).filter(([, v]) => ROAD_WHEN.includes(v)));
 const ymd = (d) => (d ? `${+d.slice(0, 4)}/${+d.slice(5, 7)}/${+d.slice(8, 10)}` : '');
 
 /** x：シートの行（無ければ null）。p：調査。返すのは6つの項目と、始める前に足りないもの */
@@ -27,7 +31,11 @@ export function intakeState(x, p = {}) {
   if (v.owner_state === 'まだ') advice.push('日本側で、毎月の打ち合わせに出て決められる人を1人決めてもらう');
   if (v.when_state === 'まだ' && v.aim !== '売り込み型') advice.push('「進めるかを判断する日」だけでも決めてもらう');
   if (v.what_state === 'これからつくる' && !OTHER.includes(v.aim)) advice.push('商品をこれからつくる場合は、範囲が広くなる。通常の調査で受けられる所までを決める');
-  return { items, lack, ready: !lack.length, done: items.filter((i) => i.ok).length, advice, empty: !x };
+  if (v.exp === 'はじめて' && (v.fair_wish === '出たい' || v.road?.fair === '1年目')) advice.push('はじめての海外なら、1年目は営業資料をつくって展示会を見に行く。出るのは2年目から');
+  if (v.years === '1年' && ['1年目', undefined].includes(v.road?.deal) && v.exp === 'はじめて') advice.push('1年で取引まで進むのは難しい。1年目に何ができていればよいかを決める');
+  if (v.what_state === 'サービス・技術') advice.push('機械や技術など、専門の知識が要るものは、受けられるかを運営で先に確かめる');
+  const plan = [v.years && (v.years === 'まだ' ? '何年で進めるかはまだ' : `${v.years}の計画`), v.exp && `経験：${v.exp}`, v.fair_wish && `展示会：${v.fair_wish}`, ...ROAD.filter(([k]) => v.road?.[k]).map(([k, n]) => `${n}：${v.road[k]}`)].filter(Boolean);
+  return { plan, items, lack, ready: !lack.length, done: items.filter((i) => i.ok).length, advice, empty: !x };
 }
 // 「調査の型」の5つの質問の、分かっている答え（同じことを2回聞かない）。型の画面で入れた答えがあれば、そちらが先
 export function gateFrom(x) {
@@ -43,27 +51,31 @@ export function askText(x, p = {}) {
     ['aim', '海外で実現したいこと（売り先を探したい／現地に合う形を知りたい／行くかどうかを決めたい など）'],
     ['owner', '日本側のご担当の方（毎月の打ち合わせにご出席いただき、社内で決めていただける方）'],
     ['when', 'いつまでに進出したいか。未定の場合は、進めるかどうかを判断される時期'],
-    ['where', '対象の国と、その国でのこれまでのお取引・展示会へのご出展'],
+    ['where', '対象の国（決まっていれば都市も）'],
     ['what', '対象の商品・サービス（1つ）。今のまま売りたいか、現地に合わせて直してもよいか'],
-    ['how', '調査のあとの進め方（自社で販売／輸入業者に任せる）と、そのためのご予算の有無']];
-  const need = Q.filter(([k]) => !st[k]); const list = need.length ? need : Q;
+    ['how', '調査のあとの進め方（自社で販売／輸入業者に任せる）と、そのためのご予算の有無'],
+    ['exp', '海外でのこれまでのご経験（はじめて／調べたことがある／展示会に出た／輸出している）'],
+    ['years', '何年の計画でお考えか。展示会への出展・最初のお取引・継続した販売を、それぞれ何年目にめざすか'],
+    ['fair_wish', '海外の展示会へのご関心（出展したい／視察したい／今は考えていない）']];
+  Object.assign(st, { exp: !!x?.exp, years: !!x?.years && x.years !== 'まだ', fair_wish: !!x?.fair_wish }); const need = Q.filter(([k]) => !st[k]); const list = need.length ? need : Q;
   return [`${p.client_name ? `${p.client_name} 御中` : ''}`, '', '海外調査を始めるにあたり、下の点をお聞かせください。', '最初の1か月で内容を決め、現地の調査に入ります。まだ決まっていない項目は「未定」とお書きください。', '', ...list.map(([, t], i) => `${i + 1}. ${t}`), '', '商品やサービスの資料がございましたら、あわせてお送りください。'].join('\n').trim();
 }
 export function cleanIntake(f) {
   const t = (v, n) => String(v || '').trim().slice(0, n); const one = (v, a) => (a.includes(v) ? v : '');
   const w = one(f.when_state, WHEN);
   return { aim: one(f.aim, AIMS.map((a) => a[0])), why: t(f.why, 300), owner_state: one(f.owner_state, ['いる', 'まだ']), owner_role: f.owner_state === 'いる' ? t(f.owner_role, 40) : '', when_state: w, when_on: w && w !== 'まだ' && /^\d{4}-\d{2}-\d{2}$/.test(f.when_on || '') ? f.when_on : null,
-    where_note: t(f.where_note, 200), what_state: one(f.what_state, WHAT), how_state: one(f.how_state, HOW), budget: one(f.budget, BUDGET), meet_slot: t(f.meet_slot, 60) };
+    where_note: t(f.where_note, 200), what_state: one(f.what_state, WHAT), how_state: one(f.how_state, HOW), budget: one(f.budget, BUDGET), meet_slot: t(f.meet_slot, 60),
+    years: one(f.years, YEARS), exp: one(f.exp, EXP), fair_wish: one(f.fair_wish, FAIR), road: cleanRoad(f.road || Object.fromEntries(ROAD.map(([k]) => [k, f[`road_${k}`]]))) };
 }
 
 /* ---------- 画面 ---------- */
 export function intakeSummary(x, p, canEdit = true) {
   const s = intakeState(x, p); const id = esc(p.id);
   return `<div class="itk"><ul>${s.items.map((i) => `<li class="${i.ok ? 'ok' : i.must ? 'ng' : 'na'}"><b>${i.ok ? '✓' : '—'} ${i.name}</b><span>${esc(i.text || 'まだ')}</span></li>`).join('')}</ul>
-    ${s.ready ? '' : `<p class="itkl">始める前に決めること：${s.lack.join('・')}</p>`}${s.advice.length ? `<ul class="itka">${s.advice.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
+    ${s.plan.length ? `<p class="note">${esc(s.plan.join('｜'))}</p>` : ''}${s.ready ? '' : `<p class="itkl">始める前に決めること：${s.lack.join('・')}</p>`}${s.advice.length ? `<ul class="itka">${s.advice.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
     <div class="row">${canEdit ? `<button type="button" class="btn${s.ready ? '' : ' primary'}" data-intake="${id}">${s.empty ? '受け入れシートを書く' : '受け入れシートを直す'}</button>` : ''}<button type="button" class="btn ghost" data-intakeask="${id}">企業に送る質問をコピー</button></div></div>`;
 }
-export function openIntake({ p, name, row, save }) {
+export function openIntake({ p, name, row, save, more = true }) {
   let d = document.getElementById('dIntake'); if (!d) { d = document.createElement('dialog'); d.id = 'dIntake'; d.className = 'wide'; d.setAttribute('aria-label', '企業の受け入れシート'); document.body.appendChild(d); }
   const v = row || {}; const radio = (n, a, cur) => `<div class="itkr">${a.map((o) => { const [val, sub] = Array.isArray(o) ? o : [o]; return `<label><input type="radio" name="${n}" value="${esc(val)}"${cur === val ? ' checked' : ''}><span>${esc(val)}${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`; }).join('')}</div>`;
   const inp = (n, l, max, ph) => `<label class="f" for="it_${n}">${l}</label><input id="it_${n}" name="${n}" maxlength="${max}" value="${esc(v[n] || '')}" placeholder="${esc(ph)}">`;
@@ -76,6 +88,7 @@ export function openIntake({ p, name, row, save }) {
     ${sec('どこで', p.country ? `国：${esc(p.country)}` : '国（「編集する」で入れる）', 0, inp('where_note', 'その国での取引・展示会の経験', 200, '例：展示会に1回出た。取引はまだない'))}
     ${sec('何を', p.product_name ? `商品：${esc(p.product_name)}` : '商品（「編集する」で入れる）', 0, radio('what_state', WHAT, v.what_state))}
     ${sec('どうやって', '調査のあとの進め方', 0, `${radio('how_state', HOW, v.how_state)}<p class="f">進めるための予算</p>${radio('budget', BUDGET, v.budget)}`)}
+    ${more ? sec('何年で', '計画と経験', 0, `<p class="f">海外の経験</p>${radio('exp', EXP, v.exp)}<p class="f">何年で進めるか</p>${radio('years', YEARS, v.years)}<p class="f">展示会への関心</p>${radio('fair_wish', FAIR, v.fair_wish)}<div class="itkroad">${ROAD.map(([k, n]) => `<label class="f">${n}<select name="road_${k}"><option value="">（未記入）</option>${ROAD_WHEN.map((w) => `<option${v.road?.[k] === w ? ' selected' : ''}>${w}</option>`).join('')}</select></label>`).join('')}</div>`) : ''}
     ${sec('毎月の', '打ち合わせの枠', 0, inp('meet_slot', '決まった日時', 60, '例：第3金曜 9時'))}
     <div id="itkNow" role="status"></div><p class="warnline" id="itkMsg" role="alert" hidden></p>
     <div class="row dfoot"><button class="btn primary">保存する</button><button type="button" class="btn ghost" data-ix>やめる</button></div></form>`;

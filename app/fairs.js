@@ -177,6 +177,8 @@ function render() {
   $('#fClear').hidden = !F.sel;
 }
 
+// ほかの画面（企業の画面の「合う展示会」）から使う一覧
+export async function allFairs(ctx) { F.cache ??= load(ctx).catch((e) => { F.cache = null; throw e; }); return (F.data || await F.cache).fairs; }
 async function load(ctx) {
   if (ctx.demo) return fetch('data/fairs.json').then((r) => r.json());
   const { data, error } = await ctx.sb.from('fairs').select('*').order('start_date', { nullsFirst: false });

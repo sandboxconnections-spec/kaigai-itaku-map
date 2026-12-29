@@ -205,7 +205,7 @@ const db = {
       P.companies = d.companies || (await fetch('data/companies_sample.json').then((r) => r.json()).catch(() => ({}))).companies || [];
       if (!P.overviews.length) P.overviews = d.overviews || (await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({}))).overviews || [];
       P.gapStu = 1;   // デモ：報告が途絶えた学生（架空）
-      P.shareReady = true; P.mnotes = d.mnotes || []; P.dchecks = d.dchecks || []; P.goalReady = true; P.goals = d.goals || []; P.intakeReady = true; P.intake = d.intake || [];
+      P.shareReady = true; P.mnotes = d.mnotes || []; P.dchecks = d.dchecks || []; P.goalReady = true; P.goals = d.goals || []; P.intakeReady = true; P.intakeMore = true; P.intake = d.intake || [];
       P.csReady = true; P.profs = d.profs || []; P.meets = d.meets || []; P.cmeets = d.cmeets || []; P.cards = d.cards || [];
       if (!P.ritems.length) P.ritems = d.ritems || RITEMS_DEMO.map((x) => ({ ...x }));
       P.riReady = true; P.mergeReady = true; P.merges = d.merges || [];
@@ -241,6 +241,7 @@ const db = {
     P.goalReady = !gl.error; P.goals = gl.error ? [] : gl.data;
     const ik = await sb.from('project_intake').select('*');   // 企業の受け入れシート（v42・無ければ欄を出さない）
     P.intakeReady = !ik.error; P.intake = ik.error ? [] : ik.data;
+    P.intakeMore = P.intakeReady && !(await sb.from('project_intake').select('years').limit(1)).error;   // 計画と経験（v46・無ければ欄を出さない）
     // 企業概要・毎月の打ち合わせ（v45・無ければ欄を出さない）
     const [pf, mt, cm] = await Promise.all([sb.from('company_profiles').select('*'), sb.from('project_meets').select('*'), sb.from('company_meetings').select('*')]);
     P.csReady = !pf.error && !mt.error && !cm.error; P.profs = pf.error ? [] : pf.data; P.meets = mt.error ? [] : mt.data; P.cmeets = cm.error ? [] : cm.data; P.cphotos = {};
@@ -442,10 +443,10 @@ function stepFacts(p) {
 const intakeOf = (pid) => P.intake.find((x) => x.project_id === pid) || null;
 function editIntake(pid) {
   const p = proj(pid); if (!p) return;
-  openIntake({ p, name: surveyName(p), row: intakeOf(pid), save: async (doc) => { await db.shared('project_intake', 'intake', { project_id: pid }, doc); render(); } });
+  openIntake({ p, name: surveyName(p), row: intakeOf(pid), more: P.intakeMore, save: async (doc) => { if (!P.intakeMore) for (const k of ['years', 'exp', 'fair_wish', 'road']) delete doc[k]; await db.shared('project_intake', 'intake', { project_id: pid }, doc); render(); } });
 }
 async function copyAsk(b) {
-  const p = proj(b.dataset.intakeask); const old = b.textContent; try { await navigator.clipboard.writeText(askText(intakeOf(p.id), p)); b.textContent = 'コピーした'; } catch { b.textContent = 'コピーできなかった'; } setTimeout(() => { b.textContent = old; }, 2000);
+  const p = b.dataset.intakeask ? proj(b.dataset.intakeask) : {}; const old = b.textContent; try { await navigator.clipboard.writeText(askText(intakeOf(p.id), p)); b.textContent = 'コピーした'; } catch { b.textContent = 'コピーできなかった'; } setTimeout(() => { b.textContent = old; }, 2000);
 }
 const NEXT_GO = { intake: 'data-intake', start: 'data-plan', plan: 'data-plan', type: 'data-nxtype', dup: 'data-dup', field0: 'data-recpid', unchecked: 'data-rreview', noitem: 'data-rbulk', aslate: 'data-recpid', late: 'data-nxtask', goal: 'data-goal', dlv: 'data-dlv' };
 function nextHtml(p) {
@@ -716,10 +717,11 @@ function openDetail(pid) {
   // この企業の調査（年度・国ごと）。押すと、下の中身がその調査に変わる
   const svRows = co.surveys.map((x) => { const r = progOf(x.id); return `<tr class="${x.id === pid ? 'sel' : ''}"><td><button type="button" class="chip" data-dsv="${esc(x.id)}" aria-pressed="${x.id === pid}">${esc(surveyLabel(x, null))}</button></td><td>${esc(x.product_name || '—')}</td><td>${esc(x.stage)}</td><td>${r.recs ? `${r.recs}件` : '—'}</td></tr>`; }).join('');
   d.innerHTML = `<div class="dhead"><h2>${esc(co.name)}</h2><button class="btn" data-dclose aria-label="閉じる">×</button></div>
-    ${P.csReady ? `<nav class="dnav" aria-label="この画面の中"><button type="button" class="chip" data-djump="csBox">企業概要</button>${lead ? '' : '<button type="button" class="chip" data-djump="cmWrap">打ち合わせ</button>'}${P.ctx.internal() ? '<button type="button" class="chip" data-djump="ncWrap">名刺</button>' : ''}<button type="button" class="chip" data-djump="dSurv">調査</button>${lead ? `<button type="button" class="btn primary" data-dedit="${esc(pid)}">商談を編集する</button>` : ''}</nav>
+    ${P.csReady ? `<nav class="dnav" aria-label="この画面の中"><button type="button" class="chip" data-djump="csBox">企業概要</button>${lead ? '' : '<button type="button" class="chip" data-djump="cmWrap">打ち合わせ</button>'}${P.ctx.internal() ? '<button type="button" class="chip" data-djump="ncWrap">名刺</button>' : ''}<button type="button" class="chip" data-djump="dSurv">調査</button>${p.stage === '納品完了' || p.stage === '失注' ? '' : '<button type="button" class="chip" data-djump="fmWrap">展示会</button>'}${lead ? `<button type="button" class="btn primary" data-dedit="${esc(pid)}">商談を編集する</button>` : ''}</nav>
     <div id="csBox" class="csbox"></div>
     ${lead ? '' : `<h3 class="dsec" id="cmWrap">企業との打ち合わせ<span class="cnt">${esc(surveyLabel(p, co))}</span></h3><div id="cmHost"></div>`}
     ${P.ctx.internal() ? '<h3 class="dsec" id="ncWrap">名刺</h3><div id="ncHost"></div>' : ''}` : ''}
+    ${p.stage === '納品完了' || p.stage === '失注' ? '' : '<h3 class="dsec" id="fmWrap">合う展示会</h3><div id="fmHost"><p class="note">探している…</p></div>'}
     <h3 class="dsec" id="dSurv">この企業の調査<span class="cnt">${co.surveys.length}件</span></h3>
     <table class="stack cosv"><thead><tr><th>年度・国</th><th>商品</th><th>段階</th><th>調査の記録</th></tr></thead><tbody>${svRows}</tbody></table>
     <div class="row"><button type="button" class="chip" data-dadd="${esc(pid)}">＋ 別の年度・国の調査を足す</button></div>
@@ -746,7 +748,7 @@ function openDetail(pid) {
       <p class="note">事前調査（STEP1）の出発点に使える。</p>
       <div class="row"><button class="chip" data-ovgo="${esc(ctys[0] || '')}|${esc(p.industry || 'すべて')}">業界の概況一覧で開く</button></div>
       <div class="cgrid">${rel.slice(0, 4).map(ovMini).join('')}</div>${rel.length > 4 ? `<p class="note">ほか${rel.length - 4}件は「業界の概況一覧で開く」から見られる。</p>` : ''}` : ''}`;
-  if (!d.open) d.showModal(); d.scrollTop = 0; if (P.csReady) openCompanyParts(p);
+  if (!d.open) d.showModal(); d.scrollTop = 0; if (P.csReady) openCompanyParts(p); paintFairs(p);
   const svg = $('#dtWorld');
   const paint = () => drawWorld(svg, { on: new Set(ctys.map((c) => CINFO[c]?.iso).filter(Boolean)), points: ctys.filter((c) => CINFO[c]).map((c) => ({ key: c, lat: CINFO[c].lat, lng: CINFO[c].lng, title: c })), zoom: true });
   delete svg.dataset.ready;
@@ -756,6 +758,8 @@ function openDetail(pid) {
     d.addEventListener('click', (e) => {
       if (e.target.closest('[data-dclose]')) { d.close(); return; }
       const jp = e.target.closest('[data-djump]'); if (jp) { document.getElementById(jp.dataset.djump)?.scrollIntoView({ block: 'start' }); return; }
+      if (e.target.closest('[data-fmall]')) { d.close(); document.querySelector('.nav [data-tab="fairs"]')?.click(); return; }
+      const fc = e.target.closest('[data-fmcopy]'); if (fc) { navigator.clipboard.writeText(FM.text).then(() => { fc.textContent = 'コピーした'; }, () => { fc.textContent = 'コピーできなかった'; }).finally(() => setTimeout(() => { fc.textContent = '企業に送る提案の文をコピー'; }, 2000)); return; }
       const cb = e.target.closest('#csBox button,#cmHost button'); if (cb) { onCompany(cb); return; }
       const sv = e.target.closest('[data-dsv]'); if (sv) { openDetail(sv.dataset.dsv); return; }
       const ad = e.target.closest('[data-dadd]'); if (ad) { const x = proj(ad.dataset.dadd); d.close(); openEditor(null, { client_name: groupOf(x).name, industry: x.industry || '', sales_org: x.sales_org || 'SandBoxConnections', country: '', stage: 'STEP1' }); return; }
@@ -780,6 +784,14 @@ const CS = { pid: '', form: null, url: '', note: '', msg: '', busy: false, edit:
 const RUNF = {};   // 打ち合わせの書きかけ（調査ごと）。閉じても残る
 const slotOf = (pid) => P.meets.find((x) => x.project_id === pid) || null; const meetsOf = (pid) => P.cmeets.filter((x) => x.project_id === pid);
 const profOf = (cid) => (cid && P.profs.find((x) => x.company_id === cid)) || null; const compOf = (p) => { const g = groupOf(p); return P.companies.find((c) => c.id === (g.id || g.key)) || null; };
+// 合う展示会：企業概要の商品 → 調査の商品 → 事業 → 業界の順に見て選ぶ
+const fairQuery = (p) => { const b = profOf(compOf(p)?.id)?.body || {}; return { goods: [p.product_name, ...(b.goods || []).map((g) => g.name)].filter(Boolean), text: [b.business, b.lead].filter(Boolean).join('、'), industry: p.industry || '', country: p.country || '' }; };
+async function paintFairs(p) {
+  const box = () => ($('#dDetail')?.open || $('#fmHost') ? $('#fmHost') : null); if (!box()) return; FM.pid = p.id;
+  try { const [f, m] = await Promise.all([import('./fairs.js').then((x) => x.allFairs(P.ctx)), import('./fair_match.js')]); if (FM.pid !== p.id || !box()) return; const q = fairQuery(p); FM.rows = m.matchFairs(f, q, today()); FM.text = m.fairsText(groupOf(p).name, FM.rows); box().innerHTML = m.fairsHtml(FM.rows, q); }
+  catch (e) { if (FM.pid === p.id && box()) box().textContent = '展示会を読み込めなかった：' + e.message; }
+}
+const FM = { pid: '', rows: [], text: '' };
 const lackOf = (p) => (P.intakeReady ? intakeState(intakeOf(p.id), p).items.filter((x) => !x.ok && (!/^STEP[345]$/.test(p.stage) || ['owner', 'how'].includes(x.key))) : []);   // 調査が始まったあとは、担当者と進め方だけ
 const planDone = (pid) => planOf(pid).map((x) => ({ kind: x.kind, target: x.target, step: x.step, goal: +x.goal || 0, done: doneOf(x) }));
 function sheetData(p) {
@@ -822,7 +834,7 @@ async function onCompany(b) {
       const ng = checkProfile(CS.form, CS.url); if (ng) { CS.msg = `${ng}。`; paintSheet(); return; } b.disabled = true;
       await db.shared('company_profiles', 'profs', { company_id: c.id }, { body: CS.form, source_url: CS.url, ...(CS.fetched ? { fetched_on: CS.fetched } : {}), ...(P.ctx.demo ? { status: '下書き' } : {}) });
       if (CS.url && !c.url) { if (!P.ctx.demo) await P.ctx.sb.from('companies').update({ url: CS.url }).eq('id', c.id); c.url = CS.url; }
-      CS.form = null; CS.msg = '保存した。中身を確かめたら「内容を確かめた」を押す。'; paintSheet(); $('#csBox')?.scrollIntoView({ block: 'start' }); return;
+      CS.form = null; CS.msg = '保存した。中身を確かめたら「内容を確かめた」を押す。'; paintSheet(); paintFairs(p); $('#csBox')?.scrollIntoView({ block: 'start' }); return;
     }
     if (d.cm === 'run') { openRun(p.id); return; }
     if (d.cmed) CS.edit = CS.edit === d.cmed ? '' : d.cmed;
@@ -1096,7 +1108,7 @@ function render() {
   else if (P.view === 'ov') box.innerHTML = ovView();
   else if (P.view === 'rec') box.innerHTML = recView();
   else if (P.view === 'cost') box.innerHTML = costView();
-  else if (P.view === 'lead') box.innerHTML = `<div class="kanban">${LEAD.map((s) => { const c = leads.filter((p) => p.stage === s); return `<section class="col"><h3>${esc(s)}<span>${c.length}</span></h3>${c.map(leadCard).join('') || '<p class="empty">なし</p>'}</section>`; }).join('')}</div>`;
+  else if (P.view === 'lead') box.innerHTML = `${P.intakeReady ? '<div class="row"><button type="button" class="btn" data-askall>申し込みの質問をコピー</button><span class="note">新しい企業に送る文。どの企業にも使える</span></div>' : ''}<div class="kanban">${LEAD.map((s) => { const c = leads.filter((p) => p.stage === s); return `<section class="col"><h3>${esc(s)}<span>${c.length}</span></h3>${c.map(leadCard).join('') || '<p class="empty">なし</p>'}</section>`; }).join('')}</div>`;
   else if (P.view === 'run') box.innerHTML = runs.length ? `<div class="cgrid">${runs.sort((a, b) => RUN.indexOf(b.stage) - RUN.indexOf(a.stage)).map(runCard).join('')}</div>` : '<div class="empty">調査中の企業はない。「見込み客」で契約に進んだら「STEP1を始める」を押す。</div>';
   else if (P.view === 'tasks') box.innerHTML = tasksTable();
   else if (P.view === 'month') box.innerHTML = monthView();
