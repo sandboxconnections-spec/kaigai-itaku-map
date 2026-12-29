@@ -170,8 +170,8 @@
    "max_yen": 1000000,
    "rate": "",
    "employees": "",
-   "start_in": -30,
-   "end_in": -40,
+   "start_in": -180,
+   "end_in": -150,
    "purpose": "",
    "detail": "",
    "kw": [
@@ -203,6 +203,29 @@
    "url": "https://example.com/",
    "proof": {},
    "state": "対象外"
+  },
+  {
+   "id": "jg_demo10",
+   "source": "Jグランツ",
+   "title": "小さな会社の販路開拓補助金 第20回（架空）",
+   "org": "見本の事務局",
+   "areas": [
+    "全国"
+   ],
+   "max_yen": 500000,
+   "rate": "",
+   "employees": "20名以下",
+   "start_in": -60,
+   "end_in": -15,
+   "purpose": "",
+   "detail": "",
+   "kw": [
+    "海外",
+    "展示会"
+   ],
+   "url": "https://example.com/",
+   "proof": {},
+   "state": "未確認"
   }
  ],
  "ai": [
@@ -217,7 +240,6 @@
    "max_yen": 200000,
    "rate": "1/2以内",
    "employees": "市内の中小企業",
-   "start_on": null,
    "end_in": 50,
    "purpose": "海外の展示会の出展料と輸送費",
    "detail": "",
@@ -245,7 +267,6 @@
    "max_yen": null,
    "rate": "",
    "employees": "",
-   "start_on": null,
    "end_in": null,
    "purpose": "海外向けの営業資料と通訳の費用",
    "detail": "",
@@ -260,6 +281,62 @@
     "end": false,
     "official": false,
     "ai_max": "300000"
+   },
+   "state": "未確認"
+  },
+  {
+   "id": "ai_demo3",
+   "source": "AI検索",
+   "title": "見本県 海外展開ささえる事業（架空）",
+   "org": "見本県",
+   "areas": [
+    "石川県"
+   ],
+   "max_yen": 2000000,
+   "rate": "2/3以内",
+   "employees": "県内に本社がある会社",
+   "end_in": -152,
+   "purpose": "海外の展示会の出展料、通訳、専門家への謝金",
+   "detail": "",
+   "kw": [
+    "海外の展示会に出る"
+   ],
+   "url": "https://example.com/",
+   "proof": {
+    "opened": true,
+    "name": true,
+    "max": true,
+    "end": true,
+    "official": true
+   },
+   "state": "未確認",
+   "start_in": -182
+  },
+  {
+   "id": "ai_demo4",
+   "source": "AI検索",
+   "title": "見本県 海外チャレンジ支援事業（架空）",
+   "org": "見本県",
+   "areas": [
+    "石川県"
+   ],
+   "max_yen": 2000000,
+   "rate": "不明（資料により違う）",
+   "employees": "県内に本社がある会社",
+   "end_in": null,
+   "purpose": "補助は年2,000千円まで、最長3年",
+   "detail": "",
+   "kw": [
+    "海外の展示会に出る"
+   ],
+   "url": "https://example.com/",
+   "proof": {
+    "opened": true,
+    "name": true,
+    "max": true,
+    "end": false,
+    "official": true,
+    "old": "海外展開ささえる事業"
    },
    "state": "未確認"
   }
