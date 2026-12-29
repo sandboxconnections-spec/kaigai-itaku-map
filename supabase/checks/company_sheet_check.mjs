@@ -1,6 +1,6 @@
 // 企業概要の1枚と名刺（app/company_sheet.js・app/namecards.js）：node supabase/checks/company_sheet_check.mjs
 import assert from 'node:assert/strict';
-import { checkProfile, cleanProfile, fitZoom, fromForm, homeCard, kindBars, leadHead, nextHead, profileForm, sheetDoc, shrinkToFit, sheetHtml, srcName, studyHead, toForm } from '../../app/company_sheet.js';
+import { checkProfile, cleanProfile, fitZoom, fromForm, homeCard, kindBars, leadHead, nextHead, profileForm, sheetDoc, shrinkToFit, sheetHtml, srcName, studyHead, toForm, applyAlt, draftNote, mergeDraft, profileForm as pform } from '../../app/company_sheet.js';
 import { cardsHtml, checkCard, cleanCard, sameCompany, sortCards } from '../../app/namecards.js';
 let n = 0; const t = (name, f) => { f(); n++; console.log('○', name); }; const T = '2027-06-14';
 const B = { business: 'レトルト食品の製造', lead: '主力はカレー8種', strength: '専用の製造ライン', points: ['自社ブランド'], goods: [{ name: 'カレー', n: 8 }, { name: 'スープ', n: null }], rows: [{ item: '品質', text: '専用ライン', src: 'https://www.example.com/q' }] };
@@ -21,4 +21,12 @@ t('入れた文の記号は文字で出る（1枚・カード・編集・名刺�
 t('紙は A3 横。画面の変数が無くても色が出る', () => { const h = sheetDoc(sheetHtml(D()), 'x</title>'); assert.match(h, /A3 landscape/); assert.match(h, /--acc:#2f6b7e/); assert.ok(!h.includes('<title>x</title></title>')); assert.equal(fitZoom(600), 1.28); assert.equal(fitZoom(806), 1.28); assert.ok(fitZoom(1200) * 1200 <= 1.28 * 806); });
 t('名刺：全角を半角にそろえ、氏名なし・メールの形・先の日を止める', () => { const c = cleanCard({ contact_name: ' 見本　太郎 ', tel: '０７６−１２３', email: 'ａ@example.com', met_on: 'x', extra: 1 }); assert.equal(c.contact_name, '見本 太郎'); assert.equal(c.email, 'a@example.com'); assert.equal(c.met_on, null); assert.ok(!('extra' in c)); assert.equal(checkCard(c, T), ''); assert.ok(checkCard({ contact_name: '' }, T)); assert.ok(checkCard({ contact_name: 'a', email: 'x' }, T)); assert.ok(checkCard({ contact_name: 'a', met_on: '2027-06-15' }, T)); });
 t('名刺：会社名のちがいを知らせる。主な窓口が先に並ぶ', () => { assert.ok(sameCompany('（株）見本食品', '見本食品株式会社')); assert.ok(sameCompany('', '見本')); assert.ok(!sameCompany('別の会社', '見本食品')); assert.deepEqual(sortCards([{ id: 1, met_on: '2027-05-01' }, { id: 2, is_main: true }, { id: 3, met_on: '2027-06-01' }]).map((x) => x.id), [2, 3, 1]); });
+t('AI の下書きは、空いている欄だけに入る。書いてある欄は変えず、ちがう案として出る', () => {
+  const now = { lead: '国土交通大臣賞を2018年に受賞', place: '富山県富山市', points: ['公園の管理'], rows: [{ item: '受賞', text: '大臣賞（2018年）', src: 'https://ken.example.jp/1' }] }; const ai = { business: '造園工事', lead: 'ISO9001の認証を取得', place: '富山県 富山市', points: ['公園の管理', '除雪も行う'], rows: [{ item: '品質', text: 'ISO9001', src: 'https://z.co.jp/' }] };
+  const m = mergeDraft(now, ai); assert.equal(m.body.lead, now.lead); assert.equal(m.body.business, '造園工事'); assert.deepEqual(m.body.rows, now.rows); assert.deepEqual(m.filled, ['business']); assert.deepEqual(m.alt.map((x) => x.k), ['lead', 'points', 'rows']); assert.deepEqual(m.alt[1].v, ['除雪も行う']); assert.deepEqual(m.none, ['strength', 'founded', 'staff', 'goods']);
+  assert.equal(applyAlt(m.body, m.alt[0]).body.lead, 'ISO9001の認証を取得'); const r = applyAlt(m.body, m.alt[2]).body.rows; assert.equal(r.length, 2); assert.equal(r[0].src, 'https://ken.example.jp/1');
+  const full = applyAlt({ points: ['1', '2', '3'] }, { k: 'points', v: ['4', '5'] }); assert.equal(full.body.points.length, 4); assert.deepEqual(full.left, { k: 'points', v: ['5'] });
+  const n = draftNote(m, 5, 'https://x'); assert.match(n, /5ページを読んだ。空いていた欄（事業）に入れた/); assert.match(n, /見つからなかったもの：強み・設立・従業員・主な商品/); assert.match(n, /別のサイトのページは読めなかった/); assert.match(n, /まだ保存していない/);
+  const h = pform(m.body, { alt: [{ k: 'lead', v: '<img>' }] }); assert.ok(!h.includes('<img>')); assert.match(h, /data-csalt="0"/); assert.deepEqual(mergeDraft(now, {}).body, mergeDraft(now, now).body);
+});
 console.log(`${n}本すべて通った`);

@@ -16,7 +16,7 @@ import { suggestPlan, isField, overlaps, overlapGroups } from './plan_match.js';
 import { openBulk } from './bulk_plan.js';
 import { openMerge } from './plan_merge.js';
 import { nextSteps } from './next_step.js';
-import { checkProfile, cleanProfile, shrinkToFit, fromForm, kindBars, profileForm, readForm as readProfForm, sheetDoc, sheetHtml, SHEET_CSS } from './company_sheet.js';
+import { checkProfile, cleanProfile, shrinkToFit, applyAlt, draftNote, fromForm, kindBars, mergeDraft, PF_NAME, profileForm, readForm as readProfForm, sheetDoc, sheetHtml, SHEET_CSS } from './company_sheet.js';
 import { agendaItems, agendaText, buildMeet, meetSection, movedWith, nextMeet, openDec, overdue, readRun, runHtml } from './meets.js';
 import { askText, gateFrom, intakeState, intakeSummary, openIntake } from './intake.js';
 import { askCount, noteFor, titleOf, unitOf, likeItem } from './assign_text.js';
@@ -780,7 +780,7 @@ function openDetail(pid) {
   }
 }
 // ---- 企業概要の1枚・企業との打ち合わせ・名刺（v45）----
-const CS = { pid: '', form: null, url: '', note: '', msg: '', busy: false, edit: '', cmsg: '' };   // 詳細の画面の書きかけ。別の企業を開くと消える
+const CS = { pid: '', form: null, url: '', extra: '', alt: [], note: '', msg: '', busy: false, edit: '', cmsg: '' };   // 詳細の画面の書きかけ。別の企業を開くと消える
 const RUNF = {};   // 打ち合わせの書きかけ（調査ごと）。閉じても残る
 const slotOf = (pid) => P.meets.find((x) => x.project_id === pid) || null; const meetsOf = (pid) => P.cmeets.filter((x) => x.project_id === pid);
 const profOf = (cid) => (cid && P.profs.find((x) => x.company_id === cid)) || null; const compOf = (p) => { const g = groupOf(p); return P.companies.find((c) => c.id === (g.id || g.key)) || null; };
@@ -809,7 +809,7 @@ function paintSheet() {
 }
 const paintMeet = () => { const p = proj(CS.pid), h = $('#cmHost'); if (p && h) h.innerHTML = meetSection({ p, slot: slotOf(p.id), rows: meetsOf(p.id), today: today(), hint: intakeOf(p.id)?.meet_slot || '', edit: CS.edit, msg: CS.cmsg }); };
 async function openCompanyParts(p) {
-  Object.assign(CS, { pid: p.id, form: null, url: '', note: '', msg: '', busy: false, edit: '', cmsg: '' }); paintSheet(); paintMeet(); const c = compOf(p);
+  Object.assign(CS, { pid: p.id, form: null, url: '', extra: '', alt: [], note: '', msg: '', busy: false, edit: '', cmsg: '' }); paintSheet(); paintMeet(); const c = compOf(p);
   if (P.ctx.internal() && $('#ncHost')) { if (c) import('./namecards.js').then((m) => m.mountCards(P.ctx, $('#ncHost'), { id: c.id, name: c.name }, today(), P.cards)).catch((e) => { $('#ncHost').textContent = '名刺を開けなかった：' + e.message; }); else $('#ncHost').innerHTML = '<p class="note">「関連企業・商品」に登録すると、名刺を入れられる。</p>'; }
   if (P.ctx.demo || !c || P.cphotos[c.id]) return;   // 企業の写真：資料に使ってよいと確かめたものだけ
   try { const r = await P.ctx.sb.from('company_photos').select('path,caption,kind').eq('company_id', c.id).eq('use_ok', true).neq('kind', 'ロゴ').order('created_at').limit(3); if (r.error || !r.data.length) { P.cphotos[c.id] = []; return; }
@@ -817,17 +817,19 @@ async function openCompanyParts(p) {
 }
 async function saveMeets(pid, doc) { await db.shared('project_meets', 'meets', { project_id: pid }, doc); }
 async function onCompany(b) {
-  const p = proj(CS.pid); if (!p) return; const c = compOf(p); const f = $('#csForm'); if (f && CS.form) { CS.form = { ...fromForm(readProfForm(f), CS.form) }; CS.url = $('#csUrl').value.trim(); }
+  const p = proj(CS.pid); if (!p) return; const c = compOf(p); const f = $('#csForm'); if (f && CS.form) { CS.form = { ...fromForm(readProfForm(f), CS.form) }; CS.url = $('#csUrl').value.trim(); CS.extra = $('#csExtra').value.trim(); }
   const v = (id) => $(id)?.value || ''; const k = b.dataset.cs || b.dataset.cm; const d = b.dataset; CS.msg = ''; CS.cmsg = '';
   try {
     if (d.cs === 'print') { const w = window.open('', '_blank'); if (!w) { CS.msg = '印刷の画面を開けなかった（ポップアップの許可を確かめる）。'; paintSheet(); return; } w.document.open(); w.document.write(sheetDoc(sheetHtml(sheetData(p)), `${groupOf(p).name}_企業概要`)); w.document.close(); w.focus(); setTimeout(() => { const e = w.document.querySelector('.cs'); if (e) shrinkToFit(e); w.print(); }, 500); return; }
-    if (d.cs === 'edit') { const pr = profOf(c.id); Object.assign(CS, { form: cleanProfile(pr?.body || {}), url: pr?.source_url || c.url || '', note: '', fetched: null }); paintSheet(); $('#csForm')?.scrollIntoView({ block: 'start' }); return; }
+    if (d.cs === 'edit') { const pr = profOf(c.id); Object.assign(CS, { form: cleanProfile(pr?.body || {}), url: pr?.source_url || c.url || '', extra: '', alt: [], note: '', fetched: null }); paintSheet(); $('#csForm')?.scrollIntoView({ block: 'start' }); return; }
     if (d.cs === 'close') { CS.form = null; paintSheet(); return; }
     if (d.cs === 'ok') { await db.shared('company_profiles', 'profs', { company_id: c.id }, { status: '確認済み' }); CS.msg = '確認済みにした。'; paintSheet(); return; }
+    if (d.csalt) { const x = CS.alt[+d.csalt]; if (!x) return; const r = applyAlt(CS.form, x); CS.form = r.body; CS.fetched = today(); if (r.left) { CS.alt[+d.csalt] = r.left; CS.msg = `${PF_NAME[x.k]}は数がいっぱい。いらない行を消すと足せる。`; } else CS.alt = CS.alt.filter((y) => y !== x); paintSheet(); return; }
     if (d.cs === 'ai') {
       if (!/^https?:\/\/.+/.test(CS.url)) { CS.msg = 'ホームページの URL を入れる（http(s):// で始まるもの）。'; paintSheet(); return; }
-      CS.busy = true; paintSheet(); const pid = CS.pid;
-      try { const r = await (await import('./ocr.js')).readSite(P.ctx, CS.url, c.name); if (CS.pid !== pid || !CS.form) return; CS.form = cleanProfile(r.body); CS.fetched = today(); CS.note = `${r.pages.length}ページを読んで、下書きを入れた。まだ保存していない。ホームページと見くらべて、直してから保存する。`; }
+      if (CS.extra && !/^https?:\/\/.+/.test(CS.extra)) { CS.msg = 'いっしょに読むページは、http(s):// で始まる URL を入れる。'; paintSheet(); return; }
+      CS.busy = true; CS.alt = []; paintSheet(); const pid = CS.pid;
+      try { const r = await (await import('./ocr.js')).readSite(P.ctx, CS.url, c.name, CS.extra); if (CS.pid !== pid || !CS.form) return; const f2 = $('#csForm'); const m = mergeDraft(f2 ? fromForm(readProfForm(f2), CS.form) : CS.form, r.body); CS.form = m.body; CS.alt = m.alt; if (m.filled.length) CS.fetched = today(); CS.note = draftNote(m, r.pages.length, r.missed); }
       finally { CS.busy = false; } paintSheet(); $('#csForm')?.scrollIntoView({ block: 'start' }); return;
     }
     if (d.cs === 'save') {

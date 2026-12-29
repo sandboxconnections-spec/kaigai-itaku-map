@@ -68,7 +68,8 @@ export async function readLabel(ctx, file) {
 }
 
 // 企業のホームページ → 企業概要の下書き { body, pages }（運営だけ。保存は画面がする）
-export const readSite = (ctx, url, name) => invoke(ctx, { mode: 'company', url, company_name: name }, 120000);
+/** extra：いっしょに読む、別のサイトの1ページ（無ければ空） */
+export const readSite = (ctx, url, name, extra = '') => invoke(ctx, { mode: 'company', url, company_name: name, ...(extra ? { extra_url: extra } : {}) }, 120000);
 // 名刺の写真1枚 → 氏名・部署・役職・電話・メール（運営だけ。写真は残さない）
 export async function readCard(ctx, file) { const image = await shrink(file); return invoke(ctx, { mode: 'card', image_base64: image.base64, media_type: image.media_type }); }
 

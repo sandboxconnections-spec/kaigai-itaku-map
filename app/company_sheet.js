@@ -25,6 +25,25 @@ export function fromForm(f, old = {}) {
   return cleanProfile({ ...f, points: lines(f.points), goods: lines(f.goods).map((l) => { const [name, n] = cut(l); const d = n.replace(/[,，]/g, '').match(/\d+/); return { name, n: d ? +d[0] : null }; }),
     rows: lines(f.rows).map((l) => { const [item, text] = cut(l); return { item, text, src: (old.rows || []).find((x) => x.item === item && x.text === text)?.src || '' }; }) });
 }
+/* AI の下書きは、空いている欄だけに入れる。もう書いてある欄は変えず、ちがう案として見せて、人が選ぶ */
+export const PF_NAME = { business: '事業', lead: 'いちばん伝えたいこと', strength: '強み', place: '所在地', founded: '設立', staff: '従業員', points: '特徴', goods: '主な商品', rows: '強みの表' };
+const LISTS = { points: 4, goods: 5, rows: 6 }, plain = (x) => String(x ?? '').replace(/[\s・、。，,（）()「」]/g, ''), keyOf = (k, x) => plain(k === 'points' ? x : k === 'goods' ? x.name : x.text);
+export function mergeDraft(now, ai) {
+  const a = cleanProfile(now), b = cleanProfile(ai), body = { ...a }, filled = [], alt = [], none = [];
+  for (const k of Object.keys(PF_NAME)) {
+    if (!b[k]) { if (!a[k]) none.push(k); continue; } if (!a[k]) { body[k] = b[k]; filled.push(k); continue; }
+    if (!LISTS[k]) { if (plain(a[k]) !== plain(b[k])) alt.push({ k, v: b[k] }); continue; }
+    const have = a[k].map((x) => keyOf(k, x)); const v = b[k].filter((x) => { const t = keyOf(k, x); return !have.some((h) => h.includes(t) || t.includes(h)); }); if (v.length) alt.push({ k, v });
+  }
+  return { body: cleanProfile(body), filled, alt, none };
+}
+/** 案を1つ入れる。文の欄は入れかえ、並びの欄は後ろに足す（いっぱいなら入る分だけ。残りを返す） */
+export function applyAlt(now, { k, v }) { const a = cleanProfile(now); if (!LISTS[k]) return { body: cleanProfile({ ...a, [k]: v }), left: null }; const old = a[k] || [], room = Math.max(0, LISTS[k] - old.length); return { body: cleanProfile({ ...a, [k]: [...old, ...v.slice(0, room)] }), left: v.length > room ? { k, v: v.slice(room) } : null }; }
+const altText = ({ k, v }) => (!LISTS[k] ? v : v.map((x) => (k === 'points' ? x : k === 'goods' ? `${x.name}${x.n ? `：${x.n}` : ''}` : `${x.item}：${x.text}`)).join('／'));
+export function draftNote({ filled, alt, none }, pages, missed) {
+  const names = (l) => l.map((k) => PF_NAME[k]).join('・');
+  return [`${pages}ページを読んだ。${filled.length ? `空いていた欄（${names(filled)}）に入れた。` : '空いていた欄に入れるものは無かった。'}`, alt.length && '書いてある欄は変えていない。ちがう案は下に出した。', none.length && `見つからなかったもの：${names(none)}。`, missed && '別のサイトのページは読めなかった。', 'まだ保存していない。元のページと見くらべてから保存する。'].filter(Boolean).join('');
+}
 export const toForm = (b = {}) => ({ ...b, points: (b.points || []).join('\n'), goods: (b.goods || []).map((x) => (x.n ? `${x.name}：${x.n}` : x.name)).join('\n'), rows: (b.rows || []).map((x) => `${x.item}：${x.text}`).join('\n') });
 
 /** 調査の進み具合を種類ごとにまとめる。plan：{ kind, goal, done } */
@@ -71,7 +90,7 @@ export function sheetHtml(d) {
     <section><h3>次の一手：${esc(nextHead({ ...m, finished: d.study.finished, today: d.today }))}</h3>${m.next ? `<p class="csk">次の打ち合わせまで<em>${daysTo(m.next, d.today)}</em>日</p>` : ''}<table><tbody>
       <tr><th>打ち合わせ</th><td>${m.next ? `${dw(m.next)}${m.tm ? ` ${esc(m.tm)}` : ''}` : d.study.finished ? '—' : '<b class="al">日が未定</b>'}</td></tr>${d.study.finished ? '' : `<tr><th>決めること</th><td>${m.lack.length ? esc(m.lack.join('・')) : '受け入れシートはそろっている'}</td></tr>`}
       <tr><th>前の約束</th><td>${m.late.length ? `<b class="al">${esc(m.late[0].what)}（期限切れ）</b>${m.late.length > 1 ? `ほか${m.late.length - 1}件` : ''}` : m.open ? `進んでいる ${m.open}件` : '残っていない'}</td></tr><tr><th>最終報告会</th><td>${m.final ? dw(m.final) : d.study.finished ? '—' : '<b class="al">日が未定</b>'}</td></tr></tbody></table></section>`}
-    </div><footer><span>出典：${d.prof?.source_url ? `${esc(host(d.prof.source_url))}${d.prof.fetched_on ? `（${esc(d.prof.fetched_on.replaceAll('-', '/'))} 取得）` : ''}・` : ''}社内ツールの${l ? '商談' : '調査'}の記録（${esc(d.today.replaceAll('-', '/'))} 時点）</span><span>まるごと海外事業部</span></footer></article>`;
+    </div><footer><span>出典：${d.prof?.source_url ? `${esc(host(d.prof.source_url))}${d.prof.fetched_on ? `（${esc(d.prof.fetched_on.replaceAll('-', '/'))} 取得）` : ''}・` : ''}${[...new Set((b.rows || []).map((x) => srcName(x.src, d.prof?.source_url)))].filter((x) => x !== 'ホームページ' && x !== '人が入れた').map((x) => `${esc(x)}・`).join('')}社内ツールの${l ? '商談' : '調査'}の記録（${esc(d.today.replaceAll('-', '/'))} 時点）</span><span>まるごと海外事業部</span></footer></article>`;
 }
 /** ホームの企業カード */
 export function homeCard(x) {
@@ -79,10 +98,10 @@ export function homeCard(x) {
   return `<article class="hco"><h3>${esc(x.name)}</h3>${st(x.prof)}${b.lead ? `<p class="csk">${esc(b.lead).replace(/(\d[\d,.]*)/, '<em>$1</em>')}</p>` : ''}${b.business ? `<p>${esc([b.business, b.strength].filter(Boolean).join('。'))}</p>` : ''}<p class="hcs">${esc([b.place || x.pref, b.staff && `従業員${b.staff}`, x.study].filter(Boolean).join('｜'))}</p>${tag ? `<p class="tags">${tag}</p>` : ''}<button type="button" class="btn" data-hco="${esc(x.pid)}">${x.prof || !x.canEdit ? '詳しく見る' : '開いて概要を作る'}</button></article>`;
 }
 /** 概要の編集。note：AI の下書きを入れたときの知らせ */
-export function profileForm(d, { url = '', note = '', busy = false, msg = '' } = {}) {
+export function profileForm(d, { url = '', extra = '', alt = [], note = '', busy = false, msg = '' } = {}) {
   const f = toForm(d); const i = (k, l, ph, max = 80) => `<label class="f">${l}<input data-pf="${k}" maxlength="${max}" value="${esc(f[k] || '')}" placeholder="${esc(ph)}"></label>`; const a = (k, l, ph, r) => `<label class="f">${l}<textarea data-pf="${k}" rows="${r}" maxlength="1200" placeholder="${esc(ph)}">${esc(f[k] || '')}</textarea></label>`;
-  return `<div class="csf" id="csForm"><h4>企業概要を書く</h4><div class="csai"><label class="f">企業のホームページ<input type="url" id="csUrl" value="${esc(url)}" placeholder="https://" maxlength="300"></label><button type="button" class="btn primary" data-cs="ai"${busy ? ' disabled' : ''}>${busy ? '読んでいる…（1分ほど）' : 'ホームページから下書きを作る'}</button></div>
-    ${note ? `<p class="csnote" role="status">${esc(note)}</p>` : '<p class="note">AI がホームページの文を読んで、下の欄を埋める。書かれていないことは空のままにする。人が直してから保存する。</p>'}
+  return `<div class="csf" id="csForm"><h4>企業概要を書く</h4><div class="csai"><label class="f">企業のホームページ<input type="url" id="csUrl" value="${esc(url)}" placeholder="https://" maxlength="300"></label><label class="f">いっしょに読むページ（無くてもよい）<input type="url" id="csExtra" value="${esc(extra)}" placeholder="県の企業紹介・就活サイトなど" maxlength="300"></label><button type="button" class="btn primary" data-cs="ai"${busy ? ' disabled' : ''}>${busy ? '読んでいる…（1分ほど）' : 'ホームページから下書きを作る'}</button></div>
+    ${note ? `<p class="csnote" role="status">${esc(note)}</p>` : '<p class="note">AI がホームページの文を読んで、空いている欄だけを埋める。書いてある欄は変えない。設立や受賞がホームページに無いときは、載っている別のページを足す。</p>'}${alt.length ? `<div class="csalt"><h5>AI の案（まだ入れていない）</h5><ul>${alt.map((x, n) => `<li><b>${PF_NAME[x.k]}</b><span>${esc(altText(x))}</span><button type="button" class="btn" data-csalt="${n}"${busy ? ' disabled' : ''}>${LISTS[x.k] ? '後ろに足す' : 'この案にする'}</button></li>`).join('')}</ul></div>` : ''}
     <div class="csg">${i('business', '事業（見出しになる）', '例：レトルト食品の製造・販売')}${i('lead', 'いちばん伝えたいこと', '例：主力はカレー8種')}${i('strength', '強み（見出しになる）', '例：小麦を使わない専用の製造ライン')}${i('place', '所在地', '例：石川県七尾市')}${i('founded', '設立', '例：1975年')}${i('staff', '従業員', '例：60名')}</div>
     <div class="csg">${a('points', '特徴（1行に1つ・4つまで）', '自社ブランドの商品\n他社ブランドの受託製造', 4)}${a('goods', '主な商品（1行に1つ。数が分かれば「カレー：8」）', 'カレー：8\n業務用スープ：3', 4)}</div>${a('rows', '強みの表（1行に1つ「項目：内容」・6つまで）', '品質：小麦を使わない専用ライン\n販路：百貨店・スーパー・自社の通販', 5)}
     <p class="note">氏名・電話・メールは書かない。</p><p class="cmmsg" role="alert"${msg ? '' : ' hidden'}>${esc(msg)}</p><div class="row"><button type="button" class="btn primary" data-cs="save"${busy ? ' disabled' : ''}>保存する</button><button type="button" class="btn ghost" data-cs="close">やめる</button></div></div>`;
