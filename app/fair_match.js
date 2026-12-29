@@ -1,5 +1,5 @@
 // 企業に合う海外展示会（2026-12-28 日本エージェンシーとの打ち合わせから）。企業概要の商品・調査の商品・業界と、考えている国から選ぶ
-// 決まり：1年目は営業資料をつくり、展示会は見に行く。出るのは2年目から。選ぶのは人。会期と出展の条件は主催者のページで確かめる
+// 決まり（12/30 中村さん・岡本さん）：1年目は調査と営業資料づくりで、展示会は見に行く。出るのは2年目から。選ぶのは人。会期と出展の条件は主催者のページで確かめる
 import { esc } from './worldmap.js';
 import { expand } from './fairs.js';
 
@@ -30,7 +30,7 @@ export function matchFairs(fairs, q, today, max = 4) {
 const day = (s) => { const [y, m, d] = String(s).split('-'); return `${y}年${+m}月${d ? `${+d}日` : ''}`; };
 export const fairDay = (f) => (!f.start ? '会期は主催者のページで確かめる' : !f.end || f.end === f.start ? day(f.start) : f.start.slice(0, 7) === f.end.slice(0, 7) ? `${day(f.start)}〜${+f.end.slice(8)}日` : `${day(f.start)}〜${+f.end.slice(5, 7)}月${+f.end.slice(8)}日`);
 const web = (f) => [f.url, f.jetro].find((u) => /^https?:\/\//.test(u || '')) || '';
-const STEP = '1年目は営業資料をつくり、展示会は見に行く。出るのは2年目から。';
+const STEP = '1年目は調査と営業資料づくり。展示会は見に行く。出るのは2年目から。';
 
 export function fairsHtml(rows, q, canCopy = true) {
   if (!rows.length) return `<p class="note">${fairTags(q).tags.size ? '合う展示会が一覧に見つからない。' : '商品がまだ分からないので、選べない。企業概要か「対象の商品」を入れると出る。'}<button type="button" class="chip" data-fmall>海外展示会の一覧で探す</button></p>`;
@@ -40,4 +40,4 @@ export function fairsHtml(rows, q, canCopy = true) {
     <div class="row">${canCopy ? '<button type="button" class="btn" data-fmcopy>企業に送る提案の文をコピー</button>' : ''}<button type="button" class="btn ghost" data-fmall>海外展示会の一覧で探す</button></div>`;
 }
 /** 企業に送る文（送るのは人） */
-export const fairsText = (name, rows) => [`${name} 御中`, '', '御社の商品に合いそうな海外の展示会をご案内します。', '1年目は、営業資料をつくりながら展示会を視察し、2年目のご出展をめざす進め方をおすすめしています。', '', ...rows.flatMap(({ f, past }, i) => [`${i + 1}. ${f.name}（${f.country}${f.city && f.city !== f.country ? `・${f.city}` : ''}）`, `   会期：${past ? `前回は${fairDay(f)}（次回は主催者のページでご確認ください）` : `${fairDay(f)}${/会期は/.test(f.note || '') ? '（変わる可能性あり・要確認）' : ''}`}`, ...(/視察向き/.test(f.note || '') ? ['   ご視察向け（日本の企業が出展できるかは、主催者への確認が必要です）'] : []), ...(web(f) ? [`   ${web(f)}`] : [])]), '', '会期と出展の条件は変わることがあります。お決めになる前に、主催者のページでご確認ください。'].join('\n');
+export const fairsText = (name, rows) => [`${name} 御中`, '', '御社の商品に合いそうな海外の展示会をご案内します。', '1年目は海外調査と営業資料づくりを行いながら展示会を視察し、2年目にご出展をめざす進め方です。', '', ...rows.flatMap(({ f, past }, i) => [`${i + 1}. ${f.name}（${f.country}${f.city && f.city !== f.country ? `・${f.city}` : ''}）`, `   会期：${past ? `前回は${fairDay(f)}（次回は主催者のページでご確認ください）` : `${fairDay(f)}${/会期は/.test(f.note || '') ? '（変わる可能性あり・要確認）' : ''}`}`, ...(/視察向き/.test(f.note || '') ? ['   ご視察向け（日本の企業が出展できるかは、主催者への確認が必要です）'] : []), ...(web(f) ? [`   ${web(f)}`] : [])]), '', '会期と出展の条件は変わることがあります。お決めになる前に、主催者のページでご確認ください。'].join('\n');
