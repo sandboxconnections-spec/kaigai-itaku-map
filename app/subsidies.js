@@ -121,7 +121,7 @@ function openSheet(id) {
 
 const HINT = { ask: '締切がページから読めなかったもの。元のページで、受付中かどうかを確かめる。', next: '今年の受付が終わったもの。前回と同じ時期に募集があるとは限らない。2年目の出展に使うなら、目安の月の2〜3か月前に、公式の案内と必要な書類を確かめる。' };
 /** 来年の目安は、時期ごとに見出しを付ける。ほかの一覧は1つのまとまり */
-export function groups(list, view, today) { if (view !== 'next') return [['', list]]; const m = new Map(); for (const x of list) { const n = nextTime(x, today); const k = phase(x, today) === 'old' ? '古い制度（いまは申し込めない）' : manyTimes(x) ? '年に何回かある制度（次の回を確かめる）' : n ? `${ymJa(n.ym)}ごろ` : '次の時期が分からないもの'; m.set(k, [...(m.get(k) || []), x]); } return [...m]; }
+export function groups(list, view, today) { if (view !== 'next') return [['', list]]; const m = new Map(); for (const x of list) { const n = nextTime(x, today); const k = phase(x, today) === 'old' ? '古い制度（いまは申し込めない）' : manyTimes(x) ? '年に何回かある制度' : n ? `${ymJa(n.ym)}ごろ` : '次の時期が分からないもの'; m.set(k, [...(m.get(k) || []), x]); } return [...m]; }
 function paint() {
   const el = root(); if (!el || !B.rows) return; const t = jstToday(), inn = B.ctx.internal();
   if (B.none) { el.innerHTML = '<h2>補助金をさがす</h2><p class="note">まだ使えない。管理者が supabase/v47_subsidies.sql を流すと使える。</p>'; return; }
