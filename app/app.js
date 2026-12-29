@@ -227,13 +227,14 @@ function render() {
   inbox();
   $('#addSec').hidden = !S.internal;
 }
-// 国内自治体案件は、地図・一覧・公募カレンダー・追加の4つを切り替えて見る。絞り込みは3つで共通
+// 国内自治体案件は、地図・一覧・公募カレンダー・補助金・追加の5つを切り替えて見る。絞り込みは最初の3つで共通
 function mapView() {
   if (S.mv === 'add' && !S.internal) S.mv = 'map';
   $('#mvAdd').hidden = !S.internal;
   document.querySelectorAll('[data-mv]').forEach((d) => { d.hidden = d.dataset.mv !== S.mv; });
   document.querySelectorAll('[data-mview]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mview === S.mv));
-  $('#mFil').hidden = S.mv === 'add';
+  $('#mFil').hidden = S.mv === 'add' || S.mv === 'sub';
+  if (S.mv === 'sub' && S.member) import('./subsidies.js').then((m) => m.show(ctxOf())).catch((err) => state('補助金の画面を読み込めなかった：' + (err.message || '')));
 }
 function pick(c) { S.sel = c; render(); }
 function ctxOf() { return { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo', internal: () => !!S.internal, refreshBadge, go: (t) => setTab(t), can: canOpen, caseRows, soonCases, inboxNew: () => S.candidates.filter((c) => c.state === 'new').length }; }
@@ -322,7 +323,7 @@ function setTab(t) {
 document.addEventListener('click', async (e) => {
   if (e.target.closest('#bFind')) { openFind(); return; }
   const fd = e.target.closest('[data-find]'); if (fd) { openFind(fd.dataset.find); return; }
-  const mv = e.target.closest('[data-mview]'); if (mv) { S.mv = mv.dataset.mview; render(); return; }
+  const mv = e.target.closest('[data-mview]'); if (mv) { S.mv = mv.dataset.mview; render(); if ('hero' in mv.dataset) document.querySelector('.pviews [data-mview="sub"]')?.scrollIntoView({ block: 'start', inline: 'center' }); return; }
   if (e.target.closest('#monClear')) { S.mon = null; render(); return; }
   const g = e.target.closest('.nav [data-group]'); if (g) { goGroup(g.dataset.group); return; }
   const t = e.target.closest('[data-cat],[data-fit],[data-m],[data-s],[data-stf],[data-tab],[data-inb],[data-save],[data-adopt],[data-ignore]');

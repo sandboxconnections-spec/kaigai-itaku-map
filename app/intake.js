@@ -31,7 +31,7 @@ export function intakeState(x, p = {}) {
   if (v.owner_state === 'まだ') advice.push('日本側で、毎月の打ち合わせに出て決められる人を1人決めてもらう');
   if (v.when_state === 'まだ' && v.aim !== '売り込み型') advice.push('「進めるかを判断する日」だけでも決めてもらう');
   if (v.what_state === 'これからつくる' && !OTHER.includes(v.aim)) advice.push('商品をこれからつくる場合は、範囲が広くなる。通常の調査で受けられる所までを決める');
-  if (v.exp === 'はじめて' && (v.fair_wish === '出たい' || v.road?.fair === '1年目')) advice.push('はじめての海外なら、1年目は営業資料をつくって展示会を見に行く。出るのは2年目から');
+  if (v.road?.fair === '1年目' || (v.fair_wish === '出たい' && !v.road?.fair)) advice.push('出展は2年目から。1年目は調査と営業資料づくりをして、展示会は見に行く');
   if (v.years === '1年' && ['1年目', undefined].includes(v.road?.deal) && v.exp === 'はじめて') advice.push('1年で取引まで進むのは難しい。1年目に何ができていればよいかを決める');
   if (v.what_state === 'サービス・技術') advice.push('機械や技術など、専門の知識が要るものは、受けられるかを運営で先に確かめる');
   const plan = [v.years && (v.years === 'まだ' ? '何年で進めるかはまだ' : `${v.years}の計画`), v.exp && `経験：${v.exp}`, v.fair_wish && `展示会：${v.fair_wish}`, ...ROAD.filter(([k]) => v.road?.[k]).map(([k, n]) => `${n}：${v.road[k]}`)].filter(Boolean);

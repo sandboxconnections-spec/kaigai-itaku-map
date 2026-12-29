@@ -83,6 +83,7 @@
     <p class="kicker">まるごと海外事業部 × 日本エージェンシー</p>
     <h1>海外展開 委託案件マップ</h1>
   <p class="lead">公募の半分以上は1〜4月に出る。来年度分は12月から仕込む。</p>
+  <p class="sbhero"><button type="button" class="btn primary" data-mview="sub" data-hero>補助金をさがす</button><span>参加企業や自社が使える補助金を、国のデータと AI のネット検索で探す</span></p>
   <p class="meta">国・自治体の海外展開まわりの委託、事務局、執行団体の公募を、都道府県ごとに地図にまとめた。調査は2026年11月27日時点、金額は委託上限（税込）。</p>
    </div>
    <img class="heroLogo" src="img/logo.png" alt="" width="1000" height="350">
@@ -95,6 +96,7 @@
   <button type="button" class="chip" data-mview="map">地図で探す</button>
   <button type="button" class="chip" data-mview="table">一覧</button>
   <button type="button" class="chip" data-mview="cal">公募カレンダー</button>
+  <button type="button" class="chip sbgo" data-mview="sub">補助金をさがす</button>
   <button type="button" class="chip" data-mview="add" id="mvAdd" hidden>案件を追加</button>
 </div></nav>
 <section class="band mfil" id="mFil" aria-label="絞り込み"><div class="wrap">
@@ -131,6 +133,8 @@
  </div>
 </section>
 </div>
+
+<div data-mv="sub" hidden><section class="band"><div class="wrap" id="subRoot"></div></section></div>
 
 <div data-mv="cal" hidden>
 <section class="band" style="background:var(--panel)">

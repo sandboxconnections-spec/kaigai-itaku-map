@@ -119,6 +119,7 @@ const SURVEY_SYSTEM = [
 ].join("\n");
 
 // ---------------------------------------------------------------------------
+import { AI_MONTHLY, AI_SEARCHES, aiRows, checkAsk, FIND_SYSTEM, findAsk, jstDay, PICK_SCHEMA, PICK_SYSTEM, readJgDetail, readJgrants, searchHits, type Row } from "./subsidy.ts";
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -585,14 +586,15 @@ export function htmlText(html: string) {
   const body = unent(html.replace(/<!--[\s\S]*?-->/g, " ").replace(/<(script|style|noscript|svg|iframe|form|template)\b[\s\S]*?<\/\1>/gi, " ").replace(/<(br|\/p|\/div|\/li|\/tr|\/h\d|\/dt|\/dd|\/section|\/td|\/th)[^>]*>/gi, "\n").replace(/<[^>]+>/g, " ")).replace(/[ \t\u3000]+/g, " ").split("\n").map((x) => x.trim()).filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join("\n");
   return { title, text: scrubContact([desc, body].filter(Boolean).join("\n")).slice(0, SITE_CHARS) };
 }
-// 読むページを選ぶ：同じサイトの中の、会社概要・受賞・沿革・商品・強み・販路らしいリンク。種類ごとに数を決め、商品のページばかりにならないようにする
+// 読むページを選ぶ：同じサイトの中の、会社概要・受賞・沿革・商品や事業・事例・強み・販路らしいリンク。種類ごとに数を決め、商品のページばかりにならないようにする
 const WANT: [RegExp, number, number][] = [   // 見分け方・点・読む数の上限
   [/会社(概要|案内|情報)|企業(情報|概要|案内)|法人(概要|案内)|about|company|corporate|profile|outline|gaiyou?/i, 5, 2],
   [/受賞|表彰|認証|認定|納入(先|実績)|導入実績|award|certif/i, 4, 2],
   [/沿革|歴史|あゆみ|歩み|history/i, 4, 1],
-  [/商品|製品|product|item|lineup|ラインナップ|事業|business|service/i, 4, 2],
+  [/商品|製品|product|item|lineup|ラインナップ|事業|部門|業務(案内|内容|紹介)|サービス|business|service/i, 4, 2],
+  [/(施工|工事|管理|導入|制作|開発|活用)(の)?(事例|実績|例)|事例(紹介|一覧)|[/_-](works?|cases?|projects?|sekou|jirei)(?![a-z])/i, 3, 2],
   [/こだわり|強み|品質|製法|特長|特徴|想い|quality|feature|kodawari/i, 3, 1],
-  [/取扱店|取扱い店|販売店|店舗|shop|store|海外|global|export|english/i, 2, 1]];
+  [/取扱店|取扱い店|販売店|店舗|(?<![a-z])(shop|store)|海外|global|export|english/i, 2, 1]];
 const SKIP = /(^|[\/_-])(cart|login|contact|inquiry|privacy|recruit|採用|entry|form|mypage|job)/i;
 const same = (u: string) => u.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
 /** seen：もう読んだ（読もうとした）ページ。used：種類ごとに、もう読んだ数（ここで増やす） */
@@ -666,6 +668,32 @@ export function normalizeCompany(e: Record<string, unknown>, pages: { url: strin
   o.goods = arr(e.goods).map((x) => ({ name: cut(x?.name, 40), n: (x?.count_of ?? "商品の種類") === "商品の種類" && Number.isInteger(x?.n) && (x.n as number) > 0 && (x.n as number) < 10000 ? x.n : null })).filter((x) => x.name).slice(0, 5);
   o.rows = arr(e.rows).map((x) => ({ item: cut(x?.item, 20), text: cut(x?.text, 160), src: pages[Number(x?.page) - 1]?.url.slice(0, 300) ?? "" })).filter((x, i, a) => x.item && x.text && a.findIndex((y) => y.text === x.text) === i).slice(0, 6);
   return o;
+}
+// ---- 補助金をさがす（v47）：中身は subsidy.ts。ここは、だれが使えるか・月の上限・保存 ------------------
+const saveSubsidies = async (rows: Row[], token: string, env: Env, f: Fetch) => { if (!rows.length) return; const r = await f(`${env.get("SUPABASE_URL")}/rest/v1/subsidies?on_conflict=id`, { method: "POST", headers: rest(env, token, { Prefer: "resolution=merge-duplicates,return=minimal" }), body: JSON.stringify(rows) }); if (r.status === 404) throw new HttpError(503, "補助金の表がまだありません。管理者が supabase/v47_subsidies.sql を流すと使えます。"); if (!r.ok) throw new HttpError(502, `補助金を保存できませんでした（${r.status}）。`); };
+const logRun = async (row: Record<string, unknown>, token: string, env: Env, f: Fetch) => { const r = await f(`${env.get("SUPABASE_URL")}/rest/v1/subsidy_runs`, { method: "POST", headers: rest(env, token, { Prefer: "return=minimal" }), body: JSON.stringify(row) }); if (r.status === 404) throw new HttpError(503, "補助金の表がまだありません。管理者が supabase/v47_subsidies.sql を流すと使えます。"); if (!r.ok) throw new HttpError(502, `使った記録を残せなかったので止めました（${r.status}）。`); };
+export async function subsidySync(token: string, env: Env, f: Fetch, wait?: number) {
+  await requireInternal(token, env, f, "補助金の更新"); const { rows, failed } = await readJgrants(f, wait); if (!rows.length) throw new HttpError(502, failed.length ? "Jグランツを読めませんでした。時間をおいて、もう一度お試しください。" : "Jグランツに、受付中の補助金が見つかりませんでした。");
+  await saveSubsidies(rows, token, env, f); await logRun({ kind: "sync", query: failed.length ? `読めなかった言葉：${failed.join("・")}` : "", found: rows.length }, token, env, f); return { found: rows.length, failed };
+}
+export async function subsidyDetail(body: Record<string, unknown>, token: string, env: Env, f: Fetch) {
+  await requireInternal(token, env, f, "補助金の詳細"); const id = String(body.id ?? ""); if (!/^jg_[A-Za-z0-9]{1,18}$/.test(id)) throw new HttpError(400, "補助金の番号がちがいます。");
+  const d = await readJgDetail(id, f, ecClean); if (!d) throw new HttpError(502, "Jグランツの詳細を読めませんでした。公式のページを開いてください。");
+  const r = await f(`${env.get("SUPABASE_URL")}/rest/v1/subsidies?id=eq.${id}`, { method: "PATCH", headers: rest(env, token, { Prefer: "return=minimal" }), body: JSON.stringify(d) }); if (!r.ok) throw new HttpError(502, `詳細を保存できませんでした（${r.status}）。`); return { id, ...d };
+}
+export async function subsidyFind(body: Record<string, unknown>, token: string, apiKey: string, env: Env, f: Fetch) {
+  await requireInternal(token, env, f, "補助金の AI 検索"); const q = checkAsk(body), limit = Math.max(1, Number(env.get("SUBSIDY_MONTHLY_LIMIT")) || AI_MONTHLY);
+  const m0 = new Date(Date.now() + 9 * 3600e3); const from = new Date(Date.UTC(m0.getUTCFullYear(), m0.getUTCMonth(), 1) - 9 * 3600e3).toISOString();
+  const u = await f(`${env.get("SUPABASE_URL")}/rest/v1/subsidy_runs?${new URLSearchParams({ select: "id", kind: "eq.ai", created_at: `gte.${from}`, limit: String(limit) })}`, { headers: rest(env, token) }); if (u.status === 404) throw new HttpError(503, "補助金の表がまだありません。管理者が supabase/v47_subsidies.sql を流すと使えます。"); if (!u.ok) throw new HttpError(502, `今月の回数を確かめられませんでした（${u.status}）。`);
+  const used = ((await u.json()) as unknown[]).length; if (used >= limit) throw new HttpError(429, `今月の AI 検索は上限（${limit}回）に達しました。来月まで待つか、管理者に上限の変更を頼んでください。`);
+  await logRun({ kind: "ai", query: [q.area, q.city, q.theme].filter(Boolean).join("・") }, token, env, f);   // 途中で失敗しても費用はかかるので、始める前に数える
+  const t0 = Date.now(); const left = (max: number) => Math.min(max, 118_000 - (Date.now() - t0)); const content: Block[] = [];
+  const req = { model: modelOf(env), max_tokens: 5000, system: FIND_SYSTEM, tools: [{ type: "web_search_20250305", name: "web_search", max_uses: AI_SEARCHES, user_location: { type: "approximate", country: "JP", timezone: "Asia/Tokyo" } }], messages: [{ role: "user", content: findAsk(q, jstDay(new Date().toISOString())!) }] as { role: string; content: unknown }[] };
+  for (let i = 0; i < 3 && left(80_000) > 45_000; i++) { const d = await callAnthropic(apiKey, JSON.stringify(req), f, 1, 600, { timeoutMs: left(80_000), label: "AI のネット検索" }) as { stop_reason?: string; content?: Block[] }; content.push(...(d.content ?? [])); if (d.stop_reason !== "pause_turn") break; req.messages = [...req.messages, { role: "assistant", content: d.content ?? [] }]; }
+  const hits = searchHits(content).slice(0, 60), memo = content.filter((b) => b.type === "text").map((b) => b.text ?? "").join("").slice(-14000); if (!hits.length || !memo.trim()) throw new HttpError(502, "AI の検索で、補助金のページが見つかりませんでした。地域か目的を変えて、もう一度お試しください。");
+  const d = await callAnthropic(apiKey, JSON.stringify({ model: modelOf(env), max_tokens: 3500, system: PICK_SYSTEM, output_config: { format: { type: "json_schema", schema: PICK_SCHEMA } }, messages: [{ role: "user", content: `【調査のメモ】\n${memo}\n\n【ページの番号】\n${hits.map((h, i) => `${i + 1}. ${h.title}｜${h.url}`).join("\n")}` }] }), f, 1, 600, { timeoutMs: Math.max(10_000, left(40_000)), label: "AI のまとめ" });
+  const page = async (x: string) => { const p = siteUrl(x); if (!(await robotsOf(p, f))(p)) return null; const g = await getPage(p, f, HTML); return g ? htmlText(g.text).text : null; };
+  const rows = await aiRows((parseModel(d).items ?? []) as Record<string, unknown>[], hits, q.theme, page, ecClean); await saveSubsidies(rows, token, env, f); return { found: rows.length, ids: rows.map((r) => r.id), left: Math.max(0, limit - used - 1), pages: hits.length };
 }
 const CARD_KEYS = ["company_name", "contact_name", "dept", "title", "tel", "mobile", "email", "fax"];
 const CARD_SCHEMA = { type: "object", additionalProperties: false, required: CARD_KEYS, properties: Object.fromEntries(CARD_KEYS.map((k) => [k, STR])) };
@@ -823,6 +851,10 @@ export async function handle(req: Request, env: Env = Deno.env, f: Fetch = fetch
       }), f, 2, 600, { timeoutMs: 80_000, label: "企業概要の下書き" });
       return json({ body: normalizeCompany(parseModel(data), pages), pages: pages.map((p) => ({ url: p.url, title: p.title })), missed });
     }
+
+    if (body.mode === "subsidy_sync") return json(await subsidySync(token, env, f));
+    if (body.mode === "subsidy_detail") return json(await subsidyDetail(body, token, env, f));
+    if (body.mode === "subsidy_find") return json(await subsidyFind(body, token, apiKey, env, f));
 
     if (body.mode === "card") {
       await requireInternal(token, env, f, "名刺の読み取り");

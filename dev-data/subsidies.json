@@ -1,0 +1,267 @@
+{
+ "rows": [
+  {
+   "id": "jg_demo1",
+   "source": "Jグランツ",
+   "title": "小さな会社の海外展示会出展補助金（架空）",
+   "org": "見本の事務局",
+   "areas": [
+    "全国"
+   ],
+   "max_yen": 500000,
+   "rate": "",
+   "employees": "20名以下",
+   "start_in": -30,
+   "end_in": 9,
+   "purpose": "",
+   "detail": "",
+   "kw": [
+    "海外",
+    "展示会"
+   ],
+   "url": "https://example.com/",
+   "proof": {},
+   "state": "未確認"
+  },
+  {
+   "id": "jg_demo2",
+   "source": "Jグランツ",
+   "title": "共同で取り組む販路開拓の補助金（架空）",
+   "org": "見本の事務局",
+   "areas": [
+    "全国"
+   ],
+   "max_yen": 50000000,
+   "rate": "",
+   "employees": "",
+   "start_in": -30,
+   "end_in": 45,
+   "purpose": "何社かをまとめて展示会・商談会に出る団体を補助する",
+   "detail": "",
+   "kw": [
+    "販路開拓",
+    "展示会"
+   ],
+   "url": "https://example.com/",
+   "proof": {},
+   "state": "候補"
+  },
+  {
+   "id": "jg_demo3",
+   "source": "Jグランツ",
+   "title": "見本県 輸出チャレンジ助成金（架空）",
+   "org": "見本県産業振興センター",
+   "areas": [
+    "石川県"
+   ],
+   "max_yen": 1000000,
+   "rate": "",
+   "employees": "",
+   "start_in": -30,
+   "end_in": 30,
+   "purpose": "",
+   "detail": "",
+   "kw": [
+    "輸出"
+   ],
+   "url": "https://example.com/",
+   "proof": {},
+   "state": "未確認"
+  },
+  {
+   "id": "jg_demo4",
+   "source": "Jグランツ",
+   "title": "北の食品 輸出支援補助金（架空）",
+   "org": "見本の事務局",
+   "areas": [
+    "北海道"
+   ],
+   "max_yen": 2000000,
+   "rate": "",
+   "employees": "",
+   "start_in": -30,
+   "end_in": 60,
+   "purpose": "",
+   "detail": "",
+   "kw": [
+    "輸出",
+    "海外"
+   ],
+   "url": "https://example.com/",
+   "proof": {},
+   "state": "未確認"
+  },
+  {
+   "id": "jg_demo5",
+   "source": "Jグランツ",
+   "title": "越境ECはじめての補助金（架空）",
+   "org": "見本の事務局",
+   "areas": [
+    "全国"
+   ],
+   "max_yen": 300000,
+   "rate": "",
+   "employees": "",
+   "start_in": -30,
+   "end_in": 75,
+   "purpose": "",
+   "detail": "",
+   "kw": [
+    "越境"
+   ],
+   "url": "https://example.com/",
+   "proof": {},
+   "state": "未確認"
+  },
+  {
+   "id": "jg_demo6",
+   "source": "Jグランツ",
+   "title": "地域ブランドづくり補助金（架空）",
+   "org": "見本の事務局",
+   "areas": [
+    "富山県",
+    "石川県",
+    "福井県"
+   ],
+   "max_yen": null,
+   "rate": "",
+   "employees": "",
+   "start_in": -30,
+   "end_in": 20,
+   "purpose": "",
+   "detail": "",
+   "kw": [
+    "ブランド"
+   ],
+   "url": "https://example.com/",
+   "proof": {},
+   "state": "未確認"
+  },
+  {
+   "id": "jg_demo7",
+   "source": "Jグランツ",
+   "title": "海外で商標をとる費用の補助金（架空）",
+   "org": "見本の事務局",
+   "areas": [
+    "全国"
+   ],
+   "max_yen": 3000000,
+   "rate": "",
+   "employees": "",
+   "start_in": 20,
+   "end_in": 70,
+   "purpose": "",
+   "detail": "",
+   "kw": [
+    "海外"
+   ],
+   "url": "https://example.com/",
+   "proof": {},
+   "state": "未確認"
+  },
+  {
+   "id": "jg_demo8",
+   "source": "Jグランツ",
+   "title": "去年の海外販路開拓補助金（架空）",
+   "org": "見本の事務局",
+   "areas": [
+    "全国"
+   ],
+   "max_yen": 1000000,
+   "rate": "",
+   "employees": "",
+   "start_in": -30,
+   "end_in": -40,
+   "purpose": "",
+   "detail": "",
+   "kw": [
+    "海外",
+    "販路開拓"
+   ],
+   "url": "https://example.com/",
+   "proof": {},
+   "state": "未確認"
+  },
+  {
+   "id": "jg_demo9",
+   "source": "Jグランツ",
+   "title": "国内の店づくり補助金（架空）",
+   "org": "見本の事務局",
+   "areas": [
+    "全国"
+   ],
+   "max_yen": 800000,
+   "rate": "",
+   "employees": "",
+   "start_in": -30,
+   "end_in": 25,
+   "purpose": "",
+   "detail": "",
+   "kw": [
+    "販路開拓"
+   ],
+   "url": "https://example.com/",
+   "proof": {},
+   "state": "対象外"
+  }
+ ],
+ "ai": [
+  {
+   "id": "ai_demo1",
+   "source": "AI検索",
+   "title": "見本市 海外展示会出展費の補助（架空）",
+   "org": "見本市 商工課",
+   "areas": [
+    "石川県"
+   ],
+   "max_yen": 200000,
+   "rate": "1/2以内",
+   "employees": "市内の中小企業",
+   "start_on": null,
+   "end_in": 50,
+   "purpose": "海外の展示会の出展料と輸送費",
+   "detail": "",
+   "kw": [
+    "海外の展示会に出る"
+   ],
+   "url": "https://example.com/",
+   "proof": {
+    "opened": true,
+    "name": true,
+    "max": true,
+    "end": true,
+    "official": true
+   },
+   "state": "未確認"
+  },
+  {
+   "id": "ai_demo2",
+   "source": "AI検索",
+   "title": "見本商工会 海外販路づくり助成（架空）",
+   "org": "見本商工会",
+   "areas": [
+    "石川県"
+   ],
+   "max_yen": null,
+   "rate": "",
+   "employees": "",
+   "start_on": null,
+   "end_in": null,
+   "purpose": "海外向けの営業資料と通訳の費用",
+   "detail": "",
+   "kw": [
+    "海外の展示会に出る"
+   ],
+   "url": "https://example.com/",
+   "proof": {
+    "opened": false,
+    "name": false,
+    "max": false,
+    "end": false,
+    "official": false,
+    "ai_max": "300000"
+   },
+   "state": "未確認"
+  }
+ ]
+}

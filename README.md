@@ -310,3 +310,13 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
 - パートナーの追加：`insert into public.members (email, name, org, role) values ('…', '氏名', '日本エージェンシー', 'partner');`
 - 「案件」タブ：見込み客（問い合わせ→個別相談→提案・見積→契約）、進行中の案件（STEP1〜5。色は報告書と同じ）、確認事項（全案件の期限順）、納品完了・保留・失注。
 - 標準の日程（20・11・45・31・30日）と標準の確認事項は、報告書サンプルに合わせた。
+
+## 補助金をさがす（v47・2026-12-30）
+
+- 「国内自治体案件」→「補助金をさがす」。国のデータ（Jグランツの公開 API）と、AI のネット検索の結果を1つの一覧にする（`app/subsidies.js`・表 `subsidies`・`subsidy_runs`）
+- **Jグランツ**：受付中だけを6つの言葉（海外・輸出・展示会・販路開拓・越境・ブランド）で読む。運営が画面を開いたとき、前に読んでから1日たっていれば自動で読む。決まり：出典を画面に出す・申請の前に公式で確かめる・続けて大量に読まない（言葉のあいだに0.5秒空ける）
+- **AI 検索**：運営だけ・月30回まで（Secrets の `SUBSIDY_MONTHLY_LIMIT` で変えられる）。検索に出てきたページだけを使い、元のページを開いて、名前・上限額・締切が同じかを確かめる。ページに無い金額と締切は入れず、「AI の情報では」と分けて出す。委託の公募・融資は入れない
+- 見る・候補の印を付けるのはメンバー全員（日本エージェンシーも）。入れる・直すのは運営だけ。消すことはできない
+- 読む・探す・確かめる部分は `supabase/functions/ocr-extract/subsidy.ts`。**Edge Function のファイルが3つになった**（index.ts・handler.ts・subsidy.ts）
+- 試験：`node --experimental-transform-types supabase/checks/subsidy_check.ts`（10本）・`node supabase/checks/subsidies_ui_check.mjs`（8本）・`supabase/checks/v47_check.sql`
+- 本番に流す手順（中村さんが承認してから・この順で）：`v47_prod_status.sql`（読むだけ）→ `v47_subsidies.sql` → もう一度 `v47_prod_status.sql` → ocr-extract に subsidy.ts を足して更新 → 画面のマージ

@@ -1,6 +1,6 @@
 // 企業概要の1枚と名刺（app/company_sheet.js・app/namecards.js）：node supabase/checks/company_sheet_check.mjs
 import assert from 'node:assert/strict';
-import { checkProfile, cleanProfile, fitZoom, fromForm, homeCard, kindBars, leadHead, nextHead, profileForm, sheetDoc, shrinkToFit, sheetHtml, srcName, studyHead, toForm, applyAlt, draftNote, mergeDraft, profileForm as pform } from '../../app/company_sheet.js';
+import { checkProfile, cleanProfile, fitZoom, fromForm, homeCard, kindBars, leadHead, nextHead, profileForm, sheetDoc, shrinkToFit, sheetHtml, srcName, studyHead, toForm, applyAlt, draftNote, mergeDraft, profileForm as pform, sameMeaning } from '../../app/company_sheet.js';
 import { cardsHtml, checkCard, cleanCard, sameCompany, sortCards } from '../../app/namecards.js';
 let n = 0; const t = (name, f) => { f(); n++; console.log('○', name); }; const T = '2027-06-14';
 const B = { business: 'レトルト食品の製造', lead: '主力はカレー8種', strength: '専用の製造ライン', points: ['自社ブランド'], goods: [{ name: 'カレー', n: 8 }, { name: 'スープ', n: null }], rows: [{ item: '品質', text: '専用ライン', src: 'https://www.example.com/q' }] };
@@ -28,5 +28,11 @@ t('AI の下書きは、空いている欄だけに入る。書いてある欄�
   const full = applyAlt({ points: ['1', '2', '3'] }, { k: 'points', v: ['4', '5'] }); assert.equal(full.body.points.length, 4); assert.deepEqual(full.left, { k: 'points', v: ['5'] });
   const n = draftNote(m, 5, 'https://x'); assert.match(n, /5ページを読んだ。空いていた欄（事業）に入れた/); assert.match(n, /見つからなかったもの：強み・設立・従業員・主な商品/); assert.match(n, /別のサイトのページは読めなかった/); assert.match(n, /まだ保存していない/);
   const h = pform(m.body, { alt: [{ k: 'lead', v: '<img>' }] }); assert.ok(!h.includes('<img>')); assert.match(h, /data-csalt="0"/); assert.deepEqual(mergeDraft(now, {}).body, mergeDraft(now, now).body);
+});
+t('言い方がちがうだけの案は出さない。数字や中身がちがう案は出す', () => {
+  for (const [k, a, b] of [['founded', '1996年4月', '1996年（設立）'], ['staff', '16名（連結・2024年3月）', '16名（連結）'], ['staff', '1,200名', '1200名'], ['lead', '国土交通大臣賞を2018年に受賞', '国土交通大臣賞を受賞（2018年）'], ['business', '公園・緑地の施工と管理', '公園・緑地の施工と管理（造園工事）']]) assert.ok(sameMeaning(k, a, b), `${a} ／ ${b}`);
+  for (const [k, a, b] of [['founded', '1996年', '1996年4月'], ['founded', '1996年設立', '1964年創業'], ['founded', '1996年設立', '1996年創業'], ['staff', '16名', '18名'], ['staff', '60名', '60名（グループ90名）'], ['staff', '60名', '60名（連結）'], ['lead', '国土交通大臣賞を2018年に受賞', 'ISO9001の認証を取得'], ['lead', '主力はカレー8種', '主力はカレー12種'], ['strength', '公園をつくり、人が集まる場に育てる', '公園の施工と管理を一社で手がける']]) assert.ok(!sameMeaning(k, a, b), `${a} ／ ${b}`);
+  const m = mergeDraft({ founded: '1996年4月', rows: [{ item: '受賞', text: '大臣賞（2018年）' }] }, { founded: '1996年（設立）', rows: [{ item: '歴史', text: '1996年4月2日に設立' }, { item: '受賞', text: '風の賞（2022年）' }] }); assert.deepEqual(m.alt.map((x) => [x.k, x.v.map((y) => y.text)]), [['rows', ['風の賞（2022年）']]]);
+  assert.match(draftNote(mergeDraft({ founded: '1996年4月' }, { founded: '1996年' }), 3), /ほとんど同じだった/);
 });
 console.log(`${n}本すべて通った`);
