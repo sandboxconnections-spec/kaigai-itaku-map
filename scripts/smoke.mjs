@@ -561,6 +561,18 @@ for (const role of ["admin", "partner"]) {
   await D.locator('[data-cm="run"]').click(); await settle(page, 200); const o2 = await page.evaluate(() => { const e = document.querySelector("#dRun"); return e.scrollWidth - e.clientWidth; }); if (o2 > 1) bad(`打ち合わせ：スマホで横にはみ出す ${o2}px`); await page.context().close();
 }
 
+// ④ 見込み客（契約の前）でも、企業の画面が開き、企業概要と名刺が使える。毎月の打ち合わせは出ない。編集へは1回で行ける
+for (const role of ["admin", "partner"]) {
+  const page = await newPage({ width: 1280, height: 900 }); page.here = `④ ${role} › 見込み客の画面`; const bad = (t) => problems.push(`${page.here}：${t}`); const inn = role === "admin"; const D = page.locator("#dDetail");
+  await page.goto(`${BASE}/index.html?demo=${role}#projects`, { waitUntil: "networkidle" }); await page.locator('.pviews [data-pview="lead"]').waitFor({ timeout: 15000 }); await page.click('.pviews [data-pview="lead"]'); await settle(page, 300);
+  await page.locator('[data-open="pjs4"] h4').click(); if (!(await page.waitForSelector("#dDetail[open] .cs", { timeout: 5000 }).then(() => true, () => false))) { bad("企業の画面でなく、編集の画面が開く"); await page.context().close(); continue; } await settle(page, 300); opened++;
+  const c = await D.locator(".cs").innerText(); if (!/商談：個別相談/.test(c) || !/次にやること/.test(c) || /最終報告会|調査：/.test(c)) bad("1枚の下半分が、商談の状況になっていない"); if (await D.locator("#cmHost").count()) bad("契約の前なのに、毎月の打ち合わせが出る"); if ((await D.locator('[data-cs="edit"], [data-nc="add"]').count()) !== (inn ? 2 : 0)) bad(inn ? "概要を作る・名刺を足すボタンが出ない" : "日本エージェンシーに、概要を作るボタンか名刺が出ている");
+  if (inn) { await D.locator('[data-cs="edit"]').click(); await D.locator("#csUrl").fill("https://example.com/"); await D.locator('[data-cs="ai"]').click(); await D.locator(".csnote").waitFor({ timeout: 15000 }); await D.locator('[data-cs="save"]').click(); await settle(page, 250); if (!/下書き/.test(await D.locator(".cst").innerText())) bad("見込み客の概要を保存できない"); }
+  if (process.env.SHOT_DIR) await D.screenshot({ path: join(process.env.SHOT_DIR, `lead-${role}.png`) });
+  await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 250); const o = await D.evaluate((e) => e.scrollWidth - e.clientWidth); if (o > 1) bad(`スマホで横にはみ出す ${o}px`); if (process.env.SHOT_DIR) await D.screenshot({ path: join(process.env.SHOT_DIR, `lead-sp-${role}.png`) });
+  await D.locator(".dnav [data-dedit]").click(); await settle(page, 300); if (!(await page.locator("#dProject[open] #pjForm").count())) bad("「商談を編集する」で編集の画面が開かない"); await page.context().close();
+}
+
 // ③ 学生アプリ：見本の学生（ログイン番号 2400001）で入り、タブを全部開く
 {
   const page = await newPage({ width: 390, height: 844 });
