@@ -318,8 +318,8 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
 - **AI 検索**：運営だけ・月30回まで（Secrets の `SUBSIDY_MONTHLY_LIMIT` で変えられる）。検索に出てきたページだけを使い、元のページを開いて、名前・上限額・締切が同じかを確かめる。ページに無い金額と締切は入れず、「AI の情報では」と分けて出す。委託の公募・融資は入れない
 - 見る・候補の印を付けるのはメンバー全員（日本エージェンシーも）。入れる・直すのは運営だけ。消すことはできない
 - 読む・探す・確かめる部分は `supabase/functions/ocr-extract/subsidy.ts`。**Edge Function のファイルが3つになった**（index.ts・handler.ts・subsidy.ts）
-- 試験：`node --experimental-transform-types supabase/checks/subsidy_check.ts`（16本）・`node supabase/checks/subsidies_ui_check.mjs`（16本）・`supabase/checks/v47_check.sql`
+- 試験：`node --experimental-transform-types supabase/checks/subsidy_check.ts`（14本）・`node supabase/checks/subsidies_ui_check.mjs`（16本）・`supabase/checks/v47_check.sql`
 - 本番に流す手順（中村さんが承認してから・この順で）：`v47_prod_status.sql`（読むだけ）→ `v47_subsidies.sql` → もう一度 `v47_prod_status.sql` → ocr-extract に subsidy.ts を足して更新 → 画面のマージ
 - **1枚のまとめ（v48・2026-12-30）**：カードの「AI で1枚にまとめる」。国の予算資料と同じ並び（目的・使えること／しくみ・上限と補助率／受付と期間／申し込む前に確かめること）。A4 横で印刷できる。元の文に無い数字が入った所は消し、消した数を出す。運営だけ・月100回まで（`SUBSIDY_SHEET_LIMIT`）。PDF だけのページはまだ読めない
-- **一覧の分け方（2026-12-30・DB の変更なし）**：「いま申し込める」（受付中・これから）／「締切を確かめる」（締切が読めない）／「来年の目安」（終わったもの。前回と同じ月で次の時期を出す。第N回の制度は「次の回を確かめる」）。別の制度に変わったもの・1年以上前に終わったものは「古い制度」として、いちばん後ろに出す。印は `proof`（`old`＝新しい制度の名前・`shut`＝受付が終わった・`ai_start`／`ai_end`＝ページで確かめられなかった日付）。日付は、年もページに書いてあるときだけ「確かめた」にする。金額は画面で万円にそろえる
+- **一覧の分け方（2026-12-30・DB の変更なし）**：「いま申し込める」（受付中・これから）／「締切を確かめる」（締切が読めない）／「来年の目安」（終わったもの。前回と同じ月で次の時期を出す。第N回の制度は「次の回を確かめる」）。別の制度に変わったもの・1年以上前に終わったものは「古い制度」として、いちばん後ろに出す。いまは画面だけの直しで、古い制度は「1枚のまとめ」の注意の文から読む。AI 検索の側が印を付ける直しは、枝 `feat/subsidy-next` に置いてあり、本番に入れていない。印は `proof`（`old`＝新しい制度の名前・`shut`＝受付が終わった・`ai_start`／`ai_end`＝ページで確かめられなかった日付）。金額は画面で万円にそろえる
 - 流す手順：`v48_prod_status.sql` → `v48_subsidy_sheet.sql` → `v48_prod_status.sql` → ocr-extract（handler.ts と subsidy.ts）→ 画面のマージ
