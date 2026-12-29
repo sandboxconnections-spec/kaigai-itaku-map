@@ -320,3 +320,5 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
 - 読む・探す・確かめる部分は `supabase/functions/ocr-extract/subsidy.ts`。**Edge Function のファイルが3つになった**（index.ts・handler.ts・subsidy.ts）
 - 試験：`node --experimental-transform-types supabase/checks/subsidy_check.ts`（10本）・`node supabase/checks/subsidies_ui_check.mjs`（8本）・`supabase/checks/v47_check.sql`
 - 本番に流す手順（中村さんが承認してから・この順で）：`v47_prod_status.sql`（読むだけ）→ `v47_subsidies.sql` → もう一度 `v47_prod_status.sql` → ocr-extract に subsidy.ts を足して更新 → 画面のマージ
+- **1枚のまとめ（v48・2026-12-30）**：カードの「AI で1枚にまとめる」。国の予算資料と同じ並び（目的・使えること／しくみ・上限と補助率／受付と期間／申し込む前に確かめること）。A4 横で印刷できる。元の文に無い数字が入った所は消し、消した数を出す。運営だけ・月100回まで（`SUBSIDY_SHEET_LIMIT`）。PDF だけのページはまだ読めない
+- 流す手順：`v48_prod_status.sql` → `v48_subsidy_sheet.sql` → `v48_prod_status.sql` → ocr-extract（handler.ts と subsidy.ts）→ 画面のマージ

@@ -119,7 +119,7 @@ const SURVEY_SYSTEM = [
 ].join("\n");
 
 // ---------------------------------------------------------------------------
-import { AI_MONTHLY, AI_SEARCHES, aiRows, checkAsk, FIND_SYSTEM, findAsk, jstDay, PICK_SCHEMA, PICK_SYSTEM, readJgDetail, readJgrants, searchHits, type Row } from "./subsidy.ts";
+import { AI_MONTHLY, AI_SEARCHES, aiRows, checkAsk, cleanSheet, FIND_SYSTEM, findAsk, jgText, jstDay, PICK_SCHEMA, PICK_SYSTEM, readJgDetail, readJgrants, salvageItems, searchHits, SHEET_MONTHLY, SHEET_SCHEMA, SHEET_SYSTEM, type Row } from "./subsidy.ts";
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -673,7 +673,7 @@ export function normalizeCompany(e: Record<string, unknown>, pages: { url: strin
 const saveSubsidies = async (rows: Row[], token: string, env: Env, f: Fetch) => { if (!rows.length) return; const r = await f(`${env.get("SUPABASE_URL")}/rest/v1/subsidies?on_conflict=id`, { method: "POST", headers: rest(env, token, { Prefer: "resolution=merge-duplicates,return=minimal" }), body: JSON.stringify(rows) }); if (r.status === 404) throw new HttpError(503, "補助金の表がまだありません。管理者が supabase/v47_subsidies.sql を流すと使えます。"); if (!r.ok) throw new HttpError(502, `補助金を保存できませんでした（${r.status}）。`); };
 const logRun = async (row: Record<string, unknown>, token: string, env: Env, f: Fetch) => { const r = await f(`${env.get("SUPABASE_URL")}/rest/v1/subsidy_runs`, { method: "POST", headers: rest(env, token, { Prefer: "return=minimal" }), body: JSON.stringify(row) }); if (r.status === 404) throw new HttpError(503, "補助金の表がまだありません。管理者が supabase/v47_subsidies.sql を流すと使えます。"); if (!r.ok) throw new HttpError(502, `使った記録を残せなかったので止めました（${r.status}）。`); };
 export async function subsidySync(token: string, env: Env, f: Fetch, wait?: number) {
-  await requireInternal(token, env, f, "補助金の更新"); const { rows, failed } = await readJgrants(f, wait); if (!rows.length) throw new HttpError(502, failed.length ? "Jグランツを読めませんでした。時間をおいて、もう一度お試しください。" : "Jグランツに、受付中の補助金が見つかりませんでした。");
+  await requireInternal(token, env, f, "補助金の更新"); const { rows, failed } = await readJgrants(f, wait); if (!rows.length) throw new HttpError(502, failed.length ? "Jグランツが止まっているようです（メンテナンスのことがあります）。時間をおいて、もう一度お試しください。" : "Jグランツに、受付中の補助金が見つかりませんでした。");
   await saveSubsidies(rows, token, env, f); await logRun({ kind: "sync", query: failed.length ? `読めなかった言葉：${failed.join("・")}` : "", found: rows.length }, token, env, f); return { found: rows.length, failed };
 }
 export async function subsidyDetail(body: Record<string, unknown>, token: string, env: Env, f: Fetch) {
@@ -681,9 +681,21 @@ export async function subsidyDetail(body: Record<string, unknown>, token: string
   const d = await readJgDetail(id, f, ecClean); if (!d) throw new HttpError(502, "Jグランツの詳細を読めませんでした。公式のページを開いてください。");
   const r = await f(`${env.get("SUPABASE_URL")}/rest/v1/subsidies?id=eq.${id}`, { method: "PATCH", headers: rest(env, token, { Prefer: "return=minimal" }), body: JSON.stringify(d) }); if (!r.ok) throw new HttpError(502, `詳細を保存できませんでした（${r.status}）。`); return { id, ...d };
 }
+const pageText = (f: Fetch) => async (x: string) => { const p = siteUrl(x); if (!(await robotsOf(p, f))(p)) return null; const g = await getPage(p, f, HTML); return g ? htmlText(g.text).text : null; };
+const monthStart = () => { const m = new Date(Date.now() + 9 * 3600e3); return new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth(), 1) - 9 * 3600e3).toISOString(); };
+export async function subsidySheet(body: Record<string, unknown>, token: string, apiKey: string, env: Env, f: Fetch) {
+  await requireInternal(token, env, f, "補助金のまとめ"); const id = String(body.id ?? ""), base = `${env.get("SUPABASE_URL")}/rest/v1`; if (!/^(jg|ai)_[A-Za-z0-9]{1,40}$/.test(id)) throw new HttpError(400, "補助金の番号がちがいます。");
+  const r = await f(`${base}/subsidies?id=eq.${id}&select=id,title,url,sheet`, { headers: rest(env, token) }); if (r.status === 400 || r.status === 404) throw new HttpError(503, "まとめを入れる欄がまだありません。管理者が supabase/v48_subsidy_sheet.sql を流すと使えます。"); const row = r.ok ? ((await r.json()) as { title: string; url: string }[])[0] : null; if (!row) throw new HttpError(404, "この補助金が見つかりません。");
+  const limit = Math.max(1, Number(env.get("SUBSIDY_SHEET_LIMIT")) || SHEET_MONTHLY); const u = await f(`${base}/subsidy_runs?${new URLSearchParams({ select: "id", kind: "eq.sheet", created_at: `gte.${monthStart()}`, limit: String(limit) })}`, { headers: rest(env, token) }); if (!u.ok) throw new HttpError(502, `今月の回数を確かめられませんでした（${u.status}）。`); if (((await u.json()) as unknown[]).length >= limit) throw new HttpError(429, `今月のまとめは上限（${limit}回）に達しました。`);
+  const text = (id.startsWith("jg_") ? await jgText(id, f, ecClean).catch(() => "") : await pageText(f)(row.url).catch(() => null)) ?? ""; if (text.length < 80) throw new HttpError(422, id.startsWith("jg_") ? "Jグランツの詳細を読めませんでした。時間をおいて、もう一度お試しください。" : "元のページの文を読めませんでした（PDF など）。元のページを開いて確かめてください。");
+  await logRun({ kind: "sheet", query: id }, token, env, f);
+  const d = await callAnthropic(apiKey, JSON.stringify({ model: modelOf(env), max_tokens: 4000, system: SHEET_SYSTEM, output_config: { format: { type: "json_schema", schema: SHEET_SCHEMA } }, messages: [{ role: "user", content: `制度の名前：${row.title}\n\n【案内の文】\n${text}` }] }), f, 2, 600, { timeoutMs: 60_000, label: "補助金のまとめ" });
+  const sheet = cleanSheet(parseModel(d), text, ecClean); if (!Object.keys(sheet).some((k) => k !== "dropped")) throw new HttpError(502, "まとめられる内容が見つかりませんでした。元のページを開いて確かめてください。"); const doc = { sheet, sheet_on: jstDay(new Date().toISOString()) };
+  const p = await f(`${base}/subsidies?id=eq.${id}`, { method: "PATCH", headers: rest(env, token, { Prefer: "return=minimal" }), body: JSON.stringify(doc) }); if (!p.ok) throw new HttpError(502, `まとめを保存できませんでした（${p.status}）。`); return { id, ...doc };
+}
 export async function subsidyFind(body: Record<string, unknown>, token: string, apiKey: string, env: Env, f: Fetch) {
   await requireInternal(token, env, f, "補助金の AI 検索"); const q = checkAsk(body), limit = Math.max(1, Number(env.get("SUBSIDY_MONTHLY_LIMIT")) || AI_MONTHLY);
-  const m0 = new Date(Date.now() + 9 * 3600e3); const from = new Date(Date.UTC(m0.getUTCFullYear(), m0.getUTCMonth(), 1) - 9 * 3600e3).toISOString();
+  const from = monthStart();
   const u = await f(`${env.get("SUPABASE_URL")}/rest/v1/subsidy_runs?${new URLSearchParams({ select: "id", kind: "eq.ai", created_at: `gte.${from}`, limit: String(limit) })}`, { headers: rest(env, token) }); if (u.status === 404) throw new HttpError(503, "補助金の表がまだありません。管理者が supabase/v47_subsidies.sql を流すと使えます。"); if (!u.ok) throw new HttpError(502, `今月の回数を確かめられませんでした（${u.status}）。`);
   const used = ((await u.json()) as unknown[]).length; if (used >= limit) throw new HttpError(429, `今月の AI 検索は上限（${limit}回）に達しました。来月まで待つか、管理者に上限の変更を頼んでください。`);
   await logRun({ kind: "ai", query: [q.area, q.city, q.theme].filter(Boolean).join("・") }, token, env, f);   // 途中で失敗しても費用はかかるので、始める前に数える
@@ -691,9 +703,10 @@ export async function subsidyFind(body: Record<string, unknown>, token: string, 
   const req = { model: modelOf(env), max_tokens: 5000, system: FIND_SYSTEM, tools: [{ type: "web_search_20250305", name: "web_search", max_uses: AI_SEARCHES, user_location: { type: "approximate", country: "JP", timezone: "Asia/Tokyo" } }], messages: [{ role: "user", content: findAsk(q, jstDay(new Date().toISOString())!) }] as { role: string; content: unknown }[] };
   for (let i = 0; i < 3 && left(80_000) > 45_000; i++) { const d = await callAnthropic(apiKey, JSON.stringify(req), f, 1, 600, { timeoutMs: left(80_000), label: "AI のネット検索" }) as { stop_reason?: string; content?: Block[] }; content.push(...(d.content ?? [])); if (d.stop_reason !== "pause_turn") break; req.messages = [...req.messages, { role: "assistant", content: d.content ?? [] }]; }
   const hits = searchHits(content).slice(0, 60), memo = content.filter((b) => b.type === "text").map((b) => b.text ?? "").join("").slice(-14000); if (!hits.length || !memo.trim()) throw new HttpError(502, "AI の検索で、補助金のページが見つかりませんでした。地域か目的を変えて、もう一度お試しください。");
-  const d = await callAnthropic(apiKey, JSON.stringify({ model: modelOf(env), max_tokens: 3500, system: PICK_SYSTEM, output_config: { format: { type: "json_schema", schema: PICK_SCHEMA } }, messages: [{ role: "user", content: `【調査のメモ】\n${memo}\n\n【ページの番号】\n${hits.map((h, i) => `${i + 1}. ${h.title}｜${h.url}`).join("\n")}` }] }), f, 1, 600, { timeoutMs: Math.max(10_000, left(40_000)), label: "AI のまとめ" });
-  const page = async (x: string) => { const p = siteUrl(x); if (!(await robotsOf(p, f))(p)) return null; const g = await getPage(p, f, HTML); return g ? htmlText(g.text).text : null; };
-  const rows = await aiRows((parseModel(d).items ?? []) as Record<string, unknown>[], hits, q.theme, page, ecClean); await saveSubsidies(rows, token, env, f); return { found: rows.length, ids: rows.map((r) => r.id), left: Math.max(0, limit - used - 1), pages: hits.length };
+  const d = await callAnthropic(apiKey, JSON.stringify({ model: modelOf(env), max_tokens: 8000, system: PICK_SYSTEM, output_config: { format: { type: "json_schema", schema: PICK_SCHEMA } }, messages: [{ role: "user", content: `【調査のメモ】\n${memo}\n\n【ページの番号】\n${hits.map((h, i) => `${i + 1}. ${h.title}｜${h.url}`).join("\n")}` }] }), f, 1, 600, { timeoutMs: Math.max(10_000, left(40_000)), label: "AI のまとめ" }) as { stop_reason?: string; content?: { type: string; text?: string }[] };
+  if (d.stop_reason === "refusal") throw new HttpError(422, "AI が、この探し方に答えられませんでした。目的を変えてお試しください。"); const items = salvageItems((d.content ?? []).filter((b) => b.type === "text").map((b) => b.text ?? "").join(""));   // 返事が途中で切れても、そろっている分は使う
+  const page = pageText(f);
+  const rows = await aiRows(items, hits, q.theme, page, ecClean); await saveSubsidies(rows, token, env, f); return { found: rows.length, ids: rows.map((r) => r.id), left: Math.max(0, limit - used - 1), pages: hits.length };
 }
 const CARD_KEYS = ["company_name", "contact_name", "dept", "title", "tel", "mobile", "email", "fax"];
 const CARD_SCHEMA = { type: "object", additionalProperties: false, required: CARD_KEYS, properties: Object.fromEntries(CARD_KEYS.map((k) => [k, STR])) };
@@ -854,6 +867,7 @@ export async function handle(req: Request, env: Env = Deno.env, f: Fetch = fetch
 
     if (body.mode === "subsidy_sync") return json(await subsidySync(token, env, f));
     if (body.mode === "subsidy_detail") return json(await subsidyDetail(body, token, env, f));
+    if (body.mode === "subsidy_sheet") return json(await subsidySheet(body, token, apiKey, env, f));
     if (body.mode === "subsidy_find") return json(await subsidyFind(body, token, apiKey, env, f));
 
     if (body.mode === "card") {
