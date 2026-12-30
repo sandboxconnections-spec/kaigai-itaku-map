@@ -17,7 +17,7 @@ import { openBulk } from './bulk_plan.js';
 import { openMerge } from './plan_merge.js';
 import { nextSteps } from './next_step.js';
 import { checkProfile, cleanProfile, shrinkToFit, applyAlt, draftNote, fromForm, kindBars, mergeDraft, PF_NAME, profileForm, readForm as readProfForm, sheetDoc, sheetHtml, SHEET_CSS } from './company_sheet.js';
-import { NONE as ROAD_NONE, ROAD_CSS, autoDone, pickRound, plan, roadDoc, roadHtml, roadRow, roadText, rounds } from './road.js';
+import { NONE as ROAD_NONE, ROAD_CSS, autoDone, fairLabel, pickRound, plan, roadDoc, roadHtml, roadRow, roadText, rounds } from './road.js';
 import { agendaItems, agendaText, buildMeet, meetSection, movedWith, nextMeet, openDec, overdue, readRun, runHtml } from './meets.js';
 import { askText, gateFrom, intakeState, intakeSummary, openIntake } from './intake.js';
 import { askCount, noteFor, titleOf, unitOf, likeItem } from './assign_text.js';
@@ -725,7 +725,7 @@ function openDetail(pid) {
     <div id="csBox" class="csbox"></div>
     ${lead ? '' : `<h3 class="dsec" id="cmWrap">企業との打ち合わせ<span class="cnt">${esc(surveyLabel(p, co))}</span></h3><div id="cmHost"></div>`}
     ${P.ctx.internal() ? '<h3 class="dsec" id="ncWrap">名刺</h3><div id="ncHost"></div>' : ''}` : ''}
-    ${p.stage === '失注' ? '' : `${P.roadReady ? '<h3 class="dsec" id="rdWrap">出展までの予定<span class="cnt">案</span></h3><p class="cmmsg" id="rdMsg" role="status"></p><div id="rdHost"></div>' : ''}<h3 class="dsec" id="fmWrap">合う展示会</h3><div id="fmHost"><p class="note">探している…</p></div>`}
+    ${p.stage === '失注' ? '' : `${P.roadReady ? '<h3 class="dsec" id="rdWrap">出展までの予定<span class="cnt">案</span></h3><p class="cmmsg" id="rdMsg" role="status"></p><div id="rdHost"></div>' : ''}<h3 class="dsec" id="fmWrap">合う展示会</h3><div id="fmHost"><p class="note">探している…</p></div><div id="sbWrap" hidden><h3 class="dsec">使えそうな補助金</h3><div id="sbHost"></div></div>`}
     <h3 class="dsec" id="dSurv">この企業の調査<span class="cnt">${co.surveys.length}件</span></h3>
     <table class="stack cosv"><thead><tr><th>年度・国</th><th>商品</th><th>段階</th><th>調査の記録</th></tr></thead><tbody>${svRows}</tbody></table>
     <div class="row"><button type="button" class="chip" data-dadd="${esc(pid)}">＋ 別の年度・国の調査を足す</button></div>
@@ -763,6 +763,8 @@ function openDetail(pid) {
       if (e.target.closest('[data-dclose]')) { d.close(); return; }
       const jp = e.target.closest('[data-djump]'); if (jp) { document.getElementById(jp.dataset.djump)?.scrollIntoView({ block: 'start' }); return; }
       if (e.target.closest('[data-fmall]')) { d.close(); document.querySelector('.nav [data-tab="fairs"]')?.click(); return; }
+      if (e.target.closest('[data-suball]')) { d.close(); import('./subsidies.js').then((m) => { m.setPref(SB.pref); document.querySelector('.nav [data-tab="map"]')?.click(); document.querySelector('.pviews [data-mview="sub"], .sbhero [data-mview="sub"]')?.click(); }); return; }
+      const sc = e.target.closest('[data-subcopy]'); if (sc) { navigator.clipboard.writeText(SB.text).then(() => { sc.textContent = 'コピーした'; }, () => { sc.textContent = 'コピーできなかった'; }).finally(() => setTimeout(() => { sc.textContent = '企業に送る文をコピー'; }, 2000)); return; }
       const fc = e.target.closest('[data-fmcopy]'); if (fc) { navigator.clipboard.writeText(FM.text).then(() => { fc.textContent = 'コピーした'; }, () => { fc.textContent = 'コピーできなかった'; }).finally(() => setTimeout(() => { fc.textContent = '企業に送る提案の文をコピー'; }, 2000)); return; }
       const rb = e.target.closest('[data-rd]'); if (rb) { onRoad(rb); return; }
       const cb = e.target.closest('#csBox button,#cmHost button'); if (cb) { onCompany(cb); return; }
@@ -793,10 +795,20 @@ const profOf = (cid) => (cid && P.profs.find((x) => x.company_id === cid)) || nu
 const fairQuery = (p) => { const b = profOf(compOf(p)?.id)?.body || {}; return { goods: [p.product_name, ...(b.goods || []).map((g) => g.name)].filter(Boolean), text: [b.business, b.lead].filter(Boolean).join('、'), industry: p.industry || '', country: p.country || '' }; };
 async function paintFairs(p) {
   const box = () => ($('#dDetail')?.open || $('#fmHost') ? $('#fmHost') : null); if (!box()) return; FM.pid = p.id;
-  try { const [f, m] = await Promise.all([import('./fairs.js').then((x) => x.allFairs(P.ctx)), import('./fair_match.js')]); if (FM.pid !== p.id || !box()) return; const q = fairQuery(p); FM.rows = m.matchFairs(f, q, today()); FM.text = m.fairsText(groupOf(p).name, FM.rows); FM.fairs = f; box().innerHTML = m.fairsHtml(FM.rows, q, true, P.roadReady ? roadOf(p.id)?.fair_name || '' : null); paintRoad(p); }
+  try { const [f, m] = await Promise.all([import('./fairs.js').then((x) => x.allFairs(P.ctx)), import('./fair_match.js')]); if (FM.pid !== p.id || !box()) return; const q = fairQuery(p); FM.rows = m.matchFairs(f, q, today()); FM.text = m.fairsText(groupOf(p).name, FM.rows); FM.fairs = f; box().innerHTML = m.fairsHtml(FM.rows, q, true, P.roadReady ? roadOf(p.id)?.fair_name || '' : null); paintRoad(p); paintSubs(p); }
   catch (e) { if (FM.pid === p.id && box()) box().textContent = '展示会を読み込めなかった：' + e.message; }
 }
 const FM = { pid: '', rows: [], text: '', fairs: [] };
+// 使えそうな補助金：登録済みの補助金から、所在地・人数・目標の展示会の時期で選ぶ（subsidy_match.js）。読めないときは欄を出さない
+const SB = { text: '', pref: '' };
+async function paintSubs(p) {
+  const w = $('#sbWrap'); if (!w) return;
+  try {
+    const [s, m] = await Promise.all([import('./subsidies.js'), import('./subsidy_match.js')]); const rows = await s.allRows(P.ctx); if (FM.pid !== p.id || !$('#sbWrap')) return; if (!rows) { w.hidden = true; return; }
+    const c = compOf(p), b = profOf(c?.id)?.body || {}; const f = m.companyFacts({ place: b.place || c?.address || '', pref: c?.prefecture || '', staff: b.staff || '' }); const r = roadOf(p.id); const goal = r?.fair_name && r.apply_on ? { name: fairLabel(r), apply: r.apply_on } : null;
+    const list = m.matchSubsidies(rows, f, today(), goal); SB.pref = f.pref; SB.text = m.subsText(groupOf(p).name, list, goal); $('#sbHost').innerHTML = m.subsHtml(list, f, { total: rows.filter((x) => x.state !== '対象外').length, goal, canCopy: !!SB.text }); w.hidden = false;
+  } catch (e) { if (FM.pid === p.id && $('#sbWrap')) { w.hidden = false; $('#sbHost').textContent = '補助金を読み込めなかった：' + (e.message || ''); } }
+}
 // 出展までの逆算の予定（v50）。計算と画面は road.js
 const roadOf = (pid) => P.roads.find((x) => x.project_id === pid) || null;
 const roadPlan = (p) => plan(roadOf(p.id), autoDone(p, intakeOf(p.id)), today());
