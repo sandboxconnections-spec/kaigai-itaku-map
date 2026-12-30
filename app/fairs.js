@@ -1,4 +1,5 @@
 // 海外展示会：ジェトロの展示会・商談会（全件）と出展支援の見本市を、業態・商品から探して世界地図と一覧に出す
+import { applyText, calendar } from './fair_apply.js';
 import { esc, loadWorld, drawWorld, wirePins } from './worldmap.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -120,7 +121,7 @@ function scoreAll() {
     && (F.region === 'すべて' || x.f.region === F.region || x.f.market_region === F.region || x.f.country === F.region)
     && (F.kind === 'すべて' || x.f.kind === F.kind)
     && (!F.open || x.f.status === '受付中')
-    && (F.when === 'all' || x.fut))
+    && (F.when === 'all' || F.apply || x.fut))
     .sort((a, b) => (b.s - a.s) || (Number(b.f.status === '受付中') - Number(a.f.status === '受付中')) || (Number(b.fut) - Number(a.fut)) || String(a.f.start || '9').localeCompare(String(b.f.start || '9')));
 }
 
@@ -141,11 +142,11 @@ function cards(list) {
   $('#fCount').textContent = `${shown.length}件` + (F.sel ? `（${F.sel}）` : '');
   const stCls = { 受付中: 'fit3', 受付開始予定: 'money' };
   $('#fList').innerHTML = shown.length ? shown.slice(0, 200).map((x) => {
-    const f = x.f; const rank = list.indexOf(x) + 1;
+    const f = x.f; const rank = list.indexOf(x) + 1; const ap = applyText(f, jst());
     return `<article class="case fair${x.fut ? '' : ' past'}">
       <div class="org">${w.any ? `<span class="rank">${rank}</span>` : ''}${esc(f.country)}${f.city ? '・' + esc(f.city) : ''}｜${esc(f.kind)}｜${esc(f.cats.join('・'))}</div>
       <h4>${esc(f.name)}</h4>
-      <div class="tags"><span class="tag money">${esc(fmtDate(f))}</span>${f.status ? `<span class="tag ${stCls[f.status] || ''}">${esc(f.status)}</span>` : ''}${f.market ? `<span class="tag">対象：${esc(f.market)}</span>` : ''}${f.recruit ? `<span class="tag">募集開始：${esc(f.recruit)}</span>` : ''}${x.fut ? '' : '<span class="tag">終了（次回は公式サイトで確認）</span>'}</div>
+      <div class="tags"><span class="tag money">${esc(fmtDate(f))}</span>${f.status ? `<span class="tag ${stCls[f.status] || ''}">${esc(f.status)}</span>` : ''}${f.market ? `<span class="tag">対象：${esc(f.market)}</span>` : ''}${ap.text ? `<span class="tag${ap.al ? ' apal' : ''}">${esc(ap.text)}</span>` : ''}${x.fut ? '' : '<span class="tag">終了（次回は公式サイトで確認）</span>'}</div>
       ${f.note ? `<p>${esc(f.note)}</p>` : ''}
       ${x.why.length && w.any ? `<p class="why">合う理由：${x.why.map((t) => `<b>${esc(t)}</b>`).join('・')}</p>` : ''}
       ${f.tags.length ? `<p class="ftags">品目・分野：${f.tags.map((t) => `<span${w.tags.has(t) ? ' class="hit"' : ''}>${esc(t)}</span>`).join('、')}</p>` : ''}
@@ -153,6 +154,14 @@ function cards(list) {
     </article>`;
   }).join('') + (shown.length > 200 ? '<div class="empty">上位200件まで表示。条件を絞ってほしい。</div>' : '')
     : '<div class="empty">条件に合うものがない。地域・種類を「すべて」にするか、「終了分も表示」を選ぶか、言葉を変えてみてほしい。</div>';
+}
+
+const jst = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+/** 申込の時期順：いつ申し込むかを、月ごとに出す。前の回も見て時期を決めるので、「これから開催」でしぼる前の一覧から作る */
+function applyCards(list) {
+  const t = jst(); const names = new Set(list.map((x) => x.f)); const g = calendar(F.data.fairs, t).map(([h, l]) => [h, l.filter((x) => names.has(x.f) && (!F.sel || x.f.city === F.sel))]).filter(([, l]) => l.length); const n = g.reduce((s, [, l]) => s + l.length, 0);
+  $('#fCount').textContent = `${n}件${F.sel ? `（${F.sel}）` : ''}`;
+  $('#fList').innerHTML = `<p class="note">ジェトロの出展支援に申し込む時期。受付が終わったものは、前回と同じ月を「目安」に出している。毎年あるとは限らず、時期が変わることもあるので、ジェトロのページで確かめる。時期の分からない展示会は出していない。</p>${n ? g.map(([h, l]) => `<section class="fap"><h3 class="cdh">${esc(h)}<span>${l.length}件</span></h3><ul class="cdl">${l.map((x) => { const f = x.f, a = applyText(f, t, x.was); return `<li class="cd"><div><p class="cdt">${esc(f.name)}</p><p class="cds"><b class="cdn ap0${a.al ? ' al' : ''}">${esc(a.text)}</b></p><p class="cds">${esc([f.country, f.city !== f.country ? f.city : ''].filter(Boolean).join('・'))}　会期 ${esc(fmtDate(f))}${f.tags.length ? `　${esc(f.tags.slice(0, 5).join('・'))}` : ''}</p></div><div class="row">${/^https:\/\//.test(f.jetro) ? `<a class="btn" href="${esc(f.jetro)}" target="_blank" rel="noopener">募集のページ</a>` : ''}${/^https?:\/\//.test(f.url) ? `<a class="btn ghost" href="${esc(f.url)}" target="_blank" rel="noopener">公式サイト</a>` : ''}</div></li>`; }).join('')}</ul></section>`).join('') : '<div class="empty">条件に合うものがない。地域・種類を「すべて」にするか、「終了分も表示」を選んでほしい。</div>'}`;
 }
 
 function summary(list) {
@@ -171,9 +180,9 @@ function render() {
   $('#fRegions').innerHTML = chipsHtml(REGIONS, 'freg', F.region);
   $('#fKinds').innerHTML = chipsHtml(KINDS, 'fkind', F.kind);
   $('#fWhen').innerHTML = [['future', 'これから開催'], ['all', '終了分も表示']].map(([v, t]) => `<button class="chip" data-fwhen="${v}" aria-pressed="${F.when === v}">${t}</button>`).join('')
-    + `<button class="chip" data-fopen="1" aria-pressed="${F.open}">受付中だけ</button>`;
+    + `<button class="chip" data-fopen="1" aria-pressed="${F.open}">受付中だけ</button><button class="chip" data-fapply="1" aria-pressed="${!!F.apply}">申込の時期順</button>`;
   if (F.sel && !list.some((x) => x.f.city === F.sel)) F.sel = null;
-  drawMap(list); cards(list); summary(list);
+  $('#fMapBox').parentElement.classList.toggle('apply', !!F.apply); drawMap(list); if (F.apply) applyCards(list); else cards(list); summary(list);
   $('#fClear').hidden = !F.sel;
 }
 
@@ -213,12 +222,13 @@ export async function show(ctx) {
     document.querySelectorAll('#viewFairs [data-ex]').forEach((b) => b.addEventListener('click', () => { const [biz, q] = b.dataset.ex.split('|'); F.biz = biz; F.q = q; $('#fBiz').value = biz; $('#fQ').value = q; F.sel = null; render(); }));
     // 絞り込みを触ったら、「さがす」で選んだ1件だけの表示をやめる（ほかの処理より先に）
     $('#viewFairs').addEventListener('input', (e) => { if (['fQ', 'fBiz'].includes(e.target.id)) F.only = null; }, true);
-    $('#viewFairs').addEventListener('click', (e) => { if (e.target.closest('[data-freg],[data-fkind],[data-fwhen],[data-fopen],[data-ex],#fForm button')) F.only = null; }, true);
+    $('#viewFairs').addEventListener('click', (e) => { if (e.target.closest('[data-freg],[data-fkind],[data-fwhen],[data-fopen],[data-fapply],[data-ex],#fForm button')) F.only = null; }, true);
     $('#viewFairs').addEventListener('click', (e) => {
       if (e.target.closest('[data-fonly]')) { F.only = null; F.when = 'future'; render(); return; }
       const r = e.target.closest('[data-freg]'); if (r) { F.region = r.dataset.freg; F.sel = null; render(); return; }
       const k = e.target.closest('[data-fkind]'); if (k) { F.kind = k.dataset.fkind; render(); return; }
       const wv = e.target.closest('[data-fwhen]'); if (wv) { F.when = wv.dataset.fwhen; render(); return; }
+      if (e.target.closest('[data-fapply]')) { F.apply = !F.apply; render(); return; }
       if (e.target.closest('[data-fopen]')) { F.open = !F.open; render(); return; }
       if (e.target.closest('#fClear')) { F.sel = null; render(); }
     });

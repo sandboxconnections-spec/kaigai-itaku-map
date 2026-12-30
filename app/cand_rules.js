@@ -1,6 +1,8 @@
 // 新着候補の仕分けの決まり（2026-12-30）。画面（candidates.js）と、定期チェック（scripts/crawl.mjs）の両方で使う。AI は使わない
 // 題名・締切・掲載日・展示会の会期から分ける。「たぶん終わり」は推測なので、「終わった」と分けて出す
 // 試験：supabase/checks/candidates_check.mjs
+import { applyOf } from './fair_apply.js';
+
 const DAY = 86400e3;
 const pad = (n) => String(n).padStart(2, '0');
 const nf = (s) => String(s || '').normalize('NFKC');
@@ -21,7 +23,7 @@ export function parse(c) {
   const head = raw.match(/^(20\d\d)年(\d{1,2})月(\d{1,2})日/); const u = link.match(/\/(\d\d)(\d\d)(\d\d)_\d+(?:-\d+)?\.html?(?:$|[?#])/);
   const posted = head ? iso(+head[1], +head[2], +head[3]) : u ? iso(2000 + +u[1], +u[2], +u[3]) : '';
   const due = datesIn(raw.match(/【締切日】([^【]*)/)?.[1] || raw.match(/【([^】]*)まで交付】/)?.[1] || '')[0] || '';
-  const name = raw.replace(/^20\d\d年\d{1,2}月\d{1,2}日\s*/, '').replace(/^(募集中|募集終了|採択結果|受付終了)\s*/, '').replace(/^\[出展募集\]\s*/, '').split(TAIL)[0].replace(/\s*【締切日】.*$/, '').replace(/^【[^】]*まで交付】\s*/, '').replace(/\s*\[PDF:[^\]]*\]\s*$/i, '').trim().replace(/\(/g, '（').replace(/\)/g, '）') || raw;
+  const name = raw.replace(/^20\d\d年\d{1,2}月\d{1,2}日\s*/, '').replace(/^(募集中|募集終了|採択結果|受付終了)\s*/, '').replace(/^\[出展募集\]\s*/, '').split(TAIL)[0].replace(/\s*【(締切日|募集終了)】.*$/, '').replace(/^【[^】]*まで交付】\s*/, '').replace(/\s*\[PDF:[^\]]*\]\s*$/i, '').trim().replace(/\(/g, '（').replace(/\)/g, '）') || raw;
   return { posted, due, name, over: OVER.test(raw), kind: fair ? '展示会' : WORK.test(raw) ? '委託・事務局' : '補助金・支援事業', fit: fair ? 1 : WEAK.test(raw) ? 0 : GOOD.test(raw) ? 2 : 1 };
 }
 const plain = (s) => nf(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -38,6 +40,7 @@ export function sort(c, today, fairs = []) {
   if (p.over) return R('over', '「募集終了」か「結果」のお知らせ'); if (p.due && p.due < today) return R('over', '締切が過ぎた');
   if (p.kind === '展示会') {
     const f = sameFair(p.name, fairs); if (f) p.fair = { name: f.name, start: f.start || '', end: f.end || '' }; const start = f?.start || ym(p.name), end = f?.end || f?.start || ''; const y = +(nf(p.name).match(/20\d\d/)?.[0] || 0), now = +today.slice(0, 4);
+    if (f && f.status === '受付終了') return R('over', '出展の募集は締め切られた'); const due = p.due || (f && applyOf(f)?.due && applyOf(f).date) || ''; if (due) { p.due = due; return due < today ? R('over', '申込の締切が過ぎた') : R('now', ''); }
     if (end && end < today) return R('over', '展示会が終わった'); if (y && y < now) return R('over', '展示会が終わった');
     if (start && daysTo(start, today) < 60) return R('likely', '開催まで2か月を切っている'); if (!start && y === now && +today.slice(5, 7) >= 10) return R('likely', '今年の展示会'); return R('fair', '');
   }
