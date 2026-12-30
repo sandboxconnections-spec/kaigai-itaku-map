@@ -1,5 +1,5 @@
 // 企業向けの進捗ページのリンク（v23・運営だけ）：作る・コピー・取り消し
-// 見せる範囲は、岡本さん・日本エージェンシーさんの合意で決める。合意までは「分かったことの文も見せる」をオフのまま使う
+// 見せる範囲は、SandBoxConnections と日本エージェンシーの合意で決める。合意までは「分かったことの文も見せる」をオフのまま使う
 import { esc } from './worldmap.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -22,7 +22,7 @@ export async function openShares(ctx, project) {
       <p class="note">ログインなしで見られるリンク。見せるのは <b>STEP の状態</b>と<b>報告書の項目ごとの確認済みの材料の数</b>だけ（学生・場所・相手・未確認の材料・費用は出さない）。<a href="share.html?demo" target="_blank" rel="noopener">見え方の見本</a></p>
       <div class="shnew"><label>宛先のメモ（社内用）<input id="shLabel" maxlength="60" placeholder="例：先方のご担当者向け"></label>
         <label>見られる期間<select id="shDays"><option value="30">30日</option><option value="60" selected>60日</option><option value="90">90日</option><option value="180">180日</option></select></label>
-        <label class="chk"><input type="checkbox" id="shFind"> 確認済みの「分かったこと」の文も見せる（<b>岡本さん・日本エージェンシーさんの合意のあと</b>にオン）</label>
+        <label class="chk"><input type="checkbox" id="shFind"> 確認済みの「分かったこと」の文も見せる（<b>SandBoxConnections と日本エージェンシーの合意のあと</b>にオン）</label>
         <button type="button" class="btn primary" data-shmake>リンクを作る</button></div>
       <p class="note" id="shMsg" role="status">${esc(S.msg)}</p>
       ${S.list.length ? `<table class="sttable"><thead><tr><th>宛先</th><th>期限</th><th>見せる範囲</th><th>見た回数</th><th></th></tr></thead><tbody>${S.list.map((s) => `<tr class="${live(s) ? '' : 'off'}"><td>${esc(s.label || '—')}</td><td>${esc(jd(s.expires_at))}${s.revoked ? '<br><span class="tag ng">取り消し済み</span>' : new Date(s.expires_at) <= new Date() ? '<br><span class="tag">期限切れ</span>' : ''}</td>
