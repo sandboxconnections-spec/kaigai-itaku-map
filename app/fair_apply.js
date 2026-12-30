@@ -28,7 +28,7 @@ export function applyText(f, today, was = null) {
 /** 申込の時期順：同じ展示会は新しい回だけにし、募集の時期が無ければ前の回の時期を使う。月ごとにまとめて返す */
 export function calendar(fairs, today) {
   const by = new Map(); for (const f of fairs) { if (f.kind && f.kind !== '展示会') continue; const n = series(f.name); const k = [...by.keys()].find((o) => o === `${n}` || (by.get(o)[0].city === f.city && f.city && n.length >= 3 && o.length >= 3 && (o.startsWith(n) || n.startsWith(o)))) ?? n; by.set(k, [...(by.get(k) || []), f]); }   // 「FHA 2027」と「FHA 2026 Food & Beverage」のような書き方のちがいは、同じ町ならまとめる
-  const out = new Map(); const rows = [...by.values()].map((l) => { l.sort((a, b) => String(b.start || '').localeCompare(String(a.start || ''))); const was = l.slice(1).map(applyOf).find(Boolean) || null; const f = l[0]; const own = applyOf(f); const s = applyState(f, today, was); return { f, was: own ? null : was, ...s }; }).filter((x) => x.g !== 'none');
+  const out = new Map(); const rows = [...by.values()].map((l) => { l.sort((a, b) => String(b.start || '').localeCompare(String(a.start || ''))); const prev = l.slice(1).find(applyOf); const was = prev ? { ...applyOf(prev), start: prev.start || '' } : null; const f = l[0]; const own = applyOf(f); const s = applyState(f, today, was); return { f, was: own ? null : was, ...s }; }).filter((x) => x.g !== 'none');
   rows.sort((a, b) => Number(b.g === 'open') - Number(a.g === 'open') || a.ym.localeCompare(b.ym) || (a.a?.date || '9').slice(5).localeCompare((b.a?.date || '9').slice(5)) || a.f.name.localeCompare(b.f.name));
   for (const x of rows) { const k = x.g === 'open' ? 'いま受付中' : `${ymJa(x.ym)}ごろ`; out.set(k, [...(out.get(k) || []), x]); } return [...out];
 }

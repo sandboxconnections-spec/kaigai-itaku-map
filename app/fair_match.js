@@ -1,7 +1,7 @@
 // 企業に合う海外展示会（2026-12-28 日本エージェンシーとの打ち合わせから）。企業概要の商品・調査の商品・業界と、考えている国から選ぶ
 // 決まり（12/30 中村さん・岡本さん）：1年目は調査と営業資料づくりで、展示会は見に行く。出るのは2年目から。選ぶのは人。会期と出展の条件は主催者のページで確かめる
 import { esc } from './worldmap.js';
-import { applyText } from './fair_apply.js';
+import { applyText, series } from './fair_apply.js';
 import { expand } from './fairs.js';
 
 const FOOD = new Set(['調味料', '菓子', '麺類', '酒類', '梅酒', '茶', 'コメ', '牛肉', '水産物', '海苔', '海藻', '果物', '冷凍食品', '缶詰', '寿司', 'ビーガン', 'オーガニック', '有機JAS', 'グルテンフリー', 'ハラール', '加工食品', 'インスタント食品', '食品全般', 'ゆず', 'わさび', 'サプリメント']);
@@ -9,7 +9,6 @@ const HOME = new Set(['工芸', '食器', '雑貨・インテリア', 'ギフト
 const BY_INDUSTRY = { '食品・飲料': ['食品全般'], '伝統工芸・アート・雑貨': ['工芸', '雑貨・インテリア'], '化粧品・美容': ['化粧品・美容'], '介護・医療・福祉': ['介護・高齢者', '医療機器'], '機械・設備・IT': ['工作機械', '産業機械'], 'アパレル': ['繊維'] };
 const WIDE = ['テック', 'コンテンツ', '越境EC', 'インバウンド'];   // どの会社にも当たりやすい言葉。これだけでは選ばない
 const REGION = { タイ: 'ASEAN', ベトナム: 'ASEAN', シンガポール: 'ASEAN', マレーシア: 'ASEAN', インドネシア: 'ASEAN', フィリピン: 'ASEAN', カンボジア: 'ASEAN', ラオス: 'ASEAN', ミャンマー: 'ASEAN', インド: '南アジア' };
-const series = (n) => n.replace(/20\d\d年?度?|第\d+回|\s+/g, '').toLowerCase();
 const last = (f) => f.end || f.start || '';
 // 「米国」の米、「機器」の器のように、商品でない字に当たるのを防ぐ
 const clean = (s) => String(s || '').replace(/米国|全米|機器|器具|エンジン|サービス/g, ' ').replace(/[（）()「」｜|]/g, ' ');
@@ -34,11 +33,12 @@ const web = (f) => [f.url, f.jetro].find((u) => /^https?:\/\//.test(u || '')) ||
 const jst = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const STEP = '1年目は調査と営業資料づくり。展示会は見に行く。出るのは2年目から。';
 
-export function fairsHtml(rows, q, canCopy = true) {
+/** goal：null＝目標のボタンを出さない・文字＝いまの目標（同じ展示会には「目標にしている」と出す） */
+export function fairsHtml(rows, q, canCopy = true, goal = null) {
   if (!rows.length) return `<p class="note">${fairTags(q).tags.size ? '合う展示会が一覧に見つからない。' : '商品がまだ分からないので、選べない。企業概要か「対象の商品」を入れると出る。'}<button type="button" class="chip" data-fmall>海外展示会の一覧で探す</button></p>`;
   return `<p class="note">${STEP}${q.country ? '' : '国が未定なので、国をしぼらずに出している。'}</p><ul class="fmls">${rows.map(({ f, why, past, place }) => `<li><b>${esc(f.name)}</b><span class="tag${place === 2 ? ' ok' : ''}">${esc(f.country)}${f.city && f.city !== f.country ? `・${esc(f.city)}` : ''}</span>
     <p>${past ? `前回：${esc(fairDay(f))}。次の会期は主催者のページで確かめる` : esc(fairDay(f))}</p><p class="fmw">合う理由：${esc(why.slice(0, 4).join('・'))}${place === 2 ? '・考えている国' : place === 1 ? '・同じ地域' : ''}</p>${f.note ? `<p class="fmw">${esc(f.note)}</p>` : ''}${!past && f.status === '受付終了' ? '<p class="fmw">ジェトロの出展支援は、今回の募集が終わっている</p>' : ''}${applyText(f, jst()).text ? `<p class="fmw"><b>${esc(applyText(f, jst()).text)}</b></p>` : ''}
-    ${web(f) ? `<a href="${esc(web(f))}" target="_blank" rel="noopener">公式の案内を見る</a>` : ''}</li>`).join('')}</ul>
+    ${web(f) ? `<a href="${esc(web(f))}" target="_blank" rel="noopener">公式の案内を見る</a>` : ''}${goal === null ? '' : goal && series(goal) === series(f.name) ? '<p><span class="tag ok">目標にしている</span></p>' : `<p><button type="button" class="btn" data-rd="set" data-n="${esc(f.name)}">この展示会を目標にする</button></p>`}</li>`).join('')}</ul>
     <div class="row">${canCopy ? '<button type="button" class="btn" data-fmcopy>企業に送る提案の文をコピー</button>' : ''}<button type="button" class="btn ghost" data-fmall>海外展示会の一覧で探す</button></div>`;
 }
 /** 企業に送る文（送るのは人） */
