@@ -586,7 +586,7 @@ function recView() {
     const m = all.filter(need), rest = all.filter((x) => !need(x)); const full = m.filter((x) => x.state === 'full').length;
     const lbl = { full: '足りる', part: '足りない', empty: '空' };
     return `<section class="rmeter" aria-label="報告書の埋まり具合"><h3>報告書の埋まり具合<span>${full}/${m.length}項目${ty ? `（${esc(ty.id)}で要るもの）` : ''}</span><button class="chip" data-rpdraft="${esc(pid)}">報告書の下書きを開く</button>${P.ctx.internal() ? `<button class="chip" data-share="${esc(pid)}">企業向けの進捗ページ</button><button class="chip" data-riedit>項目を直す</button>` : ''}</h3>
-      <p class="note">確認済みの記録の件数で数える（かっこ内は確認待ち）。空・足りない項目は「課題にする」で学生の課題に出せる。項目は仮のもの（岡本さんの確認で直す）。</p>
+      <p class="note">確認済みの記録の件数で数える（かっこ内は確認待ち）。空・足りない項目は「課題にする」で学生の課題に出せる。項目は仮のもの（確定したら直す）。</p>
       ${[m, rest].filter((g) => g.length).map((g) => `${g === rest ? `<details class="rmrest"><summary>この型では後回しでよい項目（${rest.length}）</summary>` : ''}<div class="rmgrid">${g.map((x) => `<div class="rmi rm-${x.state}" title="${esc(x.it.hint)}"><b>${esc(x.it.name)}</b><span class="rmn">${x.ok}/${x.it.goal}${x.wait ? `<small>（確認待ち${x.wait}）</small>` : ''}</span><span class="tag ${x.state === 'full' ? 'ok' : x.state === 'empty' ? 'ng' : ''}">${lbl[x.state]}</span>${asLines(pid, x.it.id)}${x.state !== 'full' ? (P.ctx.internal() && P.asReady ? `<button class="chip" data-rtask="${esc(x.it.id)}">${assignsOfItem(pid, x.it.id).length ? 'ほかの学生にも出す' : '学生に課題を出す'}</button>` : x.task ? '<span class="note">課題にした</span>' : `<button class="chip" data-rtask="${esc(x.it.id)}">課題にする</button>`) : ''}</div>`).join('')}</div>${g === rest ? '</details>' : ''}`).join('')}</section>`;
   })() : '';
   const priceBox = p ? priceHtml(pid) : '';
@@ -1221,7 +1221,7 @@ function openEditor(id, preset = {}) {
    <div class="row"><button type="button" class="chip" id="pjCostAdd">費用を追加</button><span class="note">学生への謝礼、現地の交通費、社内の人件費など。人件費は時間も入れておくと、作業時間の合計が分かる。</span></div>
    <div id="pjCosts"></div>` : ''}
    <h3 class="dsec" id="pjPlanSec">調査計画（STEP2）</h3>
-   <p class="note">決定した仮説を確かめるために、何を・誰に・何件調べるか。学生のPASSAGEにはこの計画が課題として届く予定（連携は準備中）。</p>
+   <p class="note">決定した仮説を確かめるために、何を・誰に・何件調べるか。学生には、「調査の記録」の画面の「学生に出す」で、課題として届く。</p>
    <div class="row"><button type="button" class="chip" id="pjStdPlan">標準の計画を入れる</button><button type="button" class="chip" id="pjPlanAdd">行を追加</button><span class="note">件数は目安。企業様と決めて直す。</span></div>
    <div id="pjRPlan"></div>
    <h3 class="dsec">確認事項と担当</h3>
