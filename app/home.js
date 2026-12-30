@@ -31,7 +31,7 @@ async function gather() {
     const mb = $('#mbN'); const pend = mb && !mb.hidden ? +mb.textContent || 0 : 0;
     if (pend) out.push({ k: 'members', go: 'members', n: pend, unit: '人', label: '承認待ちのメンバー', where: '設定 › メンバー' });
     const nNew = ctx.inboxNew();
-    if (nNew) out.push({ k: 'inbox', go: 'inbox', n: nNew, unit: '件', label: '新着候補（未確認の公募）', where: '案件 › 新着候補' });
+    if (nNew) out.push({ k: 'inbox', go: 'inbox', n: nNew, unit: '件', label: '新着候補（募集中・これから確かめる公募）', where: '案件 › 新着候補' });
     try {
       const e = await (await import('./ec.js')).summary(ctx);
       if (e?.low) out.push({ k: 'low', go: 'ec', n: e.low, unit: '種類', label: '在庫が少ない・切れている商品', where: '商品と販売 › EC › 在庫' });
