@@ -20,7 +20,7 @@ const WEAK = /稲作|農業水利|農地整備|技術協力|外国人材|モニ�
 /** 題名をほどく：掲載日・締切・名前・種類・合いそうか */
 export function parse(c) {
   const raw = nf(c.title); const link = String(c.link || ''); const fair = /^\[?出展募集\]?/.test(raw);
-  const head = raw.match(/^(20\d\d)年(\d{1,2})月(\d{1,2})日/); const u = link.match(/\/(\d\d)(\d\d)(\d\d)_\d+(?:-\d+)?\.html?(?:$|[?#])/);
+  const head = raw.match(/^(20\d\d)年(\d{1,2})月(\d{1,2})日/); const u = link.match(/\/(\d\d)(\d\d)(\d\d)_\d+(?:[-_]\d+)?\.html?(?:$|[?#])/);
   const posted = head ? iso(+head[1], +head[2], +head[3]) : u ? iso(2000 + +u[1], +u[2], +u[3]) : '';
   const due = datesIn(raw.match(/【締切日】([^【]*)/)?.[1] || raw.match(/【([^】]*)まで交付】/)?.[1] || '')[0] || '';
   const name = raw.replace(/^20\d\d年\d{1,2}月\d{1,2}日\s*/, '').replace(/^(募集中|募集終了|採択結果|受付終了)\s*/, '').replace(/^\[出展募集\]\s*/, '').split(TAIL)[0].replace(/\s*【(締切日|募集終了)】.*$/, '').replace(/^【[^】]*まで交付】\s*/, '').replace(/\s*\[PDF:[^\]]*\]\s*$/i, '').trim().replace(/\(/g, '（').replace(/\)/g, '）') || raw;
