@@ -146,7 +146,10 @@ function wire(el) {
   el.addEventListener('change', (e) => { if (e.target.id === 'sbPref') { B.pref = e.target.value; B.city = ''; B.max = 20; paint(); } if (e.target.id === 'sbTheme') B.theme = e.target.value; });
   let tm; el.addEventListener('input', (e) => { if (e.target.id === 'sbCity') B.city = e.target.value; if (e.target.id !== 'sbQ' || e.isComposing) return; clearTimeout(tm); tm = setTimeout(() => { B.q = $('#sbQ').value; B.max = 20; const p = $('#sbQ').selectionStart; paint(); const i = $('#sbQ'); i.focus(); i.setSelectionRange(p, p); }, 350); });
 }
+/** 企業の画面（subsidy_match.js）から使う。表が無いときは null */
+export async function allRows(ctx) { B.ctx = ctx; if (!B.rows) await load(); return B.none ? null : B.rows; }
+export const setPref = (pref) => { B.pref = PREFS.includes(pref) ? pref : ''; B.view = 'open'; B.topic = ''; B.q = ''; };
 export async function show(ctx) {
-  B.ctx = ctx; const el = root(); if (!el) return; wire(el); if (B.rows) { paint(); return; } el.innerHTML = '<p class="note">読み込んでいる…</p>';
-  try { await load(); paint(); if (!B.none && !ctx.demo && ctx.internal() && needSync(B.runs)) sync(true); } catch (e) { B.rows = null; el.innerHTML = `<p class="note">補助金を読み込めなかった：${esc(e.message)}</p>`; }
+  B.ctx = ctx; const el = root(); if (!el) return; wire(el); if (B.rows && B.shown) { paint(); return; } el.innerHTML = '<p class="note">読み込んでいる…</p>';
+  try { if (!B.rows) await load(); B.shown = true; paint(); if (!B.none && !ctx.demo && ctx.internal() && needSync(B.runs)) sync(true); } catch (e) { B.rows = null; el.innerHTML = `<p class="note">補助金を読み込めなかった：${esc(e.message)}</p>`; }
 }
