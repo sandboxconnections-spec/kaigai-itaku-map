@@ -74,7 +74,7 @@ const api = {
   async candidates() {
     if (!S.member) return [];
     if (S.demo) { S.cfairs = await fetch('data/fairs.json').then((r) => r.json()).then((d) => d.fairs).catch(() => []); const d = await fetch('data/candidates.json').then((r) => r.json()); const day = (n) => new Date(Date.now() + 9 * 3600e3 + n * 86400e3).toISOString().slice(0, 10); const ja = (n) => { const [y, m, x] = day(n).split('-').map(Number); return `${y}年${m}月${x}日`; }; return d.map((c, i) => ({ state: 'new', pref: '00', id: `d${i}`, found_at: day(-9), ...c, title: c.title.replace(/\{(-?\d+)\}/g, (_, n) => ja(+n)).replace(/\{Y([+-]\d+)\}/g, (_, n) => +day(0).slice(0, 4) + +n) })); }
-    S.sb.from('fairs').select('name,start_date,end_date').then(({ data: f }) => { S.cfairs = (f || []).map((x) => ({ name: x.name, start: x.start_date, end: x.end_date })); if (S.candidates.length) inbox(); });   // 展示会の会期で分けるため。読めなくても候補は出す
+    S.sb.from('fairs').select('name,start_date,end_date,status,recruit').then(({ data: f }) => { S.cfairs = (f || []).map((x) => ({ name: x.name, start: x.start_date, end: x.end_date, status: x.status, recruit: x.recruit })); if (S.candidates.length) inbox(); });   // 展示会の会期で分けるため。読めなくても候補は出す
     const { data, error } = await S.sb.from('candidates').select('*').order('found_at', { ascending: false }).limit(1000);
     if (error) throw error;
     return data;
