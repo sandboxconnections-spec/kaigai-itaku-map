@@ -608,6 +608,16 @@ for (const role of ["admin", "partner"]) {
   await page.context().close();
 }
 
+// 幅が狭いとき（1100px）の崩れ：確認事項の「期限切れ」が折れない・月1回の共有の入力欄がつぶれない・展示会の印がはみ出さない（2026-12-30）
+{
+  const page = await newPage({ width: 1100, height: 900 }); page.here = "④ partner › 1100px"; const bad = (t) => problems.push(`${page.here}：${t}`);
+  await page.goto(`${BASE}/index.html?demo=partner#projects`, { waitUntil: "networkidle" }); await page.locator('.pviews [data-pview="tasks"]').waitFor({ timeout: 15000 }); await page.click('.pviews [data-pview="tasks"]'); await settle(page, 300);
+  const h = await page.evaluate(() => { const b = [...document.querySelectorAll(".ptasks td b")].find((x) => /期限切れ/.test(x.innerText)); return b ? b.getClientRects().length : 0; }); if (h !== 1) bad(`「期限切れ」が${h}行に折れる`);
+  await page.click('.pviews [data-pview="month"]'); await settle(page, 300); const w = await page.evaluate(() => Math.min(...[...document.querySelectorAll(".monask input,.monask select")].map((x) => x.getBoundingClientRect().width))); if (w < 120) bad(`月1回の共有の入力欄がつぶれる（${Math.round(w)}px）`);
+  await page.evaluate(() => { location.hash = "#fairs"; }); await page.locator(".fair .tag").first().waitFor({ timeout: 15000 }); await settle(page, 300); const o = await page.evaluate(() => [...document.querySelectorAll(".fair")].filter((f) => f.offsetParent && [...f.querySelectorAll(".tag")].some((t) => t.getBoundingClientRect().right > f.getBoundingClientRect().right + 1)).length); if (o) bad(`展示会の印が${o}件はみ出す`);
+  opened++; await page.context().close();
+}
+
 // ③ 学生アプリ：見本の学生（ログイン番号 2400001）で入り、タブを全部開く
 {
   const page = await newPage({ width: 390, height: 844 });
