@@ -55,7 +55,7 @@ const kept = async (p) => { for (let i = 0; i < 60; i++) { if (await p.evaluate(
 const day = (d = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date(Date.now() + d * 864e5));
 
 { // 1. 書いている途中で電波が切れる → 送る → 閉じて開く → 戻る
-  const p = await start(); ok("ホームが開く", await home(p), await txt(p)); ok("画面のファイルを控えた", await kept(p));
+  const p = await start(); ok("ホームが開く", await home(p), await txt(p)); ok("画面のファイルを控えた", await kept(p)); await p.click("#repCard .offhelp summary"); ok("「電波が無いときは？」に、このスマホの準備が出る", await see(p, /✓ このスマホは、電波が無くてもアプリを開けます/, "#repCard"), await txt(p, "#repCard")); await shot(p, "off-0-help");
   await write(p, "昨日はスーパー2店の店頭調査をしました。"); await net(p, "off"); await p.click('#repCard [data-rep="send"]');
   ok("電波が無いとき：このスマホに残したと出る", await see(p, /まだ届いていません.*このスマホに残しました.*スーパー2店/, "#repCard"), await txt(p, "#repCard")); ok("まだ届いていない", (await rows(p)).length === 0); await shot(p, "off-1-home");
   await p.goto(URL_S, { waitUntil: "commit" }).catch(() => {}); ok("電波が無いまま開き直しても、アプリが開いて報告が残っている", await see(p, /電波が弱いみたいです.*まだ届いていません.*スーパー2店/), await txt(p)); await shot(p, "off-2-reopen");

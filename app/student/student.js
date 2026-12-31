@@ -300,7 +300,7 @@ function viewLogin(message = '') {
     <p class="msg err" id="lMsg" role="status">${esc(message)}</p>
     <button class="btn primary wide">ログインする</button>
    </form>
-   <p class="note">パスワードを忘れたときは、運営にご連絡ください。初期化します。</p>
+   <p class="note">パスワードを忘れたときは、留学アプリのチャットで、運営にご連絡ください。初期化します。</p>
   </section>`;
   $('#fLogin').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -376,8 +376,19 @@ function reportHtml() {
    <p class="note">次の3つを、続けて1回で話してください。</p>${GUIDE}
    ${rec ? '<button type="button" class="btn rec wide big" data-rep="start">話して報告する</button>' : '<p class="note">この端末では録音が使えません。文字で報告してください。</p>'}
    <div class="row" style="margin-top:8px"><button type="button" class="btn sm" data-rep="text">文字で入力する</button><button type="button" class="btn sm" data-rep="off">本日は休み</button></div>
-   <p class="msg err" role="status">${esc(R.msg)}</p>`;
+   <p class="msg err" role="status">${esc(R.msg)}</p>
+   <details class="offhelp"><summary>電波が無いときは？</summary>${offHelp()}</details>`;
 }
+// 電波が無いときの使い方（ホームの報告の欄と、アカウントの画面で同じもの）
+const offHelp = () => `<ul><li><b>いつもどおり書いて「送信する」。</b>届くまで、このスマホに残ります。</li><li><b>電波が戻ったら、アプリを開く。</b>書いた日の報告として、自動で送ります。閉じたままでは送れません。</li><li><b>自動で送るのは、報告だけ。</b>写真・録音・メモの記録は、電波が戻ったら自分で「記録する」を押してください。</li><li>${KEEP_DAYS}日より前の報告は送れません。</li></ul><p class="note" data-offready role="status">このスマホの準備を確かめています。</p>`;
+// このスマホで、電波が無くてもアプリが開くか（sw.js の控えが、全部そろっているか）
+async function fillReady() {
+  const l = document.querySelectorAll('[data-offready]'); if (!l.length) return; let st = 'none';
+  if (DEMO) st = 'ok'; else if ('serviceWorker' in navigator && 'caches' in window) { try { st = (await caches.match(new URL('__kept', location.href).href)) ? 'ok' : 'yet'; } catch { st = 'yet'; } }
+  const say = { ok: '✓ このスマホは、電波が無くてもアプリを開けます。', yet: 'このスマホは、まだ準備ができていません。電波のよい所で、アプリを開いて少し待ってください。', none: 'このブラウザでは、電波が無いとアプリを開けません。開いたまま書いた文は残ります。' }[st];
+  for (const x of l) { x.textContent = say; x.classList.toggle('ok', st === 'ok'); }
+}
+document.addEventListener('toggle', (e) => { if (e.target.classList?.contains('offhelp') && e.target.open) fillReady(); }, true);
 function renderReport() { const el = $('#repCard'); if (el) el.innerHTML = reportHtml(); const bx = $('#repBox'); if (bx) bx.innerHTML = boxHtml(); }
 function setRep(patch) { Object.assign(S.rep, patch); renderReport(); }
 function resetRep(msg = '') { const u = S.rep.url; S.rep = { mode: 'idle', cap: null, result: null, text: '', sec: 0, msg, url: '' }; if (u) setTimeout(() => URL.revokeObjectURL(u), 3000); }
@@ -1204,6 +1215,7 @@ function meTabHtml() {
     <div class="row"><button type="button" class="btn primary sm" data-setsave>保存する</button><span class="msg" id="setMsg" role="status"></span></div>
     <p class="f">文字の大きさ（この端末だけ）</p><div class="seg" role="radiogroup" aria-label="文字の大きさ">${[['', '標準'], ['l', '大きい'], ['xl', 'とても大きい']].map(([v, l]) => `<button type="button" role="radio" aria-checked="${fontSize() === v}" class="${fontSize() === v ? 'on' : ''}" data-fs="${v}">${l}</button>`).join('')}</div>
     <p class="note">画面の言葉（英語）は準備中です。</p></section>
+  <details class="card offhelp"><summary>電波が無いときの使い方</summary>${offHelp()}</details>
   <section class="card set" aria-label="パスワードを変える"><h2>パスワードを変える</h2>
     <label class="f" for="pwCur">いまのパスワード</label><input id="pwCur" type="password" autocomplete="current-password">
     <label class="f" for="pwNew">新しいパスワード（8文字以上）</label><input id="pwNew" type="password" minlength="8" autocomplete="new-password">
