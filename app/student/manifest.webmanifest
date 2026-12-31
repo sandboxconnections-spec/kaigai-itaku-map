@@ -1,6 +1,6 @@
 {
- "name": "CrossBorder for Student",
- "short_name": "CB Student",
+ "name": "CrossBorder 調査アプリ",
+ "short_name": "調査アプリ",
  "description": "海外での調査を記録する学生向けのアプリ",
  "lang": "ja",
  "start_url": "./",

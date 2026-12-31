@@ -198,7 +198,7 @@ export function openPortfolio(a, log, refl, name) {
       <p><b>担当した企業の業種（${n0(a.companies)}社）</b>　${(a.industries || []).map(esc).join('・') || '—'}</p></div></div>
     <h2>活動の記録（日ごと）</h2><div class="log">${days.filter((d) => d.items.length).map((d) => `<div><p>${md(d.d)}（${wd(d.d)}）</p><ul>${d.items.map((it) => `<li>${esc(sentence(it))}</li>`).join('')}</ul></div>`).join('') || '<p class="muted">—</p>'}</div>
     <h2>自分の振り返り</h2><table>${rows}</table>
-    <p class="foot">数字と活動の記録は、調査アプリ「CrossBorder for Student」の記録から自動で集めたものです（「確認」は運営が内容を確認した件数）。企業名・商品名・調査の結果は、企業から預かった情報のため載せていません。作成日 ${esc(jd(new Date().toISOString()))}</p>
+    <p class="foot">数字と活動の記録は、CrossBorder 調査アプリの記録から自動で集めたものです（「確認」は運営が内容を確認した件数）。企業名・商品名・調査の結果は、企業から預かった情報のため載せていません。作成日 ${esc(jd(new Date().toISOString()))}</p>
   </div></body></html>`);
   w.document.close(); return true;
 }

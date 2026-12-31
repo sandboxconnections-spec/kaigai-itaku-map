@@ -14,7 +14,7 @@ const kindOf = (data) => { try { return KINDS[data.json().k] || KINDS.task; } ca
 
 self.addEventListener('push', (e) => {
   const k = e.data ? kindOf(e.data) : KINDS.task;
-  e.waitUntil(self.registration.showNotification('CrossBorder for Student', {
+  e.waitUntil(self.registration.showNotification('CrossBorder 調査アプリ', {
     body: k.body,
     icon: '../img/student-192.png',
     badge: '../img/student-192.png',
