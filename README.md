@@ -241,7 +241,7 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
 - 一度でも電波のある所で開いていれば、電波が無くてもアプリが開き、報告だけは書ける（`sw.js` が画面のファイルを控える。半日に1回・ネットの新しい版がいつも先）
 - 書いた日の報告として入る（現地の今日から7日前まで）。運営の画面には「あとから届いた（届いた日時）」と出る。1日1件は変わらない。もう届いている日の分は、上書きせず「足す／消す」を学生に聞く。「送信」を押していない書きかけは、勝手に送らない
 - 決まりは `app/student/outbox.js`、日付の決まりは `supabase/v51_report_late.sql`（7日は両方にある）
-- 流す手順：`checks/v51_prod_status.sql` → `v51_report_late.sql` → `checks/v51_prod_status.sql` → 画面。**DB を先に**（前の画面はそのまま使える）。試験：`scripts/offline_report.mjs`（27項目）・`checks/outbox_check.mjs`・`checks/v51_check.sql`（手元の DB だけ）
+- 流す手順：`checks/v51_prod_status.sql` → `v51_report_late.sql` → `checks/v51_prod_status.sql` → 画面。**DB を先に**（前の画面はそのまま使える）。試験：`scripts/offline_report.mjs`（28項目）・`checks/outbox_check.mjs`・`checks/v51_check.sql`（手元の DB だけ）
 - 社内ツールの `app/index.html` の「先に読むファイル」は `node scripts/preload.mjs --write` で作る。home・projects・ec の import を変えたら流す（ずれると自動の確認で落ちる）
 
 ## v43：報告がまだの学生への自動のお知らせ
