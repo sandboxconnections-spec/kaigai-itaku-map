@@ -15,6 +15,7 @@ import { noticeCard, NOTICE_CSS } from '../notice_card.js';
 import { VENUES, INTEREST, INTEREST_HINT, COND, NEXT, CONSENT, hasMeeting } from '../meeting.js';
 import { willMask } from '../contacts.js';
 import { isNetErr, NET_MSG } from '../net.js';
+import { after, canAuto, clearMe, clearTyping, daysBetween, KEEP_DAYS, loadBox, loadMe, loadTyping, makeItem, putItem, sameReport, saveBox, saveMe, saveTyping } from './outbox.js';
 import { guideFor, TALK_RULES, STUDENT_TEXT_OK } from '../mkt_types.js';
 import { saveDraft, loadDraft, clearDraft, draftHasContent } from './draft.js';
 const CFG = window.APP_CONFIG || {};
@@ -26,7 +27,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const daysTo = (d) => (d ? Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000) : null);
 const jdate = (d) => (d ? `${Number(d.slice(5, 7))}月${Number(d.slice(8, 10))}日` : '');
-const S = { sb: null, user: null, me: null, projects: [], deadlines: [], materials: [], subs: [], reports: [], tasks: [], records: [], photos: [], trips: [], assigns: [], surveys: [], notices: [], purpose: {}, act: null, alog: null, refl: null, forceTask: '', push: 'unknown', seenSent: false, trip: null, showReport: false, rc: { cap: null, result: null, files: [], msg: '', busy: false, sec: 0 }, rep: { mode: 'idle', cap: null, result: null, text: '', sec: 0, msg: '' } };
+const S = { sb: null, user: null, me: null, projects: [], deadlines: [], materials: [], subs: [], reports: [], tasks: [], records: [], photos: [], trips: [], assigns: [], surveys: [], notices: [], purpose: {}, act: null, alog: null, refl: null, forceTask: '', push: 'unknown', seenSent: false, trip: null, showReport: false, rc: { cap: null, result: null, files: [], msg: '', busy: false, sec: 0 }, rep: { mode: 'idle', cap: null, result: null, text: '', sec: 0, msg: '' }, box: [], boxLost: false, sending: false, offline: false, retry: false, delQ: '' };
 // 学生の現地の日付（日付は現地時間で区切る。データベースも同じ区切りで日付を付ける）
 const localToday = () => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: S.me?.timezone || 'Asia/Bangkok' }).format(new Date()); } catch { return today(); } };
 const hm = (iso) => { try { return new Intl.DateTimeFormat('ja-JP', { timeZone: S.me?.timezone || 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch { return ''; } };
@@ -37,7 +38,7 @@ const maskDemo = (t) => t.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-
 // ---------------------------------------------------------------------------
 // データ（デモでは手元だけで動く）
 const demo = {
-  user: null,
+  user: null, weak: new URLSearchParams(location.search).has('weak'),   // ?demo&weak：電波が弱いときの見本
   me: { id: 'stD1', login_no: '2400001', display_name: '学生A', return_date: addDays(40), timezone: 'Asia/Bangkok' },
   projects: [{ project_id: 'pjD1', client_name: 'サンプル醸造（架空）', product_name: '米麹みそ', country: 'タイ', city: 'バンコク' }],
   deadlines: [{ id: 'sd1', title: '中間報告', due_on: addDays(12) }, { id: 'sd2', title: '調査報告書', due_on: addDays(38) }],
@@ -157,24 +158,30 @@ const api = {
     if (error) throw new Error(error.message);
   },
   // 毎朝の活動報告：録音を先に上げ、うまくいってから報告の行を入れる
-  async sendReport({ body, isOff, result, by }) {
-    const day = localToday();
+  // x は outbox.js の makeItem()。書いた日（x.day）の報告として入れる（v51）。送り直しても2つにならない
+  async sendReport(x) {
+    const day = x.day, late = day < localToday();
     if (DEMO) {
-      if (demo.reports.some((r) => r.report_date === day)) throw new Error('本日の報告はもう送っています。');
-      const m = maskDemo(body);
+      if (demo.weak) throw new Error(NET_MSG);
+      if (demo.reports.some((r) => r.report_date === day)) throw Object.assign(new Error('この日の報告は、もう届いています。'), { dup: true });
+      const m = maskDemo(x.body);
       const did = 'dr' + Date.now();
-      demo.reports.unshift({ id: did, report_date: day, body: m, is_off: isOff, audio_path: result ? `stD1/daily/${day}.${result.ext}` : '', transcribed_by: by, masked: m !== body, created_at: new Date().toISOString() });
+      demo.reports.unshift({ id: did, report_date: day, body: m, is_off: x.isOff, audio_path: x.path, transcribed_by: x.by, masked: m !== x.body, created_at: new Date().toISOString() });
       return did;
     }
-    let audio_path = '';
-    if (result?.blob?.size) {
-      audio_path = `${S.me.id}/daily/${day}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}.${result.ext}`;
-      const up = await S.sb.storage.from('student-audio').upload(audio_path, result.blob, { contentType: result.mime, upsert: false });
-      if (up.error) throw new Error('録音を送れませんでした（' + up.error.message + '）。通信の良い所で、もう一度「送信する」を押してください。');
+    if (x.path && !x.up) {
+      const up = await S.sb.storage.from('student-audio').upload(x.path, x.audio.blob, { contentType: x.audio.mime, upsert: false });
+      if (up.error && !/already exists|duplicate/i.test(up.error.message || '')) throw new Error(isNetErr(up.error) ? NET_MSG : '録音を送れませんでした（' + up.error.message + '）。');
+      x.up = true;
     }
-    const { data, error } = await S.sb.from('daily_reports').insert({ student_id: S.me.id, body, is_off: isOff, audio_path, audio_seconds: result ? Math.min(result.seconds, 900) : null, transcribed_by: by }).select('id').single();
-    if (error) throw new Error(/duplicate|unique/i.test(error.message) ? '本日の報告はもう送っています。' : error.message);
-    return data?.id || null;
+    const { data, error } = await S.sb.from('daily_reports').insert({ student_id: S.me.id, body: x.body, is_off: x.isOff, audio_path: x.path, audio_seconds: x.audio ? Math.min(x.audio.seconds, 900) : null, transcribed_by: x.by, ...(late ? { report_date: day, written_at: x.written_at } : {}) }).select('id').single();
+    if (!error) return data?.id || null;
+    if (isNetErr(error)) throw new Error(NET_MSG);
+    if (!/duplicate|unique/i.test(error.message)) throw new Error(error.message);
+    // もうある：送れたのに返事だけが届かなかったのか、別の報告なのかを見分ける
+    const { data: row, error: e2 } = await S.sb.from('daily_reports').select('id,body,audio_path').eq('student_id', S.me.id).eq('report_date', day).maybeSingle();
+    if (isNetErr(e2)) throw new Error(NET_MSG); if (sameReport(row, x, maskContacts)) return row.id;
+    throw Object.assign(new Error('この日の報告は、もう届いています。'), { dup: true });
   },
   async submitTrip(doc, id) {
     if (DEMO) {
@@ -330,7 +337,9 @@ const todayReport = () => S.reports.find((r) => r.report_date === localToday());
 const GUIDE = '<ol class="guide"><li>昨日の活動報告</li><li>本日の予定（休みのときは「休み」とだけ）</li><li>行きたい場所があれば、行き先・日付・費用の見込み・目的</li></ol>';
 
 function reportHtml() {
-  const R = S.rep; const done = todayReport();
+  const R = S.rep; const done = todayReport(); const q = S.box.find((x) => x.day === localToday());
+  if (S.offline && done && R.mode === 'idle') return '<h2>本日の活動報告 <span class="tag ok">送信済み</span></h2><p class="note">本日の分は、もう届いています。</p>';
+  if (q && !done && R.mode === 'idle') return `<h2>本日の活動報告 ${q.hold ? '' : '<span class="tag wait">まだ届いていません</span>'}</h2>${boxItemHtml(q)}`;
   if (done && R.mode === 'idle') {
     return `<h2>本日の活動報告 <span class="tag ok">送信済み</span></h2>
      <p class="note">${esc(jdate(done.report_date))} ${esc(hm(done.created_at))}に送信しました。${done.audio_path ? '録音も届いています。' : ''}${done.masked ? '連絡先らしい文字は自動で伏せました。' : ''}</p>
@@ -369,26 +378,99 @@ function reportHtml() {
    <div class="row" style="margin-top:8px"><button type="button" class="btn sm" data-rep="text">文字で入力する</button><button type="button" class="btn sm" data-rep="off">本日は休み</button></div>
    <p class="msg err" role="status">${esc(R.msg)}</p>`;
 }
-function renderReport() { const el = $('#repCard'); if (el) el.innerHTML = reportHtml(); }
+function renderReport() { const el = $('#repCard'); if (el) el.innerHTML = reportHtml(); const bx = $('#repBox'); if (bx) bx.innerHTML = boxHtml(); }
 function setRep(patch) { Object.assign(S.rep, patch); renderReport(); }
 function resetRep(msg = '') { const u = S.rep.url; S.rep = { mode: 'idle', cap: null, result: null, text: '', sec: 0, msg, url: '' }; if (u) setTimeout(() => URL.revokeObjectURL(u), 3000); }
+
+// 送る箱（outbox.js）：送り終わるまで、この端末に残す。電波が戻ったら、書いた日の報告として自動で送る
+const boxNo = () => S.me?.login_no || '';
+const dayTitle = (d) => { const n = daysBetween(d, localToday()); return `${jdate(d)}${n === 1 ? '（きのう）' : ''}の報告`; };
+const HOLD = {
+  draft: ['まだ「送信」を押していない報告が残っています。', 'send'], dup: ['この日の報告は、もう届いています。下の文を、その報告に足しますか？', 'add'],
+  old: [`${KEEP_DAYS}日より前の報告は送れません。必要なら文をコピーして、本日の報告に入れてください。`, 'copy'], ng: ['送れませんでした。もう一度押しても送れないときは、運営にご連絡ください。', 'send'],
+};
+function boxItemHtml(x) {
+  const [say0, act] = HOLD[x.hold] || [S.boxLost ? 'この端末には残せません。電波が戻って届くまで、アプリを閉じないでください。' : 'このスマホに残しました。電波が戻ると、自動で送ります。アプリを閉じても消えません。', 'send']; const say = say0 + (x.hold === 'dup' && x.audio ? '（録音は足せません）' : '');
+  const b = (k, name, cls = '') => `<button type="button" class="btn sm${cls}" data-rep="${k}" data-q="${esc(x.id)}"${S.sending ? ' disabled' : ''}>${name}</button>`;
+  return `<p role="status">${esc(say)}${x.hold === 'ng' ? `<br><span class="note">（${esc(x.err)}）</span>` : ''}</p>
+   <p class="repbody">${esc(x.body || '（文字はありません。録音だけです）')}${x.audio ? `<br><span class="note">録音 ${mmss(x.audio.seconds)}</span>` : ''}</p>
+   <div class="row">${act === 'send' ? b('qsend', S.sending ? '送っています…' : 'いま送る', ' primary') : act === 'add' && x.body ? b('qadd', '足す', ' primary') : act === 'copy' && x.body ? b('qcopy', '文をコピー', ' primary') : ''}${x.day === localToday() && x.hold !== 'dup' ? b('qedit', '直す') : ''}${x.hold ? b('qdel', S.delQ === x.id ? 'もう一度押すと消えます' : '消す') : ''}</div>`;
+}
+// 本日より前の分（と、本日の分がもう届いているのに残っているもの）
+function boxHtml() {
+  const l = S.box.filter((x) => x.day !== localToday() || todayReport()); if (!l.length) return '';
+  return `<section class="card draftnote" aria-label="まだ届いていない報告">${l.map((x) => `<div class="boxi"><h2>${esc(dayTitle(x.day))} <span class="tag wait">まだ届いていません</span></h2>${boxItemHtml(x)}</div>`).join('')}</section>`;
+}
+async function keepBox() { S.boxLost = (await saveBox(boxNo(), S.box)) === false && S.box.length > 0; }
+// 起動したとき：残っている報告と、書きかけを戻す
+async function openBox() {
+  if (DEMO) return;
+  if (!S.boxLost) S.box = await loadBox(boxNo()); const d = await loadTyping(boxNo()); if (!d || !((d.text || '').trim() || d.result?.blob?.size)) return;
+  const today = localToday();
+  if (d.day === today) {
+    if (todayReport() || S.box.some((x) => x.day === today)) { clearTyping(boxNo()); return; }
+    if (S.rep.mode === 'idle') Object.assign(S.rep, { mode: d.result ? 'review' : 'text', text: d.text || '', result: d.result || null, url: d.result?.blob ? URL.createObjectURL(d.result.blob) : '', msg: '書きかけの報告を戻しました（まだ送っていません）。' });
+    return;
+  }
+  const body = (d.text || '').trim();
+  if (!S.box.some((x) => x.day === d.day) && !S.reports.some((r) => r.report_date === d.day)) { S.box = putItem(S.box, { ...makeItem({ day: d.day, body, isOff: isOffText(body), result: d.result, by: byOf(d.result, body) }, S.me.id), written_at: new Date(d.saved_at || Date.now()).toISOString(), hold: 'draft' }); await keepBox(); }
+  clearTyping(boxNo());
+}
+const byOf = (result, body) => (result ? (result.textOk && body ? '端末の音声入力' : body ? '文字で入力' : '') : '文字で入力');
+let typeT = null;
+function keepTyping(now = false) {
+  if (DEMO || !['text', 'review'].includes(S.rep.mode)) return; clearTimeout(typeT);
+  const go = () => { const R = S.rep; if (!['text', 'review'].includes(R.mode)) return; const r = R.result; if (!R.text.trim() && !r?.blob?.size) { clearTyping(boxNo()); return; } saveTyping(boxNo(), { day: localToday(), text: R.text, result: r?.blob ? { blob: r.blob, mime: r.mime, ext: r.ext, seconds: r.seconds, textOk: !!r.textOk } : null }); };
+  if (now) go(); else typeT = setTimeout(go, 500);
+}
+function dropTyping() { clearTimeout(typeT); if (!DEMO) clearTyping(boxNo()); }
+
+// 1件を送る。返り値：{ st: 'done'|'wait'|'dup'|'old'|'ng', id }
+async function sendItem(x) {
+  let err = null, id = null; try { id = await api.sendReport(x); } catch (e) { err = e; }
+  const st = after(err);
+  if (st === 'done') S.box = S.box.filter((y) => y.id !== x.id); else { x.hold = st === 'wait' ? '' : st; x.err = err.message || ''; }
+  await keepBox();
+  if (st === 'done' && !S.reports.some((r) => r.report_date === x.day)) S.reports.unshift({ id, report_date: x.day, body: x.body, is_off: x.isOff, audio_path: x.path, created_at: new Date().toISOString() });   // 読み直しが失敗しても、送信済みと分かるように
+  return { st, id };
+}
+const reload = async () => { try { await api.load(); rememberMe(); } catch { /* 送れているので、読み直しは次の機会に */ } };
+const showRep = () => { if (S.offline) renderReport(); else viewHome(); };
 
 async function sendNow() {
   const R = S.rep; const ta = $('#repText');
   const body = (ta ? ta.value : R.text).trim();
   if (!body && !R.result?.blob?.size) { setRep({ msg: '内容を話すか書いてください。' }); return; }
-  const by = R.result ? (R.result.textOk && body ? '端末の音声入力' : body ? '文字で入力' : '') : '文字で入力';
+  if (S.sending) return;
+  const x = makeItem({ day: localToday(), body, isOff: isOffText(body), result: R.result, by: byOf(R.result, body) }, S.me.id);
   setRep({ mode: 'sending', text: body, msg: '' });
-  try {
-    const reportId = await api.sendReport({ body, isOff: isOffText(body), result: R.result, by });
-    resetRep(); await api.load();
-    const d = draftTrip(body, localToday());
-    if (d.isTrip) openTrip({ ...d, daily_report_id: reportId }, null, true);
-    viewHome();
-    const n = streak().n;
-    celebrate({ title: '本日の活動報告を送信しました', text: d.isTrip ? '出張の話があったから、申請書の下書きを作っておいたよ。足りないところだけ入れてね。' : n >= 2 ? `続けて${n}日、報告できてるね。この調子！` : '受け取ったよ！今日もよろしくね。' });
-  } catch (err) { setRep({ mode: R.result ? 'review' : 'text', msg: err.message }); }
+  S.box = putItem(S.box, x); await keepBox(); dropTyping();   // 送る前に残す
+  if (S.offline) { resetRep(); renderReport(); if (navigator.onLine) boot(true); return; }
+  S.sending = true; const { st, id } = await sendItem(x); S.sending = false;
+  resetRep();
+  if (st !== 'done') { if (st === 'dup') await reload(); showRep(); if (st === 'wait') toast('電波が弱いため、このスマホに残しました。戻ると自動で送ります。'); return; }
+  await reload();
+  const d = draftTrip(body, localToday());
+  if (d.isTrip) openTrip({ ...d, daily_report_id: id }, null, true);
+  viewHome();
+  const n = streak().n;
+  celebrate({ title: '本日の活動報告を送信しました', text: d.isTrip ? '出張の話があったから、申請書の下書きを作っておいたよ。足りないところだけ入れてね。' : n >= 2 ? `続けて${n}日、報告できてるね。この調子！` : '受け取ったよ！今日もよろしくね。' });
 }
+// 残っている報告を送る。only＝ボタンで選んだ1件（自動では送らないものも送る）
+async function flushBox(only = null) {
+  if (!S.me || S.offline || S.sending || !S.box.length) return;
+  const today = localToday(); for (const x of S.box) if (!x.hold && daysBetween(x.day, today) > KEEP_DAYS) x.hold = 'old';
+  const l = only ? S.box.filter((x) => x.id === only) : S.box.filter((x) => canAuto(x, today)); if (!l.length) { renderReport(); return; }
+  S.sending = true; if (only) renderReport(); const sent = []; let st = '';
+  for (const x of l) { ({ st } = await sendItem(x)); if (st === 'done') sent.push(x); if (st === 'wait') break; }
+  S.sending = false;
+  if (!sent.length && st === 'dup') { await reload(); if (S.tab === 'home' && S.rep.mode === 'idle' && !S.trip && !document.querySelector('dialog[open]')) viewHome(); else renderReport(); return; }   // もう届いている報告を読み直して、足せるようにする
+  if (!sent.length) { renderReport(); if (only) toast(st === 'wait' ? 'まだ電波が弱いようです。戻ると自動で送ります。' : '送れませんでした。'); return; }
+  await reload(); toast(`${sent.map((x) => jdate(x.day)).join('・')}の報告を送りました。`);
+  if (S.tab === 'home' && S.rep.mode === 'idle' && !S.trip && !document.querySelector('dialog[open]')) viewHome(); else renderReport();
+}
+// 電波が無いときに開いても、報告だけは書けるように覚えておく
+const rememberMe = () => { if (!DEMO && S.me) saveMe(S.user?.id || '', S.me, S.reports.map((r) => r.report_date)); };
 
 async function onRep(e) {
   const b = e.target.closest('[data-rep]'); if (!b) return;
@@ -408,6 +490,21 @@ async function onRep(e) {
   if (k === 'stopsend') { await stopRec(true); return; }
   if (k === 'stopcheck') { await stopRec(false); return; }
   if (k === 'send') { await sendNow(); return; }
+  if (k[0] === 'q') {
+    const x = S.box.find((y) => y.id === b.dataset.q); if (!x) return;
+    if (k === 'qsend') { demo.weak = false; if (S.offline) { boot(); return; } await flushBox(x.id); return; }
+    if (k === 'qcopy') { try { await navigator.clipboard.writeText(x.body); toast('コピーしました。'); } catch { toast('コピーできませんでした。文を長押しして選んでください。'); } return; }
+    if (k === 'qdel' && S.delQ !== x.id) { S.delQ = x.id; renderReport(); return; }
+    if (k === 'qadd') {
+      const row = S.reports.find((r) => r.report_date === x.day); if (!row) { toast('その日の報告が見つかりません。開き直してください。'); return; }
+      try { await api.editReport(row.id, `${row.body}\n${x.body}`.trim()); } catch (err) { toast(isNetErr(err) ? 'まだ電波が弱いようです。あとでもう一度押してください。' : err.message); return; }
+    }
+    S.delQ = ''; S.box = S.box.filter((y) => y.id !== x.id); await keepBox();
+    if (k === 'qedit') { setRep({ mode: x.audio ? 'review' : 'text', text: x.body, result: x.audio, url: x.audio ? URL.createObjectURL(x.audio.blob) : '', msg: '' }); keepTyping(true); $('#repText')?.focus(); return; }
+    if (k === 'qadd') { await reload(); toast('足しました。'); }
+    showRep(); return;
+  }
+  if (k === 'redo' || k === 'cancel') dropTyping();
   if (k === 'redo') { resetRep(); renderReport(); return; }
   if (k === 'text') { setRep({ mode: 'text', result: null, text: '', msg: '' }); $('#repText')?.focus(); return; }
   if (k === 'off') { setRep({ result: null, text: '本日は休み' }); await sendNow(); return; }
@@ -425,7 +522,7 @@ async function stopRec(andSend) {
   const R = S.rep; if (R.mode !== 'rec' || !R.cap) return;
   const cap = R.cap; S.rep.cap = null;
   const result = await cap.stop();
-  setRep({ mode: 'review', result, text: result.text || S.rep.text, url: URL.createObjectURL(result.blob) });
+  setRep({ mode: 'review', result, text: result.text || S.rep.text, url: URL.createObjectURL(result.blob) }); keepTyping(true);
   if (andSend) await sendNow();
 }
 
@@ -836,6 +933,7 @@ function homeTalk() {
   const cur = currentTask(); const st = streak();
   const tail = st.n >= 3 ? `続けて${st.n}日、報告できてるね。すごい！` : '';
   const hi = greet() === 'おはようございます' ? 'おはよう' : greet();
+  if (!todayReport() && S.box.some((x) => x.day === localToday() && !x.hold)) return { mood: 'normal', text: `${hi}！今日の報告は、このスマホで預かってるよ。電波が戻ったら、ボクが送っておくね。` };
   if (!todayReport()) return { mood: 'normal', text: `${hi}！今日の報告、まだだよ。赤いボタンを押して、1回で話してみてね。` };
   if (S.trips.some((t) => t.status === '差し戻し') || S.records.some((r) => r.status === '差し戻し') || S.subs.some((x) => x.status === '差し戻し') || cur?.status === '差し戻し')
     return { mood: 'think', text: '差し戻しが来てるよ。理由を見て、直して出し直そう。' };
@@ -994,7 +1092,7 @@ function homeHtml() {
   const cur = currentTask();
   const pct = S.tasks.length ? Math.round((done / S.tasks.length) * 100) : 0;
   const recCount = S.records.length + S.photos.length;
-  const repCard = `<section class="card rep${sent ? '' : ' pin'}" id="repCard" aria-label="本日の活動報告"></section>`;
+  const repCard = `<section class="card rep${sent ? '' : ' pin'}" id="repCard" aria-label="本日の活動報告"></section>`; const boxCard = '<div id="repBox"></div>';
   const talk = homeTalk();
   return `
   ${borderkunSays(esc(talk.text), { mood: talk.mood, size: 76 })}
@@ -1002,6 +1100,7 @@ function homeHtml() {
   ${setupHtml()}
   ${assignHtml()}
   ${alertsHtml()}
+  ${boxCard}
   ${sent ? '' : repCard}
   ${weekHtml()}
   <section class="hero" aria-label="いま取り組む調査課題">
@@ -1182,7 +1281,7 @@ function viewHome() {
   renderTrip();
   $('#tripCard').addEventListener('click', onTrip);
   if (S.tab === 'home' && !S.seenSent && openAssigns().some((a) => !a.seen_at)) { S.seenSent = true; api.markSeen().catch(() => { /* 次に開いたとき */ }); }
-  if ($('#repCard')) { renderReport(); $('#repCard').addEventListener('click', onRep); }
+  wireRep();
   if ($('#draftNote')) loadDraft(draftKey()).then((d) => { const el = $('#draftNote'); if (!el || !d || !draftHasContent(d)) return; el.innerHTML = `<section class="card draftnote" role="status"><p><b>送っていない記録の下書きがあります</b>（${esc(new Intl.DateTimeFormat('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(d.saved_at || Date.now())))}）</p><button type="button" class="btn sm primary" data-go="record">開いて送る</button></section>`; });
   if (!S.mainWired) {
     S.mainWired = true;
@@ -1295,43 +1394,65 @@ function viewHome() {
 // 通知から開いたとき：#tasks は課題、#report は本日の活動報告へ（アプリを開いたままでも動く）
 const hashTab = () => (location.hash === '#tasks' && !openAssigns().length ? 'tasks' : 'home');
 const toReport = () => { if (location.hash === '#report') $('#repCard')?.scrollIntoView({ block: 'start' }); };
-window.addEventListener('hashchange', () => { if (!S.me || !/^#(tasks|report)$/.test(location.hash) || S.rep.mode !== 'idle') return; S.tab = hashTab(); viewHome(); toReport(); });
+window.addEventListener('hashchange', () => { if (!S.me || S.retry || !/^#(tasks|report)$/.test(location.hash) || S.rep.mode !== 'idle') return; S.tab = hashTab(); viewHome(); toReport(); });
 
-async function route() {
+async function route(quiet = false) {
   const u = S.user;
   if (!u) { viewLogin(); return; }
   if (u.user_metadata?.must_change_password) { viewSetPassword(); return; }
-  try { await api.load(); if (!S.tab) S.tab = hashTab(); viewHome(); toReport(); refreshPush(); }
-  catch (err) { if (!err.stopped) { viewRetry(err); return; } await api.signOut(); S.user = null; viewLogin(err.message); }   // ログアウトさせるのは、使えないアカウントのときだけ
+  try { await within(api.load(), 30000); S.offline = false; await openBox(); rememberMe(); if (!S.tab) S.tab = hashTab(); viewHome(); toReport(); refreshPush(); keepShell(); flushBox(); }
+  catch (err) { if (!err.stopped) { viewRetry(err, quiet); return; } await api.signOut(); S.user = null; viewLogin(err.message); }   // ログアウトさせるのは、使えないアカウントのときだけ
 }
 
 // 読み込めなかったとき：ログインはそのままにして、もう一度読む。電波が戻ったら自動で読む
-function viewRetry(err) {
-  const net = isNetErr(err); S.me = null; S.retry = true; setHeader(); $('#tabbar')?.remove();
+function viewRetry(err, quiet = false) {
+  const net = isNetErr(err); S.retry = true; if (quiet && $('#bRetry')) { renderReport(); return; }   // 自動でやり直したときは、書いている途中の画面を動かさない
+  S.me = null; S.offline = false; setHeader(); $('#tabbar')?.remove();
   $('#main').innerHTML = `<section class="card login"><div class="bk-hero">${borderkun({ size: 132, mood: 'think' })}</div>
    <h1>${net ? '電波が弱いみたいです' : '読み込めませんでした'}</h1>
    <p role="status">${net ? '電波のよい所で、もう一度読み込んでください。電波が戻ると、自動で読み込みます。' : `少し待ってから、もう一度読み込んでください。直らないときは、運営にご連絡ください。（${esc(err.message)}）`}</p>
-   <p class="note">ログインはそのままです。書きかけの記録も、このスマホに残っています。</p>
+   <p class="note">ログインはそのままです。書きかけの記録も、このスマホに残っています。<span id="canRep" hidden><b>本日の活動報告は、いまでも書けます。</b></span></p>
    <button type="button" class="btn primary wide" id="bRetry">もう一度読み込む</button>${net ? '' : '<button type="button" class="btn sm" id="bRelogin">ログインし直す</button>'}</section>`;
   $('#bRelogin')?.addEventListener('click', async () => { await api.signOut().catch(() => {}); S.user = null; viewLogin(); });
-  $('#bRetry').addEventListener('click', boot);
+  $('#bRetry').addEventListener('click', () => boot()); if (net && !DEMO) offlineReport();
+}
+// 電波がとても弱いと、返事が来ないまま待ち続ける。時間を切って「電波が弱い」にする
+const within = (p, ms) => { let t; return Promise.race([p, new Promise((_, ng) => { t = setTimeout(() => ng(new Error(NET_MSG)), ms); })]).finally(() => clearTimeout(t)); };
+// 端末に残っているログインの、だれか（通信しないで見る）
+const storedUid = () => { try { return JSON.parse(localStorage.getItem('crossborder-student-auth') || 'null')?.user?.id || ''; } catch { return ''; } };
+// 電波が無くても、本日の報告だけは書けるようにする（送るのは、電波が戻ってから）
+async function offlineReport() {
+  const m = await loadMe(); const uid = S.user?.id || storedUid(); if (!S.retry || !m?.me || !uid || m.uid !== uid || $('#repCard')) return;
+  S.me = m.me; S.offline = true; S.reports = m.days.map((d) => ({ report_date: d, body: '' })); await openBox();
+  $('#main').insertAdjacentHTML('beforeend', '<div id="repBox"></div><section class="card rep pin" id="repCard" aria-label="本日の活動報告"></section>'); wireRep(); const c = $('#canRep'); if (c) c.hidden = !!todayReport();
+}
+function wireRep() {
+  if (!$('#repCard')) return; renderReport();
+  for (const id of ['#repCard', '#repBox']) $(id)?.addEventListener('click', onRep);
+  $('#repCard').addEventListener('input', (e) => { if (e.target.id === 'repText' && S.rep.mode !== 'edit') { S.rep.text = e.target.value; keepTyping(); } });
+}
+// 開けたときの画面のファイルを、通知の部品（sw.js）に覚えさせる。電波が無くても、アプリが開くようにする（半日に1回）
+function keepShell() {
+  if (DEMO || !('serviceWorker' in navigator)) return;
+  const page = location.origin + location.pathname; const urls = [...new Set([page, ...performance.getEntriesByType('resource').map((e) => e.name)])].filter((u) => { const x = new URL(u); return x.origin === location.origin || x.host === 'cdn.jsdelivr.net'; }).map((u) => u.split('#')[0]);
+  navigator.serviceWorker.register('sw.js', { scope: './' }).then(() => navigator.serviceWorker.ready).then((r) => r.active?.postMessage({ t: 'keep', page, urls })).catch(() => {});
 }
 let booting = false;
-async function boot() {
-  if (booting) return; booting = true; S.retry = false; const b = $('#bRetry'); if (b) { b.disabled = true; b.textContent = '読み込んでいます…'; }
+async function boot(quiet = false) {
+  if (booting || S.rep.cap) return; booting = true; quiet = quiet === true; const b = quiet ? null : $('#bRetry'); if (b) { b.disabled = true; b.textContent = '読み込んでいます…'; }
   try {
     if (!DEMO) {
       // ログインの期限が切れていて、更新の通信に失敗したときは session が空で返る。ログイン画面に戻さない（ログインの情報は端末に残っている）
-      const { data, error } = await S.sb.auth.getSession(); if (!data?.session && isNetErr(error)) throw new Error(NET_MSG);
+      const { data, error } = await within(S.sb.auth.getSession(), 9000); if (!data?.session && isNetErr(error)) throw new Error(NET_MSG);
       S.user = data.session?.user || null;
     }
-    await route();
-  } catch (err) { viewRetry(err); } finally { booting = false; }
+    S.retry = false; await route(quiet);
+  } catch (err) { viewRetry(err, quiet); } finally { booting = false; }
 }
 
 if (DEMO) { const b = document.createElement('p'); b.className = 'demobar'; b.textContent = 'デモ版：見本のデータだけで動きます。本番のデータには触れません（ログイン番号 2400001・パスワードは何でも可）。'; document.querySelector('.bar').after(b); }
-$('#acct').addEventListener('click', () => { if (!S.me) return; S.tab = 'me'; S.act = null; viewHome(); window.scrollTo(0, 0); });
-$('#logout').addEventListener('click', async () => { S.act = null; S.refl = null; S.rep.cap?.cancel(); S.rc.cap?.cancel(); resetRep(); resetRecord(); await pushOffOnLogout(); await api.signOut(); S.user = null; viewLogin(); });
+$('#acct').addEventListener('click', () => { if (!S.me || S.retry) return; S.tab = 'me'; S.act = null; viewHome(); window.scrollTo(0, 0); });
+$('#logout').addEventListener('click', async () => { S.act = null; S.refl = null; S.rep.cap?.cancel(); S.rc.cap?.cancel(); clearMe(); resetRep(); resetRecord(); const left = S.box.length; S.box = []; S.boxLost = false; await pushOffOnLogout(); await api.signOut(); S.user = null; viewLogin(); if (left) toast('まだ届いていない報告が、このスマホに残っています。同じ番号でログインすると送れます。'); });
 
 (async () => {
   if (!DEMO) {
@@ -1339,7 +1460,9 @@ $('#logout').addEventListener('click', async () => { S.act = null; S.refl = null
     // 社内ツールとログインを分ける（同じ端末でも混ざらないように、保存の名前を変える）
     S.sb = createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { storageKey: 'crossborder-student-auth', persistSession: true, detectSessionInUrl: false } });
   }
-  window.addEventListener('online', () => { if (S.retry) boot(); });
+  // 電波が戻ったら：開けていなければ読み直し、開けていれば残っている報告を送る。「戻った」の合図が来ない端末もあるので、ときどき自分でも試す
+  const again = () => { if (document.hidden) return; if (S.retry) { if (['idle', 'text', 'review'].includes(S.rep.mode) && document.activeElement?.id !== 'repText') boot(true); } else flushBox(); };
+  window.addEventListener('online', again); document.addEventListener('visibilitychange', again); setInterval(() => { if (navigator.onLine && (S.retry || S.box.some((x) => !x.hold))) again(); }, 45000);
   await boot();
   // 電波が戻ったら、送っていない下書きがあることを知らせる
   window.addEventListener('online', async () => { if (!S.me) return; const d = await loadDraft(draftKey()); if (d && draftHasContent(d)) toast('つながりました。送っていない記録があります。「記録する」から送れます。'); });

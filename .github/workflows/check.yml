@@ -42,3 +42,9 @@ jobs:
       - name: 遅い回線・電波が弱いとき（本物の Supabase にはつながない）
         run: node slow_net.mjs
         working-directory: scripts
+      - name: 電波が無いときの活動報告（本物の Supabase にはつながない）
+        run: node offline_report.mjs
+        working-directory: scripts
+      - name: 先に読むファイルの一覧が、いまの import とそろっているか
+        run: node preload.mjs
+        working-directory: scripts

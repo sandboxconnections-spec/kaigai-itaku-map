@@ -1,0 +1,100 @@
+// 電波が無くても、朝の活動報告を書いて送れるかの確かめ：cd scripts && node offline_report.mjs
+// 本物の Supabase にはつながない（にせの返事をする部品に差し替える）。電波の「あり・なし」は、置き場ごと切って作る
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { extname, join, normalize } from "node:path";
+import { chromium } from "playwright-core";
+
+const ROOT = new URL("..", import.meta.url).pathname, site = mkdtempSync(join(tmpdir(), "kim-off-"));
+cpSync(join(ROOT, "app"), site, { recursive: true });
+writeFileSync(join(site, "config.js"), 'window.APP_CONFIG = { supabaseUrl: "https://stub.invalid", supabaseAnonKey: "stub" };\n');
+// にせの Supabase：報告は localStorage（stub_rows）に入る。stub_net＝off：つながらない・lost：届いたのに返事だけ返らない
+writeFileSync(join(site, "student/_stub.js"), `
+const G = (k, d) => JSON.parse(localStorage.getItem(k) || d), rows = () => G('stub_rows', '[]'), net = () => localStorage.getItem('stub_net') || 'on';
+const day = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date()), NG = { data: null, error: { message: 'TypeError: Failed to fetch' } };
+const ME = { id: 'st1', login_no: '2400001', display_name: '学生A（架空）', nickname: '', return_date: null, timezone: 'Asia/Bangkok' };
+const q = (name) => { const c = { eq: {}, ins: null, upd: null, one: false };
+  const run = async () => { await new Promise((r) => setTimeout(r, 30)); if (net() === 'off') return NG; if (name === 'students') return { data: c.one ? ME : [ME], error: null }; if (name !== 'daily_reports') return { data: c.one ? null : [], error: null };
+    const l = rows();
+    if (c.ins) { const d = c.ins.report_date || day(); if (l.some((r) => r.report_date === d)) return net() === 'lost' ? NG : { data: null, error: { message: 'duplicate key value violates unique constraint' } };
+      const r = { id: 'r' + Math.random(), audio_path: '', ...c.ins, report_date: d, created_at: new Date().toISOString() }; l.unshift(r); localStorage.setItem('stub_rows', JSON.stringify(l)); return net() === 'lost' ? NG : { data: r, error: null }; }
+    if (net() === 'lost') return NG;
+    if (c.upd) { for (const r of l) if (r.id === c.eq.id) Object.assign(r, c.upd); localStorage.setItem('stub_rows', JSON.stringify(l)); return { data: null, error: null }; }
+    const f = l.filter((r) => Object.entries(c.eq).every(([k, v]) => r[k] === v)); return { data: c.one ? f[0] || null : f, error: null }; };
+  const p = new Proxy({}, { get: (_t, k) => (k === 'then' ? (a, b) => run().then(a, b) : (...x) => { if (k === 'single' || k === 'maybeSingle') c.one = true; if (k === 'eq') c.eq[x[0]] = x[1]; if (k === 'insert') c.ins = x[0]; if (k === 'update') c.upd = x[0]; return p; }) }); return p; };
+export const createClient = () => ({ from: q, rpc: (n) => q('rpc/' + n), functions: { invoke: () => q('fn') }, storage: { from: () => ({ upload: async (path) => { if (net() === 'off') return NG; const u = G('stub_up', '[]'); if (u.includes(path)) return { error: { message: 'The resource already exists' } }; localStorage.setItem('stub_up', JSON.stringify([...u, path])); return { error: null }; }, createSignedUrls: async () => ({ data: [] }) }) },
+  auth: { getSession: async () => ({ data: { session: { user: { id: G('crossborder-student-auth', '{}').user?.id || 'u1', email: 'a@example.invalid', user_metadata: {} } } } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), signOut: async () => ({ error: null }) } });`);
+const SJ = join(site, "student/student.js"); writeFileSync(SJ, readFileSync(SJ, "utf8").replace(/import\('https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase[^']+'\)/, "import('./_stub.js')"));
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+let down = false, slow = false;
+const server = createServer((req, res) => {
+  if (down) { req.socket.destroy(); return; } if (slow) return;   // slow：つながるのに、返事が来ない
+  let file = join(site, normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^(\.\.[/\\])+/, "")); if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
+  if (!file.startsWith(site) || !existsSync(file)) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream", "cache-control": "no-store" }); res.end(readFileSync(file));
+});
+await new Promise((ok) => server.listen(0, "127.0.0.1", ok)); const BASE = `http://127.0.0.1:${server.address().port}`, URL_S = BASE + "/student/index.html";
+const exe = [process.env.CHROME_PATH, "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium"].find((p) => p && existsSync(p));
+const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
+const bad = []; let n = 0; const ok = (name, v, more = "") => { n += 1; console.log(`${v ? "OK" : "NG"} ${name}${v ? "" : "：" + more}`); if (!v) bad.push(name); };
+const start = async (token = true) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "ja-JP" }); await ctx.route((u) => !u.href.startsWith(BASE), (r) => r.fulfill({ status: 200, body: "" }));
+  if (token) await ctx.addInitScript(() => localStorage.setItem("crossborder-student-auth", JSON.stringify({ user: { id: "u1" } })));
+  const p = await ctx.newPage(); p.on("pageerror", (e) => bad.push("画面の中の例外：" + e.message)); return p;
+};
+const net = async (p, k) => { down = k === "off"; await p.evaluate((v) => localStorage.setItem("stub_net", v), k); };
+const back = async (p) => { await net(p, "on"); await p.evaluate(() => window.dispatchEvent(new Event("online"))); };
+const rows = (p) => p.evaluate(() => JSON.parse(localStorage.getItem("stub_rows") || "[]"));
+const txt = (p, s = "#main") => p.evaluate((q) => (document.querySelector(q)?.innerText || "").replace(/\s+/g, " "), s);
+const see = (p, re, s = "#main") => p.waitForFunction(([r, q]) => new RegExp(r).test((document.querySelector(q)?.innerText || "").replace(/\s+/g, " ")), [re.source, s], { timeout: 9000 }).then(() => true).catch(() => false);
+const home = async (p) => { await p.goto(URL_S, { waitUntil: "commit" }); return see(p, /本日の活動報告/); };
+const write = async (p, t) => { await p.click('#repCard [data-rep="text"]'); await p.fill("#repText", t); };
+const shot = (p, name) => (process.env.SHOT_DIR ? p.screenshot({ path: join(process.env.SHOT_DIR, name + ".png"), fullPage: true }) : null);
+const kept = async (p) => { for (let i = 0; i < 60; i++) { if (await p.evaluate(async () => !!(await caches.match(new URL("__kept", location.href).href)))) return true; await p.waitForTimeout(150); } return false; };
+const day = (d = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date(Date.now() + d * 864e5));
+
+{ // 1. 書いている途中で電波が切れる → 送る → 閉じて開く → 戻る
+  const p = await start(); ok("ホームが開く", await home(p), await txt(p)); ok("画面のファイルを控えた", await kept(p));
+  await write(p, "昨日はスーパー2店の店頭調査をしました。"); await net(p, "off"); await p.click('#repCard [data-rep="send"]');
+  ok("電波が無いとき：このスマホに残したと出る", await see(p, /まだ届いていません.*このスマホに残しました.*スーパー2店/, "#repCard"), await txt(p, "#repCard")); ok("まだ届いていない", (await rows(p)).length === 0); await shot(p, "off-1-home");
+  await p.goto(URL_S, { waitUntil: "commit" }).catch(() => {}); ok("電波が無いまま開き直しても、アプリが開いて報告が残っている", await see(p, /電波が弱いみたいです.*まだ届いていません.*スーパー2店/), await txt(p)); await shot(p, "off-2-reopen");
+  await back(p); ok("戻ったら自動で送り、ホームに「送信済み」", await see(p, /本日の活動報告 送信済み/), await txt(p)); const r = await rows(p);
+  ok("1件だけ・その日の分なので日付は付けない", r.length === 1 && r[0].body.includes("スーパー2店") && !r[0].written_at, JSON.stringify(r)); await shot(p, "off-3-sent");
+  await p.reload(); await see(p, /送信済み/); ok("残りは消えている", !/まだ届いていません/.test(await txt(p)) && (await rows(p)).length === 1); await p.context().close();
+}
+{ // 2. 電波が無いときに開いて、そこで書く → 次の日に電波が戻る
+  const p = await start(); await home(p); await kept(p); await net(p, "off"); await p.goto(URL_S, { waitUntil: "commit" }).catch(() => {});
+  ok("電波が無くても、報告の欄が出る", await see(p, /電波が弱いみたいです.*文字で入力する/), await txt(p)); await write(p, "本日は輸入業者への聞き取りです。"); await shot(p, "off-4-write"); await p.click('#repCard [data-rep="send"]');
+  ok("残したと出る", await see(p, /このスマホに残しました/, "#repCard"), await txt(p)); const d0 = day();
+  await p.clock.setFixedTime(new Date(Date.now() + 864e5)); await p.goto(URL_S, { waitUntil: "commit" }).catch(() => {}); ok("次の日：きのうの報告として残り、本日の欄は空いている", await see(p, /きのう）の報告 まだ届いていません.*本日の活動報告.*文字で入力する/), await txt(p)); await shot(p, "off-5-nextday");
+  await back(p); await p.waitForFunction(() => JSON.parse(localStorage.getItem("stub_rows") || "[]").length > 0, null, { timeout: 9000 }).catch(() => {}); const r = await rows(p); ok("書いた日の報告として届く（書いた時刻つき）", r.length === 1 && r[0].report_date === d0 && r[0].written_at?.slice(0, 4) === d0.slice(0, 4), JSON.stringify(r)); await p.context().close();
+}
+{ // 3. 届いたのに、返事だけが返らなかった
+  const p = await start(); await home(p); await write(p, "棚の写真を3枚とりました。"); await net(p, "lost"); await p.click('#repCard [data-rep="send"]'); ok("返事が無いときは、残す", await see(p, /まだ届いていません/, "#repCard"), await txt(p)); ok("（にせのサーバーには届いている）", (await rows(p)).length === 1);
+  await back(p); ok("送り直しても2つにならず、送信済みになる", (await see(p, /本日の活動報告 送信済み/)) && (await rows(p)).length === 1, await txt(p)); await p.context().close();
+}
+{ // 4. 別のスマホで先に送っていた → 足す
+  const p = await start(); await home(p); await write(p, "午後は市場に行きます。"); await net(p, "off"); await p.click('#repCard [data-rep="send"]'); await see(p, /このスマホに残しました/, "#repCard");
+  await p.evaluate((d) => localStorage.setItem("stub_rows", JSON.stringify([{ id: "x1", report_date: d, body: "午前は店頭調査でした。", audio_path: "", created_at: new Date().toISOString() }])), day()); await back(p);
+  ok("もう届いているときは、勝手に上書きしない", await see(p, /もう届いています.*午後は市場/), await txt(p)); await shot(p, "off-6-dup"); await p.click('[data-rep="qadd"]'); await p.waitForTimeout(500);
+  const r = await rows(p); ok("「足す」で1つになる", r.length === 1 && /午前は店頭調査でした。\n午後は市場/.test(r[0].body) && !/もう届いています。下の/.test(await txt(p)), JSON.stringify(r)); await p.context().close();
+}
+{ // 5. 「送信」を押していない書きかけ
+  const p = await start(); await home(p); await write(p, "書きかけの文です。"); await p.waitForTimeout(800); await home(p); ok("閉じても、書きかけが戻る", (await p.waitForSelector("#repText", { timeout: 5000 }).then((e) => e.inputValue()).catch(() => "")) === "書きかけの文です。");
+  await p.clock.setFixedTime(new Date(Date.now() + 864e5)); await home(p); ok("次の日：勝手に送らず、聞く", await see(p, /まだ「送信」を押していない報告/), await txt(p)); await p.waitForTimeout(600); ok("自動では送っていない", (await rows(p)).length === 0);
+  await p.click('[data-rep="qdel"]'); ok("消す前に、もう一度聞く", await see(p, /もう一度押すと消えます/)); await p.click('[data-rep="qsend"]'); await p.waitForTimeout(700); const r = await rows(p); ok("押したら、書いた日の報告として届く", r.length === 1 && r[0].report_date === day() && !!r[0].written_at, JSON.stringify(r)); await p.context().close();
+}
+{ // 6. 8日前の分は送らない・録音は送り直しても1つ
+  const p = await start(); await home(p); await p.evaluate(async (d) => { const m = await import("./outbox.js"); await m.saveBox("2400001", [{ ...m.makeItem({ day: d, body: "古い報告" }, "st1") }]); }, day(-8)); await home(p);
+  ok("7日より前は送れないと出て、コピーできる", (await see(p, /7日より前の報告は送れません.*文をコピー/)) && (await rows(p)).length === 0, await txt(p));
+  await p.evaluate(async (d) => { const m = await import("./outbox.js"); const x = m.makeItem({ day: d, body: "録音つき", result: { blob: new Blob(["abc"], { type: "audio/webm" }), mime: "audio/webm", ext: "webm", seconds: 12, textOk: true } }, "st1"); localStorage.setItem("stub_up", JSON.stringify([x.path])); await m.saveBox("2400001", [x]); }, day()); await home(p);
+  ok("録音だけ先に届いていても、同じ録音で送れる", await see(p, /本日の活動報告 送信済み/), await txt(p)); const r = await rows(p), u = await p.evaluate(() => JSON.parse(localStorage.getItem("stub_up"))); ok("録音は1つ・報告とつながっている", u.length === 1 && r[0]?.audio_path === u[0] && r[0].audio_seconds === 12, JSON.stringify([u, r])); await p.context().close();
+}
+{ // 7. 別の人のログインでは出さない・つながるのに返事が来ない
+  const p = await start(false); await p.addInitScript(() => localStorage.setItem("crossborder-student-auth", JSON.stringify({ user: { id: localStorage.getItem("who") || "u1" } }))); await home(p); await kept(p);
+  slow = true; await p.evaluate(() => localStorage.setItem("stub_net", "off")); await p.goto(URL_S, { waitUntil: "commit" }).catch(() => {}); ok("返事が来ない電波でも、10秒以内に報告の欄が出る", await see(p, /電波が弱いみたいです.*文字で入力する/), await txt(p)); slow = false;
+  await p.evaluate(() => localStorage.setItem("who", "u2")); down = true; await p.goto(URL_S, { waitUntil: "commit" }).catch(() => {}); await see(p, /電波が弱いみたいです/); await p.waitForTimeout(900); ok("別の人のログインには、前の人の報告の欄を出さない", !(await p.$("#repCard")), await txt(p)); down = false; await p.context().close();
+}
+await browser.close(); server.closeAllConnections?.(); server.close(); rmSync(site, { recursive: true, force: true });
+console.log(bad.length ? "問題：\n- " + bad.join("\n- ") : `${n}項目、問題なし`); process.exit(bad.length ? 1 : 0);

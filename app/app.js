@@ -523,8 +523,10 @@ async function refreshBadge() {
 }
 let booted = false;
 async function refreshPrivate() {
-  S.member = S.demo;
-  if (S.user && !S.demo) { S.members = await api.members(); S.members = S.members.filter((m) => m.active !== false); const me = S.members.find((m) => m.email.toLowerCase() === S.user.email.toLowerCase()); S.member = !!me && me.role !== 'student'; S.internal = S.member && (me.role || 'admin') === 'admin'; }
+  S.member = S.demo; let early = null;
+  // 前に運営として開いた端末では、メンバーの確かめと同時に案件も読み始める（読めるかどうかは、データベースの権限が決める。運営でなければ使わない）
+  if (S.user && !S.demo && LS.get('role') === 'admin') { S.member = true; early = Promise.all([api.cases(), api.tracking(), api.candidates()]); early.catch(() => {}); S.member = false; }
+  if (S.user && !S.demo) { S.members = await api.members(); S.members = S.members.filter((m) => m.active !== false); const me = S.members.find((m) => m.email.toLowerCase() === S.user.email.toLowerCase()); S.member = !!me && me.role !== 'student'; S.internal = S.member && (me.role || 'admin') === 'admin'; LS.set('role', S.internal ? 'admin' : ''); }
   if (S.demo) S.internal = DEMO_ROLE !== 'partner';
   document.querySelectorAll('.nav .tab').forEach((b) => { b.hidden = !S.member || (b.id === 'tabInbox' && !S.internal) || (b.hasAttribute('data-internal') && !S.internal); });
   if (!S.member) document.querySelectorAll('.nav .gtab').forEach((b) => { b.hidden = true; });
@@ -533,7 +535,7 @@ async function refreshPrivate() {
   authUi();
   if (!S.member) { S.cases = []; S.tracking = {}; S.candidates = []; showGate(); return; }
   if (S.internal) {
-    [S.cases, S.tracking, S.candidates] = await Promise.all([api.cases(S.seedCases), api.tracking(), api.candidates()]);
+    [S.cases, S.tracking, S.candidates] = await (early || Promise.all([api.cases(S.seedCases), api.tracking(), api.candidates()]));
   } else {
     // partner：公募の一覧と、社内の状況・担当だけ（v30）
     try { [S.cases, S.tracking] = await Promise.all([api.cases(S.seedCases), api.trackingShared()]); } catch (err) { S.cases = []; S.tracking = {}; state('国内自治体案件を読み込めなかった：' + (err.message || '')); }

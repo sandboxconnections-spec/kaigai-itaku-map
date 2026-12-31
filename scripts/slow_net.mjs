@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { chromium } from "playwright-core";
 
-const DELAY = 200, LIMIT = 2600;   // 通信1回 200ms（海外の携帯の回線くらい）・ホームが出るまでの上限
+const DELAY = 200, FILE = 150, LIMIT = 2600;   // 通信1回 200ms（海外の携帯の回線くらい）・ホームが出るまでの上限
 const ROOT = new URL("..", import.meta.url).pathname;
 const site = mkdtempSync(join(tmpdir(), "kim-slow-"));
 cpSync(join(ROOT, "app"), site, { recursive: true });
@@ -26,21 +26,21 @@ const server = createServer((req, res) => {
   let file = join(site, normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^(\.\.[/\\])+/, ""));
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
   if (!file.startsWith(site) || !existsSync(file)) { res.writeHead(404); res.end(); return; }
-  setTimeout(() => { res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream" }); res.end(readFileSync(file)); }, 60);   // ファイルを読むのにも少しかかる
+  setTimeout(() => { res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream" }); res.end(readFileSync(file)); }, FILE);   // ファイルを読むのにも少しかかる
 });
 await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
 const BASE = `http://127.0.0.1:${server.address().port}`;
 const exe = [process.env.CHROME_PATH, "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium"].find((p) => p && existsSync(p));
 const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
-const bad = []; const open = async (path, w = 1280) => {
-  const page = await (await browser.newContext({ viewport: { width: w, height: 844 }, locale: "ja-JP" })).newPage();
+const bad = []; const open = async (path, w = 1280, keep = {}) => {
+  const page = await (await browser.newContext({ viewport: { width: w, height: 844 }, locale: "ja-JP", serviceWorkers: "block" })).newPage(); await page.addInitScript((k) => { for (const [a, b] of Object.entries(k)) if (!localStorage.getItem(a)) localStorage.setItem(a, b); }, keep);
   await page.route((u) => !u.href.startsWith(BASE), (r) => (/supabase-js/.test(r.request().url()) ? r.fulfill({ status: 200, contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: STUB }) : r.fulfill({ status: 200, body: "" })));
   page.on("pageerror", (e) => bad.push(`${path}：画面の中の例外：${e.message}`)); await page.goto(BASE + path, { waitUntil: "commit" }); return page;
 };
 
 // ④ 社内ツールのホーム
 {
-  const page = await open("/index.html");
+  const page = await open("/index.html", 1280, { "sb-stub-auth-token": "{}", "itaku:role": '"admin"' });
   const at = (f, a) => page.waitForFunction(f, a, { timeout: 30000 }).then(() => page.evaluate(() => Math.round(performance.now())));
   const first = await at(() => /締切が近い自治体案件/.test(document.querySelector("#homeRoot")?.innerText || "")); const done = await at(() => /今日の確認はありません|今日すすめる|まず確かめる/.test(document.querySelector("#homeRoot")?.innerText || "") && !/読み込み中/.test(document.querySelector("#homeRoot").innerText));
   const net = await page.evaluate(() => window.__net); const steps = []; for (const [, s, e] of [...net.log].sort((a, b) => a[1] - b[1])) if (!steps.length || s >= steps.at(-1) - 5) steps.push(e);
