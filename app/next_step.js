@@ -39,3 +39,17 @@ export function rankItems(items) {
 }
 /** 「A社、B社、C社」→「A社・B社 ほか1社」 */
 export const shortNames = (title) => { const a = String(title || '').split('、').filter(Boolean); return a.length ? `${a.slice(0, 2).join('・')}${a.length > 2 ? ` ほか${a.length - 2}社` : ''}` : ''; };
+
+// 担当ごとに見る（岡本さんの体制図 2026-12-31 のたたき台をもとにした案）。運営だけの切り替えで、見られる範囲（権限）は変えない
+export const ROLES = [['all', '全体'], ['stu', '学生'], ['co', '企業'], ['ec', 'EC']];
+const WHO = {
+  gap: 'stu co ec',   // 学生の安否は、どの担当を選んでも出す
+  unrep: 'stu', trip: 'stu', latestu: 'stu', aslate: 'stu co',
+  road: 'co', mlate: 'co', msoon: 'co', nofinal: 'co', nogoal: 'co', pace: 'co', notype: 'co', field0: 'co', unchecked: 'co', noitem: 'co', back: 'co', late: 'co', quiet: 'co', noplan: 'co', rgap: 'co', dlv: 'co',
+  low: 'ec', eccheck: 'ec', eclines: 'ec',
+  members: '', inbox: '',   // 全体だけ
+};
+export const knownKind = (k) => k in WHO;
+/** その担当の仕事だけにする。決まりに無いものは、どの担当にも出す（見落とさないため） */
+export const forRole = (items, role) => (role === 'all' ? items : items.filter((x) => !knownKind(x.k) || WHO[x.k].split(' ').includes(role)));
+export const roleOk = (r) => (ROLES.some(([k]) => k === r) ? r : 'all');

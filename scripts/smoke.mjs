@@ -102,6 +102,23 @@ for (const role of ["admin", "partner"]) {
   await page.setViewportSize({ width: 390, height: 844 });
   for (const t of ["home", ...seen]) { page.here = `④ ${role} › スマホ › ${t}`; await page.evaluate((x) => { const b = document.querySelector(x === "home" ? '.nav [data-group="home"]' : `.nav [data-tab="${x}"]`); b.click(); }, t); await settle(page, 500); const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 1) problems.push(`${page.here}：横にはみ出す ${over}px`); }
   await page.setViewportSize({ width: 1366, height: 900 }); await settle(page, 300);
+  // ホームを担当で絞る（運営だけ）
+  page.here = `④ ${role} › ホームの担当`; await page.click('.nav [data-group="home"]'); await settle(page, 800);
+  if (role !== "admin") { if (await page.locator("[data-hrole]").count()) problems.push(`④ ${role}：ホームに担当の切り替えが出ている`); }
+  else {
+    const cnt = async () => +((await page.locator("#hTodo .hcount").textContent({ timeout: 1000 }).catch(() => "0")) || 0); const allN = await cnt(); const seenN = {};
+    for (const [k, want, no] of [["stu", /学生の管理画面（渡航手続き）[\s\S]*書類審査/, /参加企業の概要|締切が近い自治体案件/], ["co", /参加企業の概要[\s\S]*/, /締切が近い自治体案件|学生の管理画面/], ["ec", /EC担当が使う画面/, /参加企業の概要|締切が近い自治体案件/]]) {
+      await page.click(`.hrole [data-hrole="${k}"]`); await settle(page, 200); opened++; const t = await page.innerText("#homeRoot"); seenN[k] = await cnt();
+      if (!want.test(t) || no.test(t)) problems.push(`④ ホームの担当「${k}」：出る画面がちがう`); if (seenN[k] >= allN) problems.push(`④ ホームの担当「${k}」：絞られていない（${seenN[k]}／${allN}）`);
+      if (/2日以上 報告がない学生/.test(await page.evaluate(() => { document.querySelector('.hrole [data-hrole="all"]').click(); return document.querySelector("#homeRoot").innerText; }))) { await page.click(`.hrole [data-hrole="${k}"]`); if (!/2日以上 報告がない学生/.test(await page.innerText("#homeRoot"))) problems.push(`④ ホームの担当「${k}」：学生の安否が消える`); }
+      await page.click(`.hrole [data-hrole="${k}"]`); await shot(page, `home-role-${k}`);
+      await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 200); if (await page.evaluate(() => document.documentElement.scrollWidth - innerWidth) > 1) problems.push(`④ ホームの担当「${k}」：スマホで横にはみ出す`); await shot(page, `home-role-${k}-sp`); await page.setViewportSize({ width: 1366, height: 900 }); await settle(page, 200);
+    }
+    await page.click('.hrole [data-hrole="stu"]'); await page.locator('[data-hpre="who"]').click(); await settle(page, 800); if ((await page.getAttribute('#stRoot [data-stview="who"]', "aria-pressed")) !== "true") problems.push("④ ホームの学生担当：「学生と担当企業」が開かない");
+    await page.click('.nav [data-group="home"]'); await settle(page, 800); if ((await page.getAttribute('[data-hrole="stu"]', "aria-pressed")) !== "true") problems.push("④ ホーム：選んだ担当を覚えていない");
+    await page.click('.hrole [data-hrole="co"]'); await page.locator('[data-hpre="unchecked"]').click(); await settle(page, 800); if (await page.locator("#viewProjects[hidden]").count()) problems.push("④ ホームの企業担当：「調査の記録」が開かない");
+    await page.click('.nav [data-group="home"]'); await settle(page, 600); await page.click('.hrole [data-hrole="all"]'); await settle(page, 200);
+  }
   // ホームのカードを押すと、その画面が開く
   page.here = `④ ${role} › ホームのカード`;
   await page.click('.nav [data-group="home"]'); await settle(page, 800);
