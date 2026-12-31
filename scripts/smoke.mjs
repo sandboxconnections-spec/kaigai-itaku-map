@@ -101,6 +101,17 @@ for (const role of ["admin", "partner"]) {
   // スマホの幅で、全部の画面が横にはみ出さない
   await page.setViewportSize({ width: 390, height: 844 });
   for (const t of ["home", ...seen]) { page.here = `④ ${role} › スマホ › ${t}`; await page.evaluate((x) => { const b = document.querySelector(x === "home" ? '.nav [data-group="home"]' : `.nav [data-tab="${x}"]`); b.click(); }, t); await settle(page, 500); const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 1) problems.push(`${page.here}：横にはみ出す ${over}px`); }
+  // スマホ（2026-12-31）：メニューは全部が画面の下に見える・表はカードになる・押す所は 40px 以上・文字を打つあいだは下のメニューを隠す
+  for (const w of [390, 360]) { await page.setViewportSize({ width: w, height: 844 }); await settle(page, 200);
+    for (const t of ["home", ...seen]) { page.here = `④ ${role} › スマホ${w} › ${t}`; await page.evaluate((x) => document.querySelector(x === "home" ? '.nav [data-group="home"]' : `.nav [data-tab="${x}"]`).click(), t); await settle(page, 450); opened++;
+      const bad = await page.evaluate(() => { const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && getComputedStyle(e).visibility !== "hidden"; }; const out = [];
+        for (const e of document.querySelectorAll(".gtab:not([hidden])")) { const r = e.getBoundingClientRect(); if (r.left < 0 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.top < innerHeight - 90) out.push(`メニュー「${e.innerText.trim()}」が画面の下に無い`); }
+        for (const e of document.querySelectorAll(".tscroll")) if (vis(e) && !e.matches(".wkwrap") && !e.querySelector(".tiers") && e.scrollWidth > e.clientWidth + 2) out.push(`表が横にはみ出す ${e.scrollWidth}/${e.clientWidth}「${e.innerText.trim().slice(0, 12)}」`);
+        for (const e of document.querySelectorAll("button,select,summary")) if (vis(e) && e.getBoundingClientRect().height < 40) out.push(`低い押す所 ${Math.round(e.getBoundingClientRect().height)}px「${(e.innerText || e.getAttribute("aria-label") || e.className).trim().slice(0, 12)}」`);
+        if (document.documentElement.scrollWidth > innerWidth + 1) out.push("横にはみ出す"); return [...new Set(out)].slice(0, 4); });
+      for (const b of bad) problems.push(`${page.here}：${b}`); } }
+  await page.evaluate(() => document.querySelector('.nav [data-tab="projects"]').click()); await settle(page, 600);
+  await page.locator('#viewProjects input:visible').first().focus(); if (await page.locator('.gtab[data-group="home"]').isVisible()) problems.push(`④ ${role} › スマホ：文字を打つあいだ、下のメニューが残る`); await page.evaluate(() => document.activeElement.blur());
   await page.setViewportSize({ width: 1366, height: 900 }); await settle(page, 300);
   // ホームを担当で絞る（運営だけ）
   page.here = `④ ${role} › ホームの担当`; await page.click('.nav [data-group="home"]'); await settle(page, 800);
