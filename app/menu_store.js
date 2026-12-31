@@ -35,6 +35,6 @@ export async function loadMenu(ctx, force = false) {
   if (ctx.demo) return DEMO_MENU;
   if (cache && !force) return cache;
   const { data, error } = await ctx.sb.from('service_menu').select('*').order('sort');
-  cache = error ? [] : data; return cache;
+  if (error) return []; cache = data; return cache;   // 失敗した空の表は覚えない（次に開いたときに読み直す）
 }
 export function setMenuCache(list) { cache = list; }

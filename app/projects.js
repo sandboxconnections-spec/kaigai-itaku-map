@@ -1,6 +1,7 @@
 // 参加企業：見込み客 → 契約 → STEP1〜5 → 納品完了 を、SandBoxConnections と日本エージェンシーで一緒に見る
 import { PLAN_NAMES, planPriceMan, planLabel, loadMenu } from './menu_store.js';
 import { esc, loadWorld, drawWorld, wirePins } from './worldmap.js';
+import { isNetErr, NET_MSG } from './net.js';
 import { surveyBoxHtml, openSurveyEditor, downloadCsv } from './surveys.js';
 import { assemble, openReport } from './report.js';
 import { openShares } from './shares.js';
@@ -197,8 +198,9 @@ const opts = (arr, cur) => arr.map((v) => `<option${v === cur ? ' selected' : ''
 const LSK = 'itaku:projects';
 const db = {
   async load() {
-    P.menu = await loadMenu(P.ctx).catch(() => []);   // メニュー表（v27）。無ければ予備の値段
+    const menu = loadMenu(P.ctx).catch(() => []);   // メニュー表（v27）。無ければ予備の値段
     if (P.ctx.demo) {
+      P.menu = await menu;
       let d = null; try { d = JSON.parse(localStorage.getItem(LSK)); } catch { /* なし */ }
       if (!d) d = await fetch('data/projects_sample.json').then((r) => r.json()).catch(() => ({ projects: [], steps: [], tasks: [] }));
       Object.assign(P, { projects: d.projects, steps: d.steps, tasks: d.tasks, plan: d.plan || [], records: d.records || [], costs: d.costs || [], obs: d.obs || [], surveys: d.surveys || [], sresp: d.sresp || [] });
@@ -216,51 +218,34 @@ const db = {
       P.pushReady = { stD1: 1 }; P.assigns = d.assigns || []; P.asReady = true;
       return;
     }
-    const sb = P.ctx.sb;
-    const [a, b, c] = await Promise.all([sb.from('projects').select('*').order('updated_at', { ascending: false }), sb.from('project_steps').select('*'), sb.from('project_tasks').select('*').order('due')]);
+    // 通信はすべて同時に始める（1つずつ待つと、回線の遅い所で20倍待つ。2026-12-31 に直した。試験：scripts/slow_net.mjs）
+    const sb = P.ctx.sb, inn = P.ctx.internal(), none = { data: [], error: null };
+    // 電波が切れたときは「無い」と見せずに、読み込めなかったと知らせる（表がまだ無いときの error とは分ける）
+    const all = async (...qs) => { const rs = await Promise.all(qs); if (rs.some((r) => isNetErr(r?.error))) throw new Error(NET_MSG); return rs; };
+    const [[a, b, c, co, o, rp, rr, ri], [ob, sv, sr, mn, dc, gl, ik, iy], [pf, mt, cm, rd], [ps, st, ta, tp, pr, mg, pc], [tr, pg, tq, gp], mn27] = await all(
+      all(sb.from('projects').select('*').order('updated_at', { ascending: false }), sb.from('project_steps').select('*'), sb.from('project_tasks').select('*').order('due'),
+        sb.from('companies').select('id,name,name_norm,url,prefecture'), sb.from('market_overviews').select('*').order('country').order('industry'),
+        sb.from('research_plan_items').select('*'), sb.from('research_records').select('*').order('recorded_on', { ascending: false }), sb.from('report_items').select('*').order('sort')),
+      // 店頭の値札の写真（学生アプリ → 写真の読み取り）。参加企業に付いたものだけ
+      all(sb.from('field_observations').select('id,project_id,plan_item_id,product_name,brand,store,city,country,price,currency,review_status,captured_at,created_at').not('project_id', 'is', null).order('created_at', { ascending: false }).limit(2000),
+        sb.from('surveys').select('*').order('created_at'), sb.from('survey_responses').select('id,survey_id,project_id,answers,respondent,place,created_at').order('created_at', { ascending: false }).limit(5000),
+        sb.from('month_notes').select('*'), sb.from('delivery_checks').select('*'), sb.from('project_goals').select('*'), sb.from('project_intake').select('*'), sb.from('project_intake').select('years').limit(1)),
+      all(sb.from('company_profiles').select('*'), sb.from('project_meets').select('*'), sb.from('company_meetings').select('*'), sb.from('fair_roads').select('*')),
+      // 担当学生への課題（v21）・まとめた課題（v41）・費用：運営だけ
+      inn ? all(sb.from('project_students').select('project_id,student_id'), sb.from('students').select('id,display_name,active,return_date'), sb.from('task_assignments').select('*').order('created_at', { ascending: false }), sb.rpc('assignment_progress'), sb.rpc('push_ready_students'),
+        sb.from('plan_merges').select('id,project_id,keep_id,keep_before,dropped,made_at').is('undone_at', null).order('id', { ascending: false }), sb.from('project_costs').select('*')) : Array(7).fill(none),
+      // 学生の毎朝の活動報告：運営だけ
+      inn ? all(sb.rpc('student_report_today'), sb.rpc('student_progress_summary'), sb.from('trip_requests').select('id', { count: 'exact', head: true }).eq('status', '申請中'), sb.rpc('student_report_gaps')) : Array(4).fill(none), menu);
     for (const r of [a, b, c]) if (r.error) throw r.error;
-    Object.assign(P, { projects: a.data, steps: b.data, tasks: c.data });
-    P.typeReady = !!a.data[0] && 'survey_type' in a.data[0];   // v36 が無ければ、型の欄を出さない
-    const co = await sb.from('companies').select('id,name,name_norm,url,prefecture'); P.companies = co.error ? [] : co.data;
-    const o = await sb.from('market_overviews').select('*').order('country').order('industry');
-    P.overviews = o.error ? [] : o.data;
-    const [rp, rr] = await Promise.all([sb.from('research_plan_items').select('*'), sb.from('research_records').select('*').order('recorded_on', { ascending: false })]);
-    P.rready = !rp.error && !rr.error;
-    P.plan = rp.error ? [] : rp.data; P.records = rr.error ? [] : rr.data;
-    const ri = await sb.from('report_items').select('*').order('sort');   // v20 が無ければ出さない
-    P.riReady = !ri.error; P.ritems = ri.error ? [] : ri.data;
-    // 店頭の値札の写真（学生アプリ → 写真の読み取り）。参加企業に付いたものだけ
-    const ob = await sb.from('field_observations').select('id,project_id,plan_item_id,product_name,brand,store,city,country,price,currency,review_status,captured_at,created_at').not('project_id', 'is', null).order('created_at', { ascending: false }).limit(2000);
-    P.obs = ob.error ? [] : ob.data;
-    // 聞き取り票（v22・無ければ出さない）
-    const [sv, sr] = await Promise.all([sb.from('surveys').select('*').order('created_at'), sb.from('survey_responses').select('id,survey_id,project_id,answers,respondent,place,created_at').order('created_at', { ascending: false }).limit(5000)]);
-    P.svReady = !sv.error; P.surveys = sv.error ? [] : sv.data; P.sresp = sr.error ? [] : sr.data;
-    // 月1回の共有のメモ・納品前の確認（v38・無ければ欄を出さない）
-    const [mn, dc] = await Promise.all([sb.from('month_notes').select('*'), sb.from('delivery_checks').select('*')]);
-    P.shareReady = !mn.error && !dc.error; P.mnotes = mn.error ? [] : mn.data; P.dchecks = dc.error ? [] : dc.data;
-    const gl = await sb.from('project_goals').select('*');   // 成果の目標（v39・無ければ画面を出さない）
-    P.goalReady = !gl.error; P.goals = gl.error ? [] : gl.data;
-    const ik = await sb.from('project_intake').select('*');   // 企業の受け入れシート（v42・無ければ欄を出さない）
-    P.intakeReady = !ik.error; P.intake = ik.error ? [] : ik.data;
-    P.intakeMore = P.intakeReady && !(await sb.from('project_intake').select('years').limit(1)).error;   // 計画と経験（v46・無ければ欄を出さない）
-    // 企業概要・毎月の打ち合わせ（v45・無ければ欄を出さない）
-    const [pf, mt, cm] = await Promise.all([sb.from('company_profiles').select('*'), sb.from('project_meets').select('*'), sb.from('company_meetings').select('*')]);
-    P.csReady = !pf.error && !mt.error && !cm.error; P.profs = pf.error ? [] : pf.data; P.meets = mt.error ? [] : mt.data; P.cmeets = cm.error ? [] : cm.data; P.cphotos = {};
-    const rd = await sb.from('fair_roads').select('*'); P.roadReady = !rd.error; P.roads = rd.error ? [] : rd.data;   // 出展までの予定（v50・無ければ欄を出さない）
-    // 担当学生への課題（v21・運営だけ）
-    if (P.ctx.internal()) {
-      const [ps, st, ta, tp, pr] = await Promise.all([sb.from('project_students').select('project_id,student_id'), sb.from('students').select('id,display_name,active,return_date'),
-        sb.from('task_assignments').select('*').order('created_at', { ascending: false }), sb.rpc('assignment_progress'), sb.rpc('push_ready_students')]);
-      P.asReady = !ta.error; P.pstu = ps.error ? [] : ps.data; P.studs = st.error ? [] : st.data;
-      const prog = Object.fromEntries((tp.data || []).map((x) => [x.id, x]));
-      P.assigns = (ta.data || []).map((a) => ({ ...a, rec_count: prog[a.id]?.rec_count ?? 0, overdue: !!prog[a.id]?.overdue }));
-      P.pushReady = Object.fromEntries((pr.data || []).map((x) => [x.student_id, x.devices]));
-    }
-    if (P.ctx.internal()) { const mg = await sb.from('plan_merges').select('id,project_id,keep_id,keep_before,dropped,made_at').is('undone_at', null).order('id', { ascending: false }); P.mergeReady = !mg.error; P.merges = mg.error ? [] : mg.data; }   // 重なっている課題をまとめる（v41・無ければボタンを出さない）
-    if (P.ctx.internal()) { const pc = await sb.from('project_costs').select('*'); P.cready = !pc.error; P.costs = pc.error ? [] : pc.data; }
-    // 学生の毎朝の活動報告（運営だけ。v13 が無ければ出さない）
-    if (P.ctx.internal()) {
-      const [tr, pg, tq, gp] = await Promise.all([sb.rpc('student_report_today'), sb.rpc('student_progress_summary'), sb.from('trip_requests').select('id', { count: 'exact', head: true }).eq('status', '申請中'), sb.rpc('student_report_gaps')]);
+    const list = (r) => (r.error ? [] : r.data || []); P.menu = mn27;
+    Object.assign(P, { projects: a.data, steps: b.data, tasks: c.data, companies: list(co), overviews: list(o), plan: list(rp), records: list(rr), ritems: list(ri), obs: list(ob), surveys: list(sv), sresp: list(sr), mnotes: list(mn), dchecks: list(dc), goals: list(gl), intake: list(ik), profs: list(pf), meets: list(mt), cmeets: list(cm), roads: list(rd), cphotos: {} });
+    // 表や列がまだ無いとき（移行の前）は、その欄を出さない
+    P.typeReady = !!a.data[0] && 'survey_type' in a.data[0]; P.rready = !rp.error && !rr.error; P.riReady = !ri.error; P.svReady = !sv.error; P.shareReady = !mn.error && !dc.error; P.goalReady = !gl.error;
+    P.intakeReady = !ik.error; P.intakeMore = P.intakeReady && !iy.error; P.csReady = !pf.error && !mt.error && !cm.error; P.roadReady = !rd.error;
+    if (inn) {
+      P.asReady = !ta.error; P.pstu = list(ps); P.studs = list(st); const prog = Object.fromEntries(list(tp).map((x) => [x.id, x]));
+      P.assigns = list(ta).map((x) => ({ ...x, rec_count: prog[x.id]?.rec_count ?? 0, overdue: !!prog[x.id]?.overdue })); P.pushReady = Object.fromEntries(list(pr).map((x) => [x.student_id, x.devices]));
+      P.mergeReady = !mg.error; P.merges = list(mg); P.cready = !pc.error; P.costs = list(pc);
       P.gapStu = gp.error ? 0 : gp.data.length;   // v19 が無ければ出さない
       P.tripPending = tq.error ? 0 : tq.count || 0;
       P.unrep = tr.error ? 0 : tr.data.filter((x) => !x.reported).length;
@@ -667,17 +652,21 @@ function nudge() {
   const items = nudgeItems().map(nudgeBtn);
   return items.length ? `<details class="nudge"><summary>今日の確認 ${items.length}つ<small>（ホームの「今日やること」と同じ）</small></summary><div>${items.join('')}</div></details>` : '';
 }
+/** 読み込みは1回だけ。ホームと参加企業の画面が同時に頼んでも、同じ読み込みを待つ。失敗したら、次に開いたときにやり直す */
+let loading = null;
+export function ensure(ctx) {
+  P.ctx = ctx; if (P.loaded) return Promise.resolve();
+  loading ||= db.load().then(() => { P.loaded = true; }).finally(() => { loading = null; }); return loading;
+}
 // ホームから：データを読み、今日の確認を返す
 export async function todayItems(ctx) {
-  P.ctx = ctx;
-  if (!P.loaded) { await db.load(); P.loaded = true; }
+  await ensure(ctx);
   return nudgeItems();
 }
 // ホームから押したとき：参加企業の画面を、その確認に合った表示で開く
 // さがす（find.js）：1社1件。過去の年度・見込み客もふくめる。押すと、その企業のいちばん新しい調査を開く
 export async function findRows(ctx) {
-  P.ctx = ctx;
-  if (!P.loaded) { await db.load(); P.loaded = true; }
+  await ensure(ctx);
   const rows = groupByCompany(P.projects, P.companies).map((g) => ({
     kind: '参加企業', tab: 'projects', title: g.name, sub: g.surveys.map((p) => `${surveyLabel(p, null)}（${p.stage === '納品完了' ? '完了' : p.stage}）`).join('・'),
     text: g.surveys.map((p) => [p.client_name, p.product_name, p.city, p.industry, p.program, p.summary, p.note].join(' ')).join(' '),
@@ -907,7 +896,7 @@ function openRun(pid) {
 }
 /** ホームの企業カード：進行中の企業を1社1枚 */
 export async function homeCompanies(ctx) {
-  P.ctx = ctx; if (!P.loaded) { await db.load(); P.loaded = true; } if (!P.csReady) return [];
+  await ensure(ctx); if (!P.csReady) return [];
   return groupByCompany(P.projects.filter((p) => RUN.includes(p.stage)), P.companies).map((g) => {
     const p = g.surveys[0], ds = g.surveys.map(sheetData); const next = ds.map((x) => x.meet.next).filter(Boolean).sort()[0] || '';
     return { pid: p.id, name: g.name, prof: ds[0].prof, pref: ds[0].pref, study: g.surveys.map((x) => `${x.country || '国未定'} ${x.stage}`).join('・'), next, late: ds.reduce((a, x) => a + x.meet.late.length, 0), noFinal: ds.some((x) => !x.meet.final), canEdit: ctx.internal() };
@@ -1683,7 +1672,7 @@ window.addEventListener('itaku:projects', () => { P.loaded = false; });   // 「
 export async function show(ctx) {
   P.ctx = ctx;
   if (!P.loaded) {
-    try { await db.load(); P.loaded = true; } catch (err) {
+    try { await ensure(ctx); } catch (err) {
       const notReady = /projects|relation|does not exist|schema cache/i.test(err.message || '');
       $('#pjList').innerHTML = `<div class="empty">${notReady ? 'データベースの準備がまだ。管理者が Supabase で <code>supabase/v4_projects.sql</code> を実行すると使えるようになる。' : '参加企業を読み込めなかった：' + esc(err.message || '')}</div>`;
       return;
