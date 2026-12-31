@@ -300,7 +300,7 @@ function viewLogin(message = '') {
     <p class="msg err" id="lMsg" role="status">${esc(message)}</p>
     <button class="btn primary wide">ログインする</button>
    </form>
-   <p class="note">パスワードを忘れたときは、運営にご連絡ください。初期化します。</p>
+   <p class="note">パスワードを忘れたときは、留学アプリのチャットで、運営にご連絡ください。初期化します。</p>
   </section>`;
   $('#fLogin').addEventListener('submit', async (e) => {
     e.preventDefault();
