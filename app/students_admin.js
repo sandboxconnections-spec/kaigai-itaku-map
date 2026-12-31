@@ -54,7 +54,7 @@ const db = {
       if (!ST.trips.length) ST.trips = [{ id: 'trD1', student_id: 'stD1', destination: 'チェンマイ', trip_date: addDays(5), trip_date_end: addDays(7), costs: [{ item: '交通費', amount: 1500 }, { item: '宿泊費', amount: 2400 }], total: 3900, currency: 'THB', purpose: '輸入業者の購買担当に会って取扱条件を確かめる', task_label: '店頭調査（サンプル醸造）', status: '申請中', review_note: '', created_at: new Date().toISOString() }];
       ST.todayRep = ST.students.filter((s) => s.active).map((s) => ({ student_id: s.id, local_date: today(), reported: ST.reports.some((r) => r.student_id === s.id && r.report_date === today()) }));
       // デモ：学生Bは3日前を最後に報告がない（架空）
-      if (!ST.reports.some((r) => r.student_id === 'stD2')) ST.reports.push({ id: 'drD2', student_id: 'stD2', report_date: addDays(-3), body: '本日は市場で価格を記録します。', is_off: false, audio_path: '', audio_seconds: null, transcribed_by: '文字で入力', masked: false, created_at: new Date(Date.now() - 3 * 86400000).toISOString() });
+      if (!ST.reports.some((r) => r.student_id === 'stD2')) ST.reports.push({ id: 'drD2', student_id: 'stD2', report_date: addDays(-3), body: '本日は市場で価格を記録します。', is_off: false, audio_path: '', audio_seconds: null, transcribed_by: '文字で入力', written_at: new Date(Date.now() - 3 * 86400000).toISOString(), masked: false, created_at: new Date(Date.now() - 2 * 86400000).toISOString() });
       // デモ：週の表の見本（架空）。学生Aの、この2週の報告
       const demoRep = ['昨日は輸入統計を調べました。本日はデパートの食品売り場で、みその値札を撮ります。', '昨日は値札を12枚撮りました。本日は写真の整理と、価格の表づくりです。', '昨日は価格の表を作りました。本日は日本食の店で店長に聞き取りをします。明日は市場に行きたいです。', '昨日の聞き取りでは、甘口がよく売れると聞きました。本日は市場で4店を見ます。'];
       for (let n = 2; n <= 12; n++) if (n !== 6 && !ST.reports.some((r) => r.student_id === 'stD1' && r.report_date === addDays(-n))) ST.reports.push({ id: 'drW' + n, student_id: 'stD1', report_date: addDays(-n), body: demoRep[n % 4], is_off: false, audio_path: n % 3 ? '' : 'demo', audio_seconds: n % 3 ? null : 52, transcribed_by: n % 3 ? '文字で入力' : '端末の音声入力', masked: false, created_at: new Date(Date.now() - n * 86400000).toISOString() });
@@ -389,7 +389,7 @@ function reportsSec() {
    <div class="repmode" role="group" aria-label="報告の見かた">${[['week', '週の表'], ['month', '1か月の要約'], ['list', '一覧']].map(([k, t]) => `<button type="button" class="chip" data-repmode="${k}" aria-pressed="${ST.repMode === k}">${t}</button>`).join('')}</div>
    ${week ? weekHtml() : ST.repMode === 'month' ? monthHtml() : `<div class="repfil"><label class="f" for="repSid">学生</label><select id="repSid"><option value="">すべての学生（新しい${list.length}件）</option>${ST.students.map((s) => `<option value="${esc(s.id)}"${s.id === ST.repSid ? ' selected' : ''}>${esc(name(s.id))}</option>`).join('')}</select></div>
    ${list.length ? list.map((r) => `<article class="case rep" data-repid="${esc(r.id)}">
-     <div class="org">${esc(name(r.student_id))}｜${esc(r.report_date)}${r.is_off ? '｜<span class="tag">休み</span>' : ''}｜${esc(r.transcribed_by || '録音だけ')}${r.masked ? '｜<span class="tag money">連絡先らしい文字を伏せた</span>' : ''}</div>
+     <div class="org">${esc(name(r.student_id))}｜${esc(r.report_date)}${r.is_off ? '｜<span class="tag">休み</span>' : ''}｜${esc(r.transcribed_by || '録音だけ')}${lateNote(r) ? `｜${esc(lateNote(r))}` : ''}${r.masked ? '｜<span class="tag money">連絡先らしい文字を伏せた</span>' : ''}</div>
      <p class="subbody">${esc(r.body || '（文字なし）')}</p>
      ${r.audio_path ? `<div class="repplay"><button type="button" class="btn sm" data-play="${esc(r.audio_path)}">録音を聞く${r.audio_seconds ? `（${Math.floor(r.audio_seconds / 60)}:${String(r.audio_seconds % 60).padStart(2, '0')}）` : ''}</button></div>` : ''}
     </article>`).join('') : '<p class="empty">まだ報告は無い。</p>'}`}
@@ -481,6 +481,8 @@ async function openWeek(from) {
   try { await db.loadWeek(from); } catch (err) { ST.repErr = '読み込めなかった：' + err.message; }
   if (ST.repFrom === from) paintReports();
 }
+// 電波が無い所で書かれ、あとから届いた報告（v51 の written_at が入っている）。書いた日と届いた日が違うと分かるように出す
+const lateNote = (r) => (r.written_at ? `あとから届いた（${new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(r.created_at))} 日本時間）` : '');
 // 1日の報告の全文。前の日・次の日の報告へ移れる（同じ学生・この週の中）
 function openReport(id) {
   const list = ST.repWk[ST.repFrom] || []; const r = list.find((x) => x.id === id); if (!r) return;
@@ -489,7 +491,7 @@ function openReport(id) {
     d.addEventListener('click', async (e) => { const go = e.target.closest('[data-rgo]'); if (go) { openReport(go.dataset.rgo); return; } if (e.target.closest('[data-rx]')) { d.querySelectorAll('audio').forEach((a) => a.pause()); d.close(); return; } if (e.target.dataset.play) playAudio(e.target); }); }
   const wd = weekDays(ST.repFrom).find((x) => x.day === r.report_date)?.wd || '';
   d.innerHTML = `<div class="dhead"><h2>${esc(s.display_name || s.login_no || '')}　${md(r.report_date)}（${wd}）</h2><button type="button" class="btn" data-rx aria-label="閉じる">×</button></div>
-   <p class="note">${esc([co(r.student_id).join('・'), r.is_off ? '休み' : '', r.transcribed_by || '録音だけ', r.masked ? '連絡先らしい文字を伏せた' : ''].filter(Boolean).join('｜'))}</p>
+   <p class="note">${esc([co(r.student_id).join('・'), r.is_off ? '休み' : '', r.transcribed_by || '録音だけ', lateNote(r), r.masked ? '連絡先らしい文字を伏せた' : ''].filter(Boolean).join('｜'))}</p>
    <p class="subbody repfull">${esc(r.body || '（文字なし）')}</p>
    ${r.audio_path ? `<div class="repplay"><button type="button" class="btn sm" data-play="${esc(r.audio_path)}">録音を聞く</button></div>` : ''}
    <div class="row dfoot"><button type="button" class="btn sm" ${mine[i - 1] ? `data-rgo="${esc(mine[i - 1].id)}"` : 'disabled'}>‹ 前の報告</button><button type="button" class="btn sm" ${mine[i + 1] ? `data-rgo="${esc(mine[i + 1].id)}"` : 'disabled'}>次の報告 ›</button></div>`;

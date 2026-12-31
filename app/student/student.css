@@ -359,6 +359,8 @@ html[data-fontsize="l"] body{zoom:1.12}html[data-fontsize="xl"] body{zoom:1.25}
 /* 送っていない下書き */
 .draftnote{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--amber-soft);border-color:var(--amber-line)}
 .draftnote p{margin:0;font-size:15.5px}
+.tag.wait{background:var(--amber-soft);color:var(--ink);border:1px solid var(--amber-line)}
+#repBox .draftnote{display:block}#repBox .boxi+.boxi{border-top:1px solid var(--amber-line);margin-top:14px;padding-top:14px}#repBox .repbody{margin:8px 0}
 
 /* 課題の聞き方・まとめ方（調査の型） */
 .howto ol,.howto ul{margin:8px 0 4px;padding-left:1.4em}.howto li{margin:6px 0;line-height:1.6}.howto p{margin:8px 0 4px}

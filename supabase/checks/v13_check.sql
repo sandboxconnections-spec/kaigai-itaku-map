@@ -12,7 +12,7 @@ insert into public.students (id, login_no, display_name, auth_email, timezone) v
 set role authenticated;
 select set_config('request.jwt.claims','{"email":"zz-a@students.crossborder.invalid"}',false);
 insert into public.daily_reports (student_id, report_date, body, audio_path, transcribed_by)
-  values ('stZZA', '2000-01-01', '昨日は店頭調査。連絡は a@b.co 090-1234-5678 まで。本日は聞き取り。', 'stZZA/daily/x.webm', '端末の音声入力');
+  values ('stZZA', '2099-01-01', '昨日は店頭調査。連絡は a@b.co 090-1234-5678 まで。本日は聞き取り。', 'stZZA/daily/x.webm', '端末の音声入力');
 insert into out(k,v) select 'A 日付は現地の今日', (report_date = (now() at time zone 'Asia/Bangkok')::date)::text from public.daily_reports where student_id='stZZA';
 insert into out(k,v) select 'A 伏せ字', masked::text || ' / ' || body from public.daily_reports where student_id='stZZA';
 update public.daily_reports set body = '直した本文', report_date = '1999-01-01', student_id = 'stZZB' where student_id='stZZA';
