@@ -1,6 +1,7 @@
 // 「次にやること」とホームの並べ方（app/next_step.js）：node supabase/checks/next_step_check.mjs
 import assert from 'node:assert/strict';
-import { nextSteps, rankItems, shortNames } from '../../app/next_step.js';
+import { readFileSync } from 'node:fs';
+import { forRole, knownKind, nextSteps, rankItems, ROLES, roleOk, shortNames } from '../../app/next_step.js';
 let n = 0; const t = (name, f) => { f(); n++; console.log('○', name); };
 const base = { stage: 'STEP3', internal: true, type: true, plan: 5, dup: 0, field0: false, unchecked: 0, noItem: 0, asLate: 0, lateTasks: 0, goal: true, dlv: false };
 const keys = (o) => nextSteps({ ...base, ...o }).map((x) => x.key);
@@ -13,4 +14,10 @@ t('まだ欄が無いとき（null）は、決めていないと言わない', (
 t('ホーム：学生の安否がいちばん上。期限切れ → 今日 → 時間のあるとき', () => { const g = rankItems(['nogoal', 'noitem', 'late', 'gap', 'inbox', 'field0'].map((k) => ({ k, n: 1 }))); assert.deepEqual(g.map((x) => [x.name, x.rows.map((r) => r.k).join()]), [['まず確かめる', 'gap,late'], ['今日すすめる', 'field0,noitem'], ['時間のあるとき', 'nogoal,inbox']]); });
 t('決まりに無いものも、消えずに出る', () => assert.deepEqual(rankItems([{ k: 'shiranai', n: 1 }]).map((x) => [x.name, x.rows[0].act]), [['今日すすめる', '開く']]));
 t('名前は2つまで', () => { assert.equal(shortNames('A、B、C、D'), 'A・B ほか2社'); assert.equal(shortNames('A'), 'A'); assert.equal(shortNames(''), ''); });
+const ks = (role, list) => forRole(list.map((k) => ({ k, n: 1 })), role).map((x) => x.k);
+t('担当で絞る：学生の安否は、どの担当でも出る', () => { for (const [r] of ROLES) assert.ok(ks(r, ['gap', 'low']).includes('gap'), r); });
+t('担当で絞る：自分の仕事だけ。承認待ち・新着候補は全体だけ', () => { const all = ['gap', 'trip', 'unchecked', 'low', 'members', 'inbox']; assert.deepEqual(ks('all', all), all); assert.deepEqual(ks('stu', all), ['gap', 'trip']); assert.deepEqual(ks('co', all), ['gap', 'unchecked']); assert.deepEqual(ks('ec', all), ['gap', 'low']); });
+t('決まりに無いものは、どの担当にも出す', () => { for (const [r] of ROLES) assert.deepEqual(ks(r, ['shiranai']), ['shiranai']); });
+t('ホームに出る種類は、全部どれかの担当に決めてある（足し忘れを見つける）', () => { const src = ['projects', 'home'].map((f) => readFileSync(new URL(`../../app/${f}.js`, import.meta.url), 'utf8')).join('\n'); const body = src.slice(src.indexOf('function nudgeItems'), src.indexOf('const nudgeBtn')) + src.slice(src.indexOf('async function gather'), src.indexOf('async function render')); const list = [...body.matchAll(/\{ (?:nd|k): '(\w+)'/g)].map((m) => m[1]); assert.ok(list.length >= 25, String(list.length)); assert.deepEqual(list.filter((k) => !knownKind(k)), []); });
+t('覚えた担当がおかしいときは全体', () => { assert.equal(roleOk('stu'), 'stu'); assert.equal(roleOk(null), 'all'); assert.equal(roleOk('x'), 'all'); });
 console.log(`${n}本すべて通った`);
