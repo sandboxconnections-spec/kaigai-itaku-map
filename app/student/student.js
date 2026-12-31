@@ -14,6 +14,7 @@ import { activityHtml, esText, aiMarkdown, openPortfolio, demoLog, REFL } from '
 import { noticeCard, NOTICE_CSS } from '../notice_card.js';
 import { VENUES, INTEREST, INTEREST_HINT, COND, NEXT, CONSENT, hasMeeting } from '../meeting.js';
 import { willMask } from '../contacts.js';
+import { isNetErr, NET_MSG } from '../net.js';
 import { guideFor, TALK_RULES, STUDENT_TEXT_OK } from '../mkt_types.js';
 import { saveDraft, loadDraft, clearDraft, draftHasContent } from './draft.js';
 const CFG = window.APP_CONFIG || {};
@@ -106,8 +107,10 @@ const api = {
       sb.rpc('public_notices', { p_app: 'survey' }),   // v26：企業からのお知らせ（無ければ出さない）
       sb.rpc('my_research_purpose'),   // v39：この調査で決めること（無ければ出さない）
     ]);
-    if (me.error || !me.data) throw new Error('このアカウントは学生用ではないか、利用が止まっています。運営にご連絡ください。');
-    for (const x of [p, d, m, s, r]) if (x.error) throw new Error(x.error.message);
+    // 電波が切れたときと、使えないアカウントを分ける（前は、電波が無いだけで「学生用ではない」と出してログアウトさせていた。2026-12-31）
+    if ([me, p, d, m, s, r, t, rr, ph, tq, ta, sv, nt, gp].some((x) => isNetErr(x.error))) throw new Error(NET_MSG);
+    if (!me.error && !me.data) throw Object.assign(new Error('このアカウントは学生用ではないか、利用が止まっています。運営にご連絡ください。'), { stopped: true });
+    for (const x of [me, p, d, m, s, r]) if (x.error) throw new Error(x.error.message);
     // v14 がまだ流れていなくても、ほかの画面は使えるようにする
     Object.assign(S, { me: me.data, projects: p.data, deadlines: d.data, materials: m.data, subs: s.data, reports: r.data,
       tasks: t.error ? [] : t.data, records: rr.error ? [] : rr.data, photos: ph.error ? [] : ph.data, trips: tq.error ? [] : tq.data, assigns: ta.error ? [] : ta.data, surveys: sv.error ? [] : sv.data, notices: nt.error ? [] : nt.data, purpose: gp.error ? {} : Object.fromEntries(gp.data.map((x) => [x.project_id, x.decide])) });
@@ -1299,7 +1302,31 @@ async function route() {
   if (!u) { viewLogin(); return; }
   if (u.user_metadata?.must_change_password) { viewSetPassword(); return; }
   try { await api.load(); if (!S.tab) S.tab = hashTab(); viewHome(); toReport(); refreshPush(); }
-  catch (err) { await api.signOut(); S.user = null; viewLogin(err.message); }
+  catch (err) { if (!err.stopped) { viewRetry(err); return; } await api.signOut(); S.user = null; viewLogin(err.message); }   // ログアウトさせるのは、使えないアカウントのときだけ
+}
+
+// 読み込めなかったとき：ログインはそのままにして、もう一度読む。電波が戻ったら自動で読む
+function viewRetry(err) {
+  const net = isNetErr(err); S.me = null; S.retry = true; setHeader(); $('#tabbar')?.remove();
+  $('#main').innerHTML = `<section class="card login"><div class="bk-hero">${borderkun({ size: 132, mood: 'think' })}</div>
+   <h1>${net ? '電波が弱いみたいです' : '読み込めませんでした'}</h1>
+   <p role="status">${net ? '電波のよい所で、もう一度読み込んでください。電波が戻ると、自動で読み込みます。' : `少し待ってから、もう一度読み込んでください。直らないときは、運営にご連絡ください。（${esc(err.message)}）`}</p>
+   <p class="note">ログインはそのままです。書きかけの記録も、このスマホに残っています。</p>
+   <button type="button" class="btn primary wide" id="bRetry">もう一度読み込む</button>${net ? '' : '<button type="button" class="btn sm" id="bRelogin">ログインし直す</button>'}</section>`;
+  $('#bRelogin')?.addEventListener('click', async () => { await api.signOut().catch(() => {}); S.user = null; viewLogin(); });
+  $('#bRetry').addEventListener('click', boot);
+}
+let booting = false;
+async function boot() {
+  if (booting) return; booting = true; S.retry = false; const b = $('#bRetry'); if (b) { b.disabled = true; b.textContent = '読み込んでいます…'; }
+  try {
+    if (!DEMO) {
+      // ログインの期限が切れていて、更新の通信に失敗したときは session が空で返る。ログイン画面に戻さない（ログインの情報は端末に残っている）
+      const { data, error } = await S.sb.auth.getSession(); if (!data?.session && isNetErr(error)) throw new Error(NET_MSG);
+      S.user = data.session?.user || null;
+    }
+    await route();
+  } catch (err) { viewRetry(err); } finally { booting = false; }
 }
 
 if (DEMO) { const b = document.createElement('p'); b.className = 'demobar'; b.textContent = 'デモ版：見本のデータだけで動きます。本番のデータには触れません（ログイン番号 2400001・パスワードは何でも可）。'; document.querySelector('.bar').after(b); }
@@ -1311,10 +1338,9 @@ $('#logout').addEventListener('click', async () => { S.act = null; S.refl = null
     const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm');
     // 社内ツールとログインを分ける（同じ端末でも混ざらないように、保存の名前を変える）
     S.sb = createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { storageKey: 'crossborder-student-auth', persistSession: true, detectSessionInUrl: false } });
-    const { data } = await S.sb.auth.getSession();
-    S.user = data.session?.user || null;
   }
-  await route();
+  window.addEventListener('online', () => { if (S.retry) boot(); });
+  await boot();
   // 電波が戻ったら、送っていない下書きがあることを知らせる
   window.addEventListener('online', async () => { if (!S.me) return; const d = await loadDraft(draftKey()); if (d && draftHasContent(d)) toast('つながりました。送っていない記録があります。「記録する」から送れます。'); });
 })();

@@ -77,12 +77,11 @@ const db = {
       E.materials = new Map(Object.entries(d.materials || {})); return;
     }
     const sb = c.sb;
-    const [p, co] = await Promise.all([sb.from('products').select('*').order('name_ja'), sb.from('companies').select('id,name,prefecture')]);
+    const [p, co, m, i, cp, f] = await Promise.all([sb.from('products').select('*').order('name_ja'), sb.from('companies').select('id,name,prefecture'), sb.from('product_materials').select('product_id,part,material').order('sort_order'),
+      sb.from('ec_items').select('*'), sb.from('ec_copies').select('*').order('created_at', { ascending: false }).limit(500), sb.from('ec_fields').select('*')]);
     if (p.error) throw p.error;
     E.products = p.data || []; E.companies = new Map((co.data || []).map((x) => [x.id, x]));
-    const m = await sb.from('product_materials').select('product_id,part,material').order('sort_order');
     E.materials = new Map(); if (!m.error) for (const r of m.data) { const a = E.materials.get(r.product_id) || []; a.push([r.part, r.material].filter(Boolean).join(' ')); E.materials.set(r.product_id, a); }
-    const [i, cp, f] = await Promise.all([sb.from('ec_items').select('*'), sb.from('ec_copies').select('*').order('created_at', { ascending: false }).limit(500), sb.from('ec_fields').select('*')]);
     // v35 をまだ流していないとき：表が無い
     if (i.error) { E.ready = false; if (!/ec_items|relation|does not exist|schema cache/i.test(i.error.message || '')) throw i.error; return; }
     E.ready = true; E.items = new Map((i.data || []).map((x) => [x.product_id, x])); E.copies = cp.data || []; E.fields = f.data || [];
@@ -359,15 +358,14 @@ export async function show(ctx) {
     root.addEventListener('submit', onSubmit);
     root.addEventListener('change', onChange);
   }
-  try { await db.load(); if (E.ready) await stock.load(E); render(); } catch (err) { root.innerHTML = `<div class="empty">読み込めなかった：${esc(err.message || '')}</div>`; }
+  try { await Promise.all([db.load(), stock.load(E)]); render(); } catch (err) { root.innerHTML = `<div class="empty">読み込めなかった：${esc(err.message || '')}</div>`; }
 }
 
 // ホームから：EC で人が確かめる残り（運営だけ）
 export async function summary(ctx) {
   E.ctx = ctx;
-  await db.load();
+  await Promise.all([db.load(), stock.load(E).catch(() => {})]);
   if (!E.ready) return null;
-  await stock.load(E).catch(() => {});
   const items = [...E.items.values()].filter((i) => E.products.some((p) => p.id === i.product_id));
   return { low: stock.lowCount(), onEc: items.length, toCheck: E.fields.filter((f) => f.state !== '確認済み').length, lines: items.filter((i) => linesFilled(i) < LINES.length).length };
 }

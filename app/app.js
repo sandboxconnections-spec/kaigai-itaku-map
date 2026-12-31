@@ -3,6 +3,7 @@
 
 import { countNew, show as showInbox } from './candidates.js';
 import { parse as parseCand } from './cand_rules.js';
+import { isNetErr, NET_MSG } from './net.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -68,7 +69,7 @@ const api = {
   },
   async members() {
     if (S.demo) return [];
-    const { data } = await S.sb.from('members').select('*').order('name');
+    const { data, error } = await S.sb.from('members').select('*').order('name'); if (isNetErr(error)) throw new Error(NET_MSG);   // 電波が切れただけで「登録がまだ」と見せない
     return data || [];
   },
   async candidates() {
@@ -240,7 +241,7 @@ function mapView() {
   if (S.mv === 'sub' && S.member) import('./subsidies.js').then((m) => m.show(ctxOf())).catch((err) => state('補助金の画面を読み込めなかった：' + (err.message || '')));
 }
 function pick(c) { S.sel = c; render(); }
-function ctxOf() { return { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo', internal: () => !!S.internal, refreshBadge, go: (t) => setTab(t), can: canOpen, caseRows, soonCases, inboxNew: nInbox }; }
+function ctxOf() { return { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo', internal: () => !!S.internal, refreshBadge, badge: () => S.badge, go: (t) => setTab(t), can: canOpen, caseRows, soonCases, inboxNew: nInbox }; }
 // ホーム：締切が30日以内の、検討中・応募予定の自治体案件（国内自治体案件の「締切が近い案件」と同じ決まり）
 function soonCases() {
   return all().filter((c) => ['検討中', '応募予定'].includes(stOf(c)) && c.deadline && daysLeft(c.deadline) >= 0 && daysLeft(c.deadline) <= 30)
@@ -532,16 +533,14 @@ async function refreshPrivate() {
   authUi();
   if (!S.member) { S.cases = []; S.tracking = {}; S.candidates = []; showGate(); return; }
   if (S.internal) {
-    S.cases = await api.cases(S.seedCases);
-    [S.tracking, S.candidates] = await Promise.all([api.tracking(), api.candidates()]);
+    [S.cases, S.tracking, S.candidates] = await Promise.all([api.cases(S.seedCases), api.tracking(), api.candidates()]);
   } else {
     // partner：公募の一覧と、社内の状況・担当だけ（v30）
-    try { S.cases = await api.cases(S.seedCases); S.tracking = await api.trackingShared(); } catch (err) { S.cases = []; S.tracking = {}; state('国内自治体案件を読み込めなかった：' + (err.message || '')); }
+    try { [S.cases, S.tracking] = await Promise.all([api.cases(S.seedCases), api.trackingShared()]); } catch (err) { S.cases = []; S.tracking = {}; state('国内自治体案件を読み込めなかった：' + (err.message || '')); }
     S.candidates = [];
   }
   if (!booted) { buildMap(); form(); booted = true; }
-  setTab(location.hash.slice(1) || 'home');
-  refreshBadge(); askPasswordIfLinkLogin();
+  S.badge = refreshBadge(); setTab(location.hash.slice(1) || 'home'); askPasswordIfLinkLogin();
 }
 
 /* ---------- 起動 ---------- */
@@ -552,21 +551,23 @@ new MutationObserver(() => { for (const c of document.querySelectorAll('.stack t
 
 async function start() {
   try {
-    S.map = await fetch('data/japan.json').then((r) => r.json());
+    const real = CFG.supabaseUrl && CFG.supabaseAnonKey && !DEMO_Q; const map = fetch('data/japan.json').then((r) => r.json());
+    const sbjs = real ? import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm') : null; sbjs?.catch(() => {});   // 地図と同時に読み始める
     S.prefs = PREFS;
-    if (CFG.supabaseUrl && CFG.supabaseAnonKey && !DEMO_Q) {
-      const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm');
+    if (real) {
+      const { createClient } = await sbjs;
       S.sb = createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
-      const { data } = await S.sb.auth.getSession(); S.user = data.session?.user || null;
+      const { data, error } = await S.sb.auth.getSession(); if (!data?.session && isNetErr(error)) throw new Error(NET_MSG); S.user = data.session?.user || null;
       S.sb.auth.onAuthStateChange((_ev, session) => { const u = session?.user || null; if ((u?.id || null) !== (S.user?.id || null)) { S.user = u; refreshPrivate().catch((err) => state(err.message)); } });
     } else {
       S.demo = true; $('#demo').hidden = false;
       if (DEMO_Q) $('#demo').textContent = `デモ版（${DEMO_ROLE === 'partner' ? '日本エージェンシー（partner）の見え方' : 'SandBoxConnections（admin）の見え方'}）。見本のデータだけで動き、本番のデータには触れません。操作した内容はこの端末にだけ残ります。`;
       S.seedCases = await fetch('data/seed.json').then((r) => r.json()).then((d) => d.cases).catch(() => []);
     }
+    S.map = await map;
     await refreshPrivate();
     window.addEventListener('hashchange', () => setTab(location.hash.slice(1)));
-    window.addEventListener('focus', async () => { if (S.demo || !S.internal) return; try { S.cases = await api.cases(); [S.tracking, S.candidates] = await Promise.all([api.tracking(), api.candidates()]); render(); } catch { /* 次の機会に */ } });
+    window.addEventListener('focus', async () => { if (S.demo || !S.internal) return; try { [S.cases, S.tracking, S.candidates] = await Promise.all([api.cases(), api.tracking(), api.candidates()]); render(); } catch { /* 次の機会に */ } });
   } catch (err) {
     $('#viewGate').hidden = false; $('#gateMsg').textContent = 'データを読み込めなかった。ページを開き直してほしい。';
     state(String(err.message || err));

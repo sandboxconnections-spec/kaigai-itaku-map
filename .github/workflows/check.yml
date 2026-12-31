@@ -7,9 +7,9 @@ name: 画面の確認
 on:
   push:
     branches-ignore: [main]
-    paths: ["app/**", "dev-data/**", "scripts/smoke.mjs", "scripts/package*.json", ".github/workflows/check.yml"]
+    paths: ["app/**", "dev-data/**", "scripts/smoke.mjs", "scripts/slow_net.mjs", "scripts/package*.json", ".github/workflows/check.yml"]
   pull_request:
-    paths: ["app/**", "dev-data/**", "scripts/smoke.mjs", "scripts/package*.json", ".github/workflows/check.yml"]
+    paths: ["app/**", "dev-data/**", "scripts/smoke.mjs", "scripts/slow_net.mjs", "scripts/package*.json", ".github/workflows/check.yml"]
   workflow_dispatch:
 
 permissions:
@@ -38,4 +38,7 @@ jobs:
         working-directory: scripts
       - name: デモ版で画面を開く（Chrome は ubuntu に入っているもの）
         run: node smoke.mjs
+        working-directory: scripts
+      - name: 遅い回線・電波が弱いとき（本物の Supabase にはつながない）
+        run: node slow_net.mjs
         working-directory: scripts
