@@ -204,8 +204,13 @@ ol.rform li{margin:6px 0}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 
 /* ログイン */
-.login{max-width:420px;margin:28px auto}
-.login h1{font-size:26px;font-weight:700}
+.login{max-width:420px;margin:0 auto;padding:14px 16px}
+.login h1{font-size:22px;font-weight:700;margin:12px 0 2px}
+.login .note{margin:4px 0;line-height:1.55}
+.login label.f{margin:10px 0 4px}.login input{height:48px;padding:0 13px}
+.login .btn.wide{margin:16px 0 6px}
+/* ログインの画面は下のメニューが無いので、その分の空きを取らない。記録の注意は、ログインしたあとの画面で出す */
+main.in:has(.login){padding-bottom:12px}main.in:has(.login)+.foot{padding-bottom:calc(16px + env(safe-area-inset-bottom))}main.in:has(#fLogin)+.foot p+p{display:none}
 .foot{color:var(--sub);font-size:14px;padding-bottom:calc(110px + env(safe-area-inset-bottom))}
 .mt{display:flex;flex-direction:column}.mt small{font-weight:500;font-size:14px;color:var(--sub)}
 
