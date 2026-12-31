@@ -112,4 +112,4 @@ export function missingOf(d) {
   return m;
 }
 
-export const FIELD_LABEL = { destination: '行き先', trip_date: '日付', cost: '費用の見込み', purpose: '目的（誰に会うか・何を確かめるか）' };
+export const FIELD_LABEL = { destination: '行き先', trip_date: '日付', cost: '費用の見込み', purpose: '目的（誰に会うか・何を確認するか）' };

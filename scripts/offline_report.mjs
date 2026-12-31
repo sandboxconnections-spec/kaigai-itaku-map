@@ -67,7 +67,7 @@ const day = (d = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangko
   const p = await start(); await home(p); await kept(p); await net(p, "off"); await p.goto(URL_S, { waitUntil: "commit" }).catch(() => {});
   ok("電波が無くても、報告の欄が出る", await see(p, /電波が弱いみたいです.*文字で入力する/), await txt(p)); await write(p, "本日は輸入業者への聞き取りです。"); await shot(p, "off-4-write"); await p.click('#repCard [data-rep="send"]');
   ok("残したと出る", await see(p, /このスマホに残しました/, "#repCard"), await txt(p)); const d0 = day();
-  await p.clock.setFixedTime(new Date(Date.now() + 864e5)); await p.goto(URL_S, { waitUntil: "commit" }).catch(() => {}); ok("次の日：きのうの報告として残り、本日の欄は空いている", await see(p, /きのう）の報告 まだ届いていません.*本日の活動報告.*文字で入力する/), await txt(p)); await shot(p, "off-5-nextday");
+  await p.clock.setFixedTime(new Date(Date.now() + 864e5)); await p.goto(URL_S, { waitUntil: "commit" }).catch(() => {}); ok("次の日：きのうの報告として残り、本日の欄は空いている", await see(p, /昨日）の報告 まだ届いていません.*本日の活動報告.*文字で入力する/), await txt(p)); await shot(p, "off-5-nextday");
   await back(p); await p.waitForFunction(() => JSON.parse(localStorage.getItem("stub_rows") || "[]").length > 0, null, { timeout: 9000 }).catch(() => {}); const r = await rows(p); ok("書いた日の報告として届く（書いた時刻つき）", r.length === 1 && r[0].report_date === d0 && r[0].written_at?.slice(0, 4) === d0.slice(0, 4), JSON.stringify(r)); await p.context().close();
 }
 { // 3. 届いたのに、返事だけが返らなかった
@@ -83,7 +83,7 @@ const day = (d = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangko
 { // 5. 「送信」を押していない書きかけ
   const p = await start(); await home(p); await write(p, "書きかけの文です。"); await p.waitForTimeout(800); await home(p); ok("閉じても、書きかけが戻る", (await p.waitForSelector("#repText", { timeout: 5000 }).then((e) => e.inputValue()).catch(() => "")) === "書きかけの文です。");
   await p.clock.setFixedTime(new Date(Date.now() + 864e5)); await home(p); ok("次の日：勝手に送らず、聞く", await see(p, /まだ「送信」を押していない報告/), await txt(p)); await p.waitForTimeout(600); ok("自動では送っていない", (await rows(p)).length === 0);
-  await p.click('[data-rep="qdel"]'); ok("消す前に、もう一度聞く", await see(p, /もう一度押すと消えます/)); await p.click('[data-rep="qsend"]'); await p.waitForTimeout(700); const r = await rows(p); ok("押したら、書いた日の報告として届く", r.length === 1 && r[0].report_date === day() && !!r[0].written_at, JSON.stringify(r)); await p.context().close();
+  await p.click('[data-rep="qdel"]'); ok("消す前に、もう一度聞く", await see(p, /もう一度押すと削除されます/)); await p.click('[data-rep="qsend"]'); await p.waitForTimeout(700); const r = await rows(p); ok("押したら、書いた日の報告として届く", r.length === 1 && r[0].report_date === day() && !!r[0].written_at, JSON.stringify(r)); await p.context().close();
 }
 { // 6. 8日前の分は送らない・録音は送り直しても1つ
   const p = await start(); await home(p); await p.evaluate(async (d) => { const m = await import("./outbox.js"); await m.saveBox("2400001", [{ ...m.makeItem({ day: d, body: "古い報告" }, "st1") }]); }, day(-8)); await home(p);

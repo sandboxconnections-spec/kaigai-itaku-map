@@ -120,8 +120,11 @@ const COMMON = {
   インタビュー: { ask: ['ふだんは、どうしていますか（先に商品の説明をしない）', 'それは、なぜですか', '最近では、いつのことですか'], sum: '答えを全部並べず、「見つかった課題」を1文にし、人数と相手の言葉を1つ添える。' },
   打ち合わせ: { ask: ['取り扱うとしたら、条件は何ですか', '足りないものは何ですか', '次に、だれと何を話せばよいですか'], sum: '取り扱いたい度合い・条件・次の一歩を分けて書く。' },
 };
+const hitOf = (task) => ALL.find((x) => x.topic === task?.topic && x.kind === task?.kind);
+/** 型からそのまま作った課題か（文が型と同じ） */
+export const fromType = (task) => !!hitOf(task);
 export function guideFor(task) {
-  const hit = ALL.find((x) => x.topic === task?.topic && x.kind === task?.kind);
+  const hit = hitOf(task);
   const g = hit || COMMON[task?.kind];
   return g ? { ask: g.ask, sum: g.sum, care: hit ? (hit.care || '') : (asksTrade(task) ? NO_PROMISE : '') } : null;
 }

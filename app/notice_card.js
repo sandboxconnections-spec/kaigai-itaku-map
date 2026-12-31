@@ -5,7 +5,7 @@ const md = (iso) => { if (!iso) return ''; const [, m, d] = String(iso).slice(0,
 export const KIND_ICON = { '採用・インターン': '💼', 'イベント・説明会': '📅', '企業・商品の紹介': '🏢' };
 export function noticeCard(n, { preview = false } = {}) {
   const op = n.payer === '運営'; const who = n.payer === '年間契約' ? '協賛企業' : '参加企業';
-  const link = n.url && /^https:\/\//.test(n.url) ? `<a class="nt-link" href="${esc(n.url)}" target="_blank" rel="noopener noreferrer" data-ntclick="${esc(n.id || '')}"${preview ? ' tabindex="-1"' : ''}>${esc(n.link_label || 'くわしく見る')} ↗</a>` : '';
+  const link = n.url && /^https:\/\//.test(n.url) ? `<a class="nt-link" href="${esc(n.url)}" target="_blank" rel="noopener noreferrer" data-ntclick="${esc(n.id || '')}"${preview ? ' tabindex="-1"' : ''}>${esc(n.link_label || '詳しく見る')} ↗</a>` : '';
   return `<article class="nt-card${op ? ' nt-op' : ''}" aria-label="${esc(n.company)}からのお知らせ${op ? '（運営）' : '（PR）'}"><p class="nt-top">${op ? '<span class="nt-pr">運営</span>' : `<span class="nt-pr">PR</span><span class="nt-who">${who}</span>`}<span class="nt-kind">${KIND_ICON[n.kind] || ''} ${esc(n.kind)}</span></p>
     <p class="nt-co">${esc(n.company)}</p><h3 class="nt-t">${esc(n.title)}</h3>${n.body ? `<p class="nt-b">${esc(n.body).replace(/\n/g, '<br>')}</p>` : ''}
     <p class="nt-foot">${link}${n.ends_on ? `<span class="nt-end">${md(n.ends_on)}まで</span>` : ''}</p></article>`;
