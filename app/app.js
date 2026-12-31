@@ -4,6 +4,8 @@
 import { countNew, show as showInbox } from './candidates.js';
 import { parse as parseCand } from './cand_rules.js';
 import { isNetErr, NET_MSG } from './net.js';
+import { start as startPhone } from './phone.js';
+startPhone();
 
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
