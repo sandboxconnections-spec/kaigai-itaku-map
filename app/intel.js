@@ -14,8 +14,8 @@ import { pickerHtml } from './company_pick.js';
 const $ = (s, r = document) => r.querySelector(s);
 const STATUSES = ['準備中', '契約中', '終了', '取り消し'];
 const FAMILIES = ['海外調査', 'インテリジェンス', '展示会', '商品づくり', 'お知らせ', 'その他'];
-const VIEWS = [['menu', 'メニュー表'], ['contracts', '契約と納品の予定'], ['crisis', '有事対応'], ['report', '概況報告']];
-const I = { ctx: null, view: 'menu', cid: '', menu: [], contracts: [], dels: [], logs: [], reports: [], projects: [], companies: [], records: [], overviews: [], obs: [], ready: true, loaded: false, rid: '', msg: '' };
+const VIEWS = [['contracts', '契約と納品の予定'], ['crisis', '有事対応'], ['report', '概況報告']];
+const I = { ctx: null, tab: 'intel', view: 'contracts', cid: '', menu: [], contracts: [], dels: [], logs: [], reports: [], projects: [], companies: [], records: [], overviews: [], obs: [], ready: true, loaded: false, rid: '', msg: '' };
 const W = () => !!I.ctx?.internal();   // 直せるのは admin だけ
 const T = R.today;
 
@@ -210,10 +210,15 @@ function reportView() {
 function render() {
   const root = $('#inRoot'); if (!root) return;
   if (!I.ready) { root.innerHTML = '<p class="note">データベースの更新（<code>supabase/v27_intel.sql</code>）がまだ流れていない。管理者が流すと使える。</p>'; return; }
+  // 料金表（ほか）と、インテリジェンス（契約と報告）は、同じ部品の別の画面（2026-12-31）
+  const price = I.tab === 'price';
+  $('#inH1').textContent = price ? '料金表' : 'インテリジェンス';
+  $('#inLead').textContent = price ? 'まるごと海外事業部で売っているものと値段。値段はすべて税別。' : '海外と取り引きする企業のための、掛け捨ての保険のようなサービス。契約・納品の予定・有事対応・概況報告を管理する。';
+  if (price) { root.innerHTML = `<p class="note" id="inMsg" role="status">${esc(I.msg)}</p>${menuView()}`; return; }
   root.innerHTML = `${kpis()}
     <nav class="inviews" aria-label="表示の切り替え">${VIEWS.map(([k, l]) => `<button type="button" class="chip" data-inview="${k}" aria-pressed="${I.view === k}">${l}</button>`).join('')}</nav>
     <p class="note" id="inMsg" role="status">${esc(I.msg)}</p>
-    ${I.view === 'menu' ? menuView() : I.view === 'contracts' ? contractsView() : I.view === 'crisis' ? crisisView() : reportView()}`;
+    ${I.view === 'contracts' ? contractsView() : I.view === 'crisis' ? crisisView() : reportView()}`;
   const body = $('#inRepBody'); if ($('#inPrev')) { paper(); let t = 0; body?.addEventListener('input', () => { clearTimeout(t); t = setTimeout(paper, 350); }); }
 }
 
@@ -448,8 +453,15 @@ function wire() {
   });
 }
 
-export async function show(ctx) {
-  I.ctx = ctx; wire();
+/** ホームから：契約の数・期限を過ぎた納品・次の納品までの日数・参加企業ごとの契約の状態 */
+export async function summary(ctx) {
+  I.ctx = ctx; await load(); if (!I.ready) return null;
+  const on = live().filter((c) => c.status === '契約中'), ds = on.flatMap((c) => delsOf(c.id)).filter((d) => !d.done_on), t = T();
+  const next = ds.filter((d) => d.due_on >= t).map((d) => d.due_on).sort()[0];
+  return { on: on.length, late: on.flatMap((c) => R.progress(delsOf(c.id)).late).length, days: next ? Math.round((Date.parse(next) - Date.parse(t)) / 864e5) : null, byProject: new Map(live().map((c) => [c.project_id, c.status])) };
+}
+export async function show(ctx, tab = 'intel') {
+  I.ctx = ctx; I.tab = tab; I.msg = ''; wire();
   const root = $('#inRoot'); if (!I.loaded && root) root.innerHTML = '<p class="note">読み込んでいます…</p>';
   try { await load(); } catch (err) { if (root) root.innerHTML = `<p class="note">読み込めなかった：${esc(err.message)}</p>`; return; }
   render();

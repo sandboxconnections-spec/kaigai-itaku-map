@@ -7,7 +7,7 @@ import { esc } from './worldmap.js';
 import * as stock from './ec_stock.js';
 import * as reader from './ec_read.js';
 import * as ship from './ec_ship.js';
-import { parseSize, parseWeight } from './ship_rules.js';
+import { parseSize, parseWeight, quote } from './ship_rules.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const E = { materials: new Map(), ctx: null, wired: false, view: 'items', pid: '', channel: 'lazada', products: [], companies: new Map(), items: new Map(), copies: [], fields: [], ready: true, opts: null, busy: false, msg: '' };
@@ -398,5 +398,7 @@ export async function summary(ctx) {
   await Promise.all([db.load(), stock.load(E).catch(() => {})]);
   if (!E.ready) return null;
   const items = [...E.items.values()].filter((i) => E.products.some((p) => p.id === i.product_id));
-  return { low: stock.lowCount(), onEc: items.length, toCheck: E.fields.filter((f) => f.state !== '確認済み').length, lines: items.filter((i) => linesFilled(i) < LINES.length).length };
+  const byCompany = {}; for (const i of items) { const c = E.products.find((p) => p.id === i.product_id)?.company_id; if (c) byCompany[c] = (byCompany[c] || 0) + 1; }
+  const loss = items.filter((i) => { const p = E.products.find((x) => x.id === i.product_id), s = ship.specOf(i), q = s && quote(s, 'TH', 1), b = q && (q.best || q.cheapest); const l = b ? ship.leftOf(p.retail_price, stock.wholesaleOf(p.id), b.each) : null; return l != null && l < 0; }).length;   // タイへ1個送るとき
+  return { byCompany, loss, low: stock.lowCount(), onEc: items.length, toCheck: E.fields.filter((f) => f.state !== '確認済み').length, lines: items.filter((i) => linesFilled(i) < LINES.length).length };
 }

@@ -7,7 +7,7 @@ import { assemble, openReport } from './report.js';
 import { openShares } from './shares.js';
 import { monthRow, monthSort, monthText, monthLabel, shiftMonth, recDay } from './monthly.js';
 import { SIDES2, DITEMS, rowOf, sideDone, waiting, finishNote, stateText } from './delivery.js';
-import { curFY, norm, groupByCompany, surveyLabel, pickerHtml } from './company_pick.js';
+import { curFY, firstSurvey, norm, groupByCompany, surveyLabel, pickerHtml } from './company_pick.js';
 import { VENUES, INTEREST, COND, NEXT, CONSENT, cleanMeeting, meetingSummary } from './meeting.js';
 import { hasContact } from './contacts.js';
 import { evaluate, measure, goalLine, ownHighRate, defaultsOf } from './goal.js';
@@ -903,6 +903,14 @@ export async function homeCompanies(ctx) {
   }).sort((a, b) => (b.late ? 1 : 0) - (a.late ? 1 : 0) || (a.next || '9').localeCompare(b.next || '9'));
 }
 export function pick(pid) { P.pend = pid; }
+/** ホームの「1社ごとの進み」と事業のカードのもと：1社1行（見込み客・失注も入る。出すかどうかは business.js が決める） */
+export async function bizRows(ctx) {
+  await ensure(ctx);
+  return groupByCompany(P.projects, P.companies).map((g) => {
+    const roads = g.surveys.map((p) => roadOf(p.id)).filter((r) => r?.fair_name);
+    return { pid: firstSurvey(g).id, name: g.name, cid: g.surveys.map((p) => p.company_id).find(Boolean) || '', pids: g.surveys.map((p) => p.id), stages: g.surveys.map((p) => p.stage), fair: roads.length > 0, applyOn: roads.map((r) => r.apply_on).filter(Boolean).sort()[0] || '', run: g.surveys.some((p) => RUN.includes(p.stage)) };
+  });
+}
 // 業界の概況一覧を国・業界で絞って開く
 function goOv(v) {
   const [c, i] = v.split('|');
