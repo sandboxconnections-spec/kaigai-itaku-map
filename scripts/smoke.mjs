@@ -184,6 +184,20 @@ for (const role of ["admin", "partner"]) {
     if (await page.locator("#ecLeak").count()) problems.push("④ admin › EC：了解があるのに注意が残る");
     await page.click('[data-ecv="fill"]');
     if (!(await page.locator('[data-ec="csv"]').isDisabled())) problems.push("④ admin › EC：確かめる前なのに書き出せる");
+    // EC › 資料から入れる（v52）：見本の資料 → 読み取り → もう入っている欄は印なし → 保存 → 送料の目安・アリババの項目
+    { page.here = "④ admin › EC › 資料から入れる"; const ng = (m) => problems.push(`${page.here}：${m}`);
+      await page.click('[data-ecv="read"]'); await page.click('[data-er="demo"]'); await page.click('[data-er="read"]'); await settle(page, 1300); opened++;
+      if ((await page.locator(".erCard").count()) !== 2) ng("見つかった商品が2つでない");
+      const on = (i, k) => page.locator(`.erCard[data-i="${i}"] .erItem[data-key="${k}"] .erOn input`).isChecked();
+      if (!(await on(0, "size")) || (await on(1, "size")) || (await on(1, "lead_time")) || (await on(1, "wholesale"))) ng("印の付き方が違う（もう入っている欄・元のことばが無いもの・掛け率には付けない）");
+      await page.click('.erCard[data-i="0"] [data-er="save"]'); await settle(page, 2600);
+      if (!/12項目を入れた/.test(await page.locator(".erDone").innerText().catch(() => ""))) ng("保存の知らせが違う");
+      page.here = "④ admin › EC › 送料の目安"; await page.click('.erDone [data-ecv="ship"]'); await settle(page, 400); opened++;
+      if (!/1,220円/.test(await page.locator("#esOut .kpis").innerText())) ng("箸置き1個のタイ行きが 1,220円でない");
+      await page.selectOption("#esTo", "TW"); if (!/1,160円/.test(await page.locator("#esOut .kpis").innerText())) ng("台湾行きが 1,160円でない");
+      page.here = "④ admin › EC › 記入代行（アリババ）"; await page.click('[data-ecv="fill"]'); await page.click('[data-ecch="alibaba"]'); await settle(page, 300); opened++;
+      if ((await page.locator(".ecFill tbody tr").count()) !== 18) ng("アリババの出品項目が18行でない"); if ((await page.inputValue('[data-fv="moq"]')) !== "20個から") ng("最低の注文数が入っていない");
+      await page.click('[data-ecch="lazada"]'); await page.click('[data-ecv="items"]'); await page.selectOption("#ecPid", "pe1"); await settle(page, 300); }
     // EC › 在庫（v40）：一覧 → まとめて直す → 入荷・出荷 → 棚卸 → 履歴 → 足す
     { page.here = "④ admin › EC › 在庫"; const ng = (m) => problems.push(`${page.here}：${m}`); const Q = (id) => page.locator(`#esList tr[data-id="${id}"] [data-ef="qty"]`); const msg = () => page.locator("#esMsg").innerText();
       await page.click('[data-ecv="stock"]'); await settle(page, 400); opened++; await shot(page, "ec-stock");
@@ -200,7 +214,7 @@ for (const role of ["admin", "partner"]) {
       await page.fill("#esScan", "999"); await page.press("#esScan", "Enter"); if (!/商品が無い/.test(await msg())) ng("知らないバーコードを知らせない");
       await page.click('[data-essub="count"]'); opened++; await page.locator('[data-nid="es1"] [data-cc]').fill("3"); await page.locator('[data-nid="es4"] [data-cc]').fill("12"); await shot(page, "ec-stock-count"); await page.click('[data-es="count"]'); await settle(page, 300); if (!/2種類の棚卸.*1種類/.test(await msg())) ng("棚卸を確定できない");
       await page.click('[data-essub="list"]'); if ((await Q("es1").inputValue()) !== "3") ng("棚卸の数が一覧に出ない");
-      await page.locator('.esMiss [data-es="add"]').first().click(); await settle(page, 200); await page.fill("#sfQ", "8"); await page.click('#esF [type="submit"]'); await settle(page, 300); if ((await page.locator(".esT tbody tr").count()) !== 5 || (await page.locator(".esMiss").count())) ng("在庫に足せない");
+      await page.locator('.esMiss [data-es="add"]').first().click(); await settle(page, 200); await page.fill("#sfQ", "8"); await page.click('#esF [type="submit"]'); await settle(page, 300); if ((await page.locator(".esT tbody tr").count()) !== 5 || (await page.locator('.esMiss [data-es="add"]').count()) !== 1) ng("在庫に足せない（資料から入れた箸置きだけが残るはず）");
       const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); for (const v of ["list", "flow", "count"]) { await page.click(`[data-essub="${v}"]`); await settle(page, 200); const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 1) ng(`スマホの幅で横にはみ出す（${v}・${over}px）`); if (await page.$$eval("#ecRoot .esT input, #ecRoot .esT button", (els) => els.some((x) => x.getBoundingClientRect().right > innerWidth))) ng(`スマホで欄が画面の外に出る（${v}）`); if (process.env.SHOT_DIR) await page.locator("#ecRoot").screenshot({ path: join(process.env.SHOT_DIR, `ec-stock-sp-${v}.png`) }); } await page.setViewportSize(vp); await page.click('[data-essub="list"]'); }
     // 長い画面を分けた所：切り替えを全部押し、1つだけ出ることと、打ちかけの文字が残ることを見る
     // 調査の型（v36）：最初の確認 → すすめる型 → 確認事項 → 型の計画 → 保存 → 調査の記録

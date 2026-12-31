@@ -235,6 +235,15 @@ SQL Editor で `supabase/v2_members_only.sql` → `supabase/fairs_seed.sql` → 
 - 表は `fair_roads`（調査ごとに1行・日付だけ・メモの欄は作らない）。見える・直せるのは運営と日本エージェンシー。表が無いあいだは欄が出ない
 - 流す手順：`v50_prod_status.sql` → `v50_fair_roads.sql` → `v50_prod_status.sql` → 画面。試験：`node supabase/checks/road_check.mjs`（14本）・`v50_check.sql`（手元の DB だけ・16項目）
 
+## EC：資料から入れる・送料の目安・アリババの出品項目（v52・2026-12-31）
+- **資料から入れる**：写真（8枚）・PDF（3つ・合わせて8MB）・ヒアリングの文字起こし（3つ・6万字。Word・txt・vtt・srt・貼り付け）をまとめて AI が読み、商品・5行・大きさ・仕入れ値・出品項目の下書きまで入れる。画面は `app/ec_read.js`、文字の取り出しは `app/ec_files.js`、AI は `ocr-extract` の mode `ec_read`（`ecread.ts`。**Edge Function のファイルが4つになった**：index.ts・handler.ts・subsidy.ts・ecread.ts）
+- 決まり：書いてあることだけを、資料の番号・ページ・元のことば付きで出す。文字起こしは、元のことばが本当にあるかを関数が確かめる。もう入っている欄・元のことばが無いもの・掛け率には、はじめから印を付けない。資料はどこにも残さない。電話・メールは AI に渡す前と返す前に消す
+- **AI に渡してよいもの**：作り手から預かった資料は、読み取りのためだけに AI へ送ってよい。文言づくり（ec_copy・ec_fill）には、今までどおり、了解の印があるときだけ名前・作り方を渡す。仕入れ値はどの文言づくりにも渡さない
+- **送料の目安**：`app/ship_rules.js` だけに料金と計算を書く（日本郵便の2027年2月1日からの公式の表。第1・第2地帯だけ）。料金が変わったら、表・`RATE_FROM`・`CHECKED` と試験の数字を直す。荷造りの見込みは片側2cm・商品の重さの2割（100g以上）。FedEx などは料金が契約で違うので、請求重量だけを出す
+- **アリババ**：項目は18（`EC_ALI_KEYS`・`ALI_KEYS`・v52 の check の3か所で同じ）。最低の注文数・出荷までの日数・値段は「推測」まで
+- 流す手順（中村さんが承認してから）：`checks/v52_prod_status.sql` → `v52_ec_read.sql` → `checks/v52_prod_status.sql` → Edge Function `ocr-extract`（`ecread.ts` を足し、`handler.ts` を貼り替え）→ 画面。前の画面は、DB と関数が新しくなってもそのまま動く
+- 試験：`node supabase/checks/ec_read_check.mjs`・`node supabase/checks/ship_rules_check.mjs`・`node --experimental-transform-types supabase/checks/ocr_ecread_check.ts`・`v52_check.sql`（手元の DB で11項目）・`scripts/smoke.mjs`
+
 ## 電波が無い所での活動報告（v51・2026-12-31）
 
 - 学生アプリの「本日の活動報告」は、送り終わるまでスマホの中に残る（文・録音とも）。電波が戻ると、アプリを開いている間に自動で送る。閉じていたときは、次に開いたとき。**アプリを閉じたままでは送れない**
