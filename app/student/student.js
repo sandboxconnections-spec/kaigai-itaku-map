@@ -303,10 +303,12 @@ function viewLogin(message = '') {
    </form>
    <p class="note">パスワードを忘れたときは、留学アプリのチャットで、運営にご連絡ください。初期化します。</p>
   </section>`;
+  setTimeout(() => { const n = $('#lNo'); if (n?.value.includes('@') && document.activeElement !== n) { n.value = ''; $('#lPw').value = ''; } }, 700);
   $('#fLogin').addEventListener('submit', async (e) => {
     e.preventDefault();
     const no = $('#lNo').value.normalize('NFKC').trim(), pw = $('#lPw').value;
     $('#lMsg').textContent = '';
+    if (no.includes('@')) { $('#lMsg').textContent = 'メールアドレスではなく、運営から受け取ったログイン番号（数字）を入力してください。'; return; }   // 社内ツールと同じ場所にあるので、ブラウザが社内ツールのメールを自動で入れることがある（受付表 No.67）
     try { S.user = await api.signIn(no, pw); await route(); } catch (err) { $('#lMsg').textContent = say(err.message); }
   });
 }
