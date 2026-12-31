@@ -51,7 +51,8 @@ input,select,textarea{font:inherit;font-size:17px;color:var(--ink);background:va
 .selhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:10px;border-top:1px solid var(--edge);padding-top:10px}
 .selhead h3{margin:0;font-size:24px;font-weight:700}
 .selhead span{font-size:16px;color:var(--sub);white-space:nowrap}
-.list{overflow:auto;display:grid;gap:10px;padding-right:4px}
+.list{overflow:hidden auto;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding-right:4px}
+.list>*{min-width:0;overflow-wrap:anywhere}.phone-more{display:none}
 .case{background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px}
 .case.hi{border:2px solid var(--acc);box-shadow:0 1px 3px var(--shadow)}
 .case .org{font-size:15.5px;color:var(--sub)}
@@ -993,6 +994,19 @@ details.nudge,.guide5{padding:6px 18px}details.nudge[open]>div{padding:4px 0 12p
  .linkish,.steps5 .cnt,.extLinks a{min-height:44px}.steps5 .cnt{min-width:44px}
  input[type=checkbox],input[type=radio]{min-width:22px;min-height:22px}
  button.x{min-width:44px;min-height:44px;font-size:20px}
+ /* 一覧は、箱の中だけで動かさない（横にずれる・中村さん 12/31）。はじめの10件を出し、残りは「さらに見る」（phone.js） */
+ .panel{padding:12px}
+ .list{max-height:none;overflow:visible;padding-right:0}
+ .list>[data-more]{display:none}
+ .phone-more{display:block;width:100%}
+ .case .row{flex-wrap:wrap;gap:8px}
+ .edit summary{min-height:44px!important;padding:8px 0}
+ /* 5つの段階・見込み客の4つの列は、縦に並べる */
+ .steps5{display:grid;grid-template-columns:minmax(0,1fr);overflow:visible;padding:0}
+ .steps5 li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;width:auto;min-width:0;flex:none;padding:8px 12px;border-top-width:5px}
+ .steps5 li>*{grid-column:1}.steps5 li>.cnt{grid-column:2;grid-row:1/span 4;align-self:center}
+ .steps5 li:not(:last-child)::after{content:none}
+ .kanban{grid-template-columns:minmax(0,1fr);overflow:visible;padding:0}.kanban>*{min-height:0}
  /* 横に長い表は、1行を1枚のカードに（phone.js が列の名前を data-l に入れる） */
  .tscroll:has(>.pcards){overflow:visible}
  .tscroll>table.pcards{min-width:0;border:0;background:none}
