@@ -806,7 +806,7 @@ async function paintSubs(p) {
   try {
     const [s, m] = await Promise.all([import('./subsidies.js'), import('./subsidy_match.js')]); const rows = await s.allRows(P.ctx); if (FM.pid !== p.id || !$('#sbWrap')) return; if (!rows) { w.hidden = true; return; }
     const c = compOf(p), b = profOf(c?.id)?.body || {}; const f = m.companyFacts({ place: b.place || c?.address || '', pref: c?.prefecture || '', staff: b.staff || '' }); const r = roadOf(p.id); const goal = r?.fair_name && r.apply_on ? { name: fairLabel(r), apply: r.apply_on } : null;
-    const list = m.matchSubsidies(rows, f, today(), goal); SB.pref = f.pref; SB.text = m.subsText(groupOf(p).name, list, goal); $('#sbHost').innerHTML = m.subsHtml(list, f, { total: rows.filter((x) => x.state !== '対象外').length, goal, canCopy: !!SB.text }); w.hidden = false;
+    const list = m.matchSubsidies(rows, f, today(), goal); SB.pref = f.pref; SB.text = m.subsText(groupOf(p).name, list, goal); $('#sbHost').innerHTML = m.subsHtml(list, f, { total: rows.filter((x) => x.state !== '対象外').length, goal, canCopy: !!SB.text, out: m.leftOut(rows, f, today(), goal) }); w.hidden = false;
   } catch (e) { if (FM.pid === p.id && $('#sbWrap')) { w.hidden = false; $('#sbHost').textContent = '補助金を読み込めなかった：' + (e.message || ''); } }
 }
 // 出展までの逆算の予定（v50）。計算と画面は road.js
