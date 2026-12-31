@@ -16,7 +16,7 @@ a{color:var(--pri)}
 .bar{background:rgba(255,255,255,.92);backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20;padding-top:env(safe-area-inset-top)}
 .bar .in{display:flex;align-items:center;gap:10px;min-height:52px}
 .name{margin:0;font-weight:700;font-size:19px;letter-spacing:.01em;display:flex;align-items:center;gap:8px}
-.name::before{content:"";width:26px;height:26px;border-radius:8px;background:var(--pri);box-shadow:var(--shadow)}
+.name::before{content:"";width:26px;height:26px;border-radius:8px;background:url(../img/student-192.png) center/cover;box-shadow:var(--shadow)}
 .name span{font-weight:700;font-size:15px;color:var(--sub)}
 .who{margin:0 0 0 auto;font-size:15px;color:var(--sub)}
 .link{background:none;border:0;color:var(--sub);text-decoration:underline;font:inherit;font-size:15px;cursor:pointer;padding:10px 0}

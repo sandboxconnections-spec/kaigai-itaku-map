@@ -3,7 +3,7 @@
 // 紙1枚の版は starter-a4.html（中身をそろえる）
 import { borderkun } from './borderkun.js';
 
-const INK = '#27313A', BLUE = '#2F6B7E', RED = '#A93440', SKY = '#9CC3CD';
+const INK = '#27313A', BLUE = '#2F6B7E', RED = '#A93440';
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---- スマホの画面の絵（線は INK・強調は赤い丸） ----
@@ -11,7 +11,7 @@ const phone = (inner, label) => `<svg viewBox="0 0 160 260" class="sg-phone" rol
   <rect x="6" y="4" width="148" height="252" rx="22" fill="#fff" stroke="${INK}" stroke-width="5"/>
   <rect x="60" y="12" width="40" height="8" rx="4" fill="${INK}"/>${inner}</svg>`;
 const ring = (x, y, r = 16) => `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${RED}" stroke-width="4" class="sg-ring"/>`;
-const cbIcon = (x, y, s = 30) => `<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="${s * 0.24}" fill="${SKY}"/><path d="M${x + s * .3} ${y + s * .52}h${s * .4}M${x + s * .5} ${y + s * .32}v${s * .4}" stroke="#fff" stroke-width="${s * .1}" stroke-linecap="round"/>`;
+const cbIcon = (x, y, s = 30) => `<image href="../img/student-180.png" x="${x}" y="${y}" width="${s}" height="${s}" style="clip-path:inset(0 round ${s * 0.24}px)"/>`;   // 調査アプリのアイコン（ボーダーくん）
 const lines = (y, n = 3) => Array.from({ length: n }, (_, i) => `<rect x="22" y="${y + i * 14}" width="${i === n - 1 ? 70 : 116}" height="7" rx="3.5" fill="#E3E7EF"/>`).join('');
 const btn = (x, y, w, text, on) => `<rect x="${x}" y="${y}" width="${w}" height="24" rx="12" fill="${on ? BLUE : '#fff'}" stroke="${on ? BLUE : INK}" stroke-width="2.5"/><text x="${x + w / 2}" y="${y + 16.5}" font-size="11" font-weight="700" text-anchor="middle" fill="${on ? '#fff' : INK}">${esc(text)}</text>`;
 
