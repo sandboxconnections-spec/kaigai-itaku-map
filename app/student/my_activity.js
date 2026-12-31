@@ -17,7 +17,7 @@ export const SERIES = [['インタビュー', '#2F6B7E'], ['店頭調査', '#7FA
 export const REFL = [
   ['situation', '状況', 400, 'どこで・何のために・どんな立場で活動したか', '例：タイ・バンコクで、日本の食品メーカーの海外進出に向けた市場調査を3週間行った'],
   ['task', '課題', 400, '何が難しかったか・何を目指したか', '例：現地の消費者の本音を、タイ語が話せない中で集める必要があった'],
-  ['action', '行動', 600, '自分で考えて工夫したこと（いちばん大事）', '例：タイ語の質問票を作り、スーパーの前で1日20人に声をかけた。断られた理由を毎晩見直して聞き方を変えた'],
+  ['action', '行動', 600, '自分で考えて工夫したこと（一番大事）', '例：タイ語の質問票を作り、スーパーの前で1日20人に声をかけた。断られた理由を毎晩見直して聞き方を変えた'],
   ['result', '結果', 400, '数字と、学んだこと', '例：3週間で聞き取り60人・値札40枚を集め、報告書の「消費者の評価」を埋めた。相手に合わせて伝え方を変える大切さを学んだ'],
 ];
 
@@ -133,7 +133,7 @@ export function activityHtml(a, log, refl) {
     <h3 class="mh">表3　身についたこと</h3><table class="mtable"><tbody>${sk.map(([s, why]) => `<tr><th>${esc(s)}</th><td>${esc(why)}</td></tr>`).join('') || '<tr><td>活動すると、ここに増えていきます</td></tr>'}</tbody></table>
     <p class="mlabel">担当した企業の業種（${n0(a.companies)}社・企業名は載せません）</p><p>${(a.industries || []).map((x) => `<span class="chip2">${esc(x)}</span>`).join(' ') || '—'}</p></section>
   <section class="card" aria-label="活動の記録"><h2>活動の記録（箇条書き・${days.filter((d) => d.items.length).length}日分）</h2>
-    <p class="note">日ごとに、何をしたかを言葉にしました。調べたテーマは報告書の項目の名前で、企業名・商品名・調べた結果は入れていません。</p>
+    <p class="note">日ごとに、何をしたかを言葉にしました。調べたテーマは報告書の項目の名前で、企業名・商品名・調べた結果は含めていません。</p>
     ${logHtml(days) || '<p class="note">まだ記録がありません。</p>'}</section>
   <section class="card" aria-label="自分の振り返り"><h2>自分の振り返り（就活のガクチカの形）</h2>
     <p class="note">状況 → 課題 → 行動 → 結果 の順に、自分の言葉で書きます。<b>企業名や調査の中身（分かったこと・価格）は書かない</b>でください（企業から預かった情報のため）。ここに書いた文は、運営にも見えません。</p>
@@ -144,7 +144,7 @@ export function activityHtml(a, log, refl) {
     <p class="note">図・表・箇条書き・振り返りを、そのまま使える形で書き出します。誰に見せるか、どの AI に渡すかは自分で決めてください。</p>
     <div class="mexp"><button type="button" class="btn primary" data-myai>AIに渡す文をコピー</button><button type="button" class="btn" data-mymd>AIに渡す文をファイルで保存（.md）</button>
       <button type="button" class="btn" data-myprint>A4で開く（印刷・PDF）</button><button type="button" class="btn" data-mycopy>ESに貼る文をコピー</button></div>
-    <p class="note">「AIに渡す文」は、活動のまとめ・表・箇条書き・振り返りに、ES を書いてもらうためのお願いの文を付けたものです。AI が書いた文は、必ず自分の言葉に直してから使ってください。</p></section>`;
+    <p class="note">「AIに渡す文」は、活動のまとめ・表・箇条書き・振り返りに、ES を書いてもらうためのお願いの文を付けたものです。AI が書いた文は、必ず自分の言葉に書き換えてから使ってください。</p></section>`;
 }
 
 // ---- 書き出し ----
@@ -157,7 +157,7 @@ export function aiMarkdown(a, log, refl, name) {
   const days = byDay(log); const weeks = byWeek(days); const sk = skills(a, log); const asg = log?.assignments || [];
   const L = [];
   L.push('以下は、私が大学のプログラムで取り組んだ海外市場調査の活動記録です。この記録だけをもとに、就職活動のエントリーシートの「学生時代に力を入れたこと」を400字で書いてください。',
-    '- 書いていない出来事や数字を足さないでください', '- 状況→課題→行動→結果の順で、行動（自分の工夫）をいちばん詳しく', '- 企業名・商品名・調査の結果は書かないでください（守秘のため記録にも入れていません）', '');
+    '- 書いていない出来事や数字を足さないでください', '- 状況→課題→行動→結果の順で、行動（自分の工夫）を一番詳しく', '- 企業名・商品名・調査の結果は書かないでください（守秘のため記録にも含めていません）', '');
   L.push(`# ${name ? name + 'の' : ''}海外市場調査の活動記録`, '', '## まとめ', summaryText(a), '');
   L.push('## 活動の数字', '| 項目 | 数 |', '|:--|--:|', `| 活動した日 | ${n0(a.active_days)}日 |`,
     ...KINDS.map((k) => `| ${k}の記録 | ${n0(a.records?.[k]?.all)}件（運営が確認 ${n0(a.records?.[k]?.ok)}件） |`),
@@ -198,7 +198,7 @@ export function openPortfolio(a, log, refl, name) {
       <p><b>担当した企業の業種（${n0(a.companies)}社）</b>　${(a.industries || []).map(esc).join('・') || '—'}</p></div></div>
     <h2>活動の記録（日ごと）</h2><div class="log">${days.filter((d) => d.items.length).map((d) => `<div><p>${md(d.d)}（${wd(d.d)}）</p><ul>${d.items.map((it) => `<li>${esc(sentence(it))}</li>`).join('')}</ul></div>`).join('') || '<p class="muted">—</p>'}</div>
     <h2>自分の振り返り</h2><table>${rows}</table>
-    <p class="foot">数字と活動の記録は、調査アプリ「CrossBorder for Student」の記録から自動で集めたものです（「確認」は運営が内容を確かめた件数）。企業名・商品名・調査の結果は、企業から預かった情報のため載せていません。作成日 ${esc(jd(new Date().toISOString()))}</p>
+    <p class="foot">数字と活動の記録は、調査アプリ「CrossBorder for Student」の記録から自動で集めたものです（「確認」は運営が内容を確認した件数）。企業名・商品名・調査の結果は、企業から預かった情報のため載せていません。作成日 ${esc(jd(new Date().toISOString()))}</p>
   </div></body></html>`);
   w.document.close(); return true;
 }

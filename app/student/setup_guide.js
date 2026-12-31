@@ -58,28 +58,28 @@ const PIC = {
 
 // ---- ページ ----
 const COMMON_END = [
-  { pic: 'card', mood: 'happy', t: '課題が届いたら', b: ['通知を押すか、アプリを開く', 'ホームの<b>「運営からの課題」</b>で期限と内容を見る', '<b>「この課題で記録する」</b>から写真・録音・メモを入れる'] },
+  { pic: 'card', mood: 'happy', t: '課題が届いたら', b: ['通知を押すか、アプリを開く', 'ホームの<b>「運営からの課題」</b>で期限と内容を確認する', '<b>「この課題で記録する」</b>から写真・録音・メモを追加する'] },
 ];
 export const GUIDE = {
   ios: [
-    { pic: 'bell', mood: 'happy', t: 'なぜ設定するの？', b: ['運営から「いつまでに・何を調べるか」の課題が届きます', '通知が出れば、現地で見逃しません', '通知の文は<b>「運営から新しい課題が届きました」だけ</b>。企業名は出ません'] },
+    { pic: 'bell', mood: 'happy', t: 'なぜ設定するの？', b: ['運営から「いつまでに・何を調べるか」の課題が届きます', '通知が出れば、現地で見逃しません', '通知の文は<b>「運営から新しい課題が届きました」だけ</b>。企業名は表示されません'] },
     { pic: 'safari', mood: 'normal', t: '1. Safari の共有ボタン', b: ['<b>Safari</b> でアプリを開く', '画面の下の<b>共有ボタン</b>（四角から上向きの矢印）を押す'] },
     { pic: 'share', mood: 'normal', t: '2.「ホーム画面に追加」', b: ['一覧を下に動かして<b>「ホーム画面に追加」</b>を押す'] },
     { pic: 'add', mood: 'normal', t: '3. 右上の「追加」', b: ['名前は CB Student のままで<b>「追加」</b>'] },
     { pic: 'home', mood: 'think', t: '4. アイコンから開く', b: ['ホーム画面の <b>CB Student</b> のアイコンから開く', '<b>ここが大事</b>：iPhone は、アイコンから開いたアプリでないと通知が届きません'] },
     { pic: 'login', mood: 'normal', t: '5. もう一度ログイン', b: ['アイコンから開いたアプリは Safari と別の扱いなので、<b>もう一度ログイン</b>します'] },
-    { pic: 'allow', mood: 'happy', t: '6. 通知を許可', b: ['ホームの「はじめの設定」で<b>「通知を許可する」</b>', '確認で<b>「許可」</b>（「許可しない」を押さない）'] },
+    { pic: 'allow', mood: 'happy', t: '6. 通知を許可', b: ['ホームの「初めの設定」で<b>「通知を許可する」</b>', '確認で<b>「許可」</b>（「許可しない」を押さない）'] },
     ...COMMON_END,
-    { pic: 'settings', mood: 'think', t: '困ったとき', b: ['「許可しない」を押した → <b>設定 → 通知 → CB Student →「通知を許可」をオン</b>', '「通知を許可する」が出ない → Safari のまま。アイコンから開き直す', 'iOS 16.4 以降が必要（設定 → 一般 → 情報）'] },
+    { pic: 'settings', mood: 'think', t: '困ったとき', b: ['「許可しない」を押した → <b>設定 → 通知 → CB Student →「通知を許可」をオン</b>', '「通知を許可する」が表示されない → Safari のまま。アイコンから開き直す', 'iOS 16.4 以降が必要（設定 → 一般 → 情報）'] },
   ],
   android: [
-    { pic: 'bell', mood: 'happy', t: 'なぜ設定するの？', b: ['運営から「いつまでに・何を調べるか」の課題が届きます', '通知が出れば、現地で見逃しません', '通知の文は<b>「運営から新しい課題が届きました」だけ</b>。企業名は出ません'] },
+    { pic: 'bell', mood: 'happy', t: 'なぜ設定するの？', b: ['運営から「いつまでに・何を調べるか」の課題が届きます', '通知が出れば、現地で見逃しません', '通知の文は<b>「運営から新しい課題が届きました」だけ</b>。企業名は表示されません'] },
     { pic: 'chrome', mood: 'normal', t: '1. Chrome の︙', b: ['<b>Chrome</b> でアプリを開く', '右上の<b>︙</b>を押す'] },
     { pic: 'menu', mood: 'normal', t: '2.「ホーム画面に追加」', b: ['<b>「ホーム画面に追加」</b>（または「アプリをインストール」）を押す', 'アプリの中に「ホーム画面に追加する」ボタンが出たら、それでも同じ'] },
     { pic: 'home', mood: 'normal', t: '3. アイコンから開く', b: ['ホーム画面の <b>CB Student</b> のアイコンから開く'] },
-    { pic: 'allow', mood: 'happy', t: '4. 通知を許可', b: ['ホームの「はじめの設定」で<b>「通知を許可する」</b>', '確認で<b>「許可」</b>（「許可しない」を押さない）'] },
+    { pic: 'allow', mood: 'happy', t: '4. 通知を許可', b: ['ホームの「初めの設定」で<b>「通知を許可する」</b>', '確認で<b>「許可」</b>（「許可しない」を押さない）'] },
     ...COMMON_END,
-    { pic: 'siteset', mood: 'think', t: '困ったとき', b: ['「許可しない」を押した → <b>Chrome の︙ → 設定 → サイトの設定 → 通知</b>で許可', '通知が出ない → おやすみモード・省電力モードを確かめる'] },
+    { pic: 'siteset', mood: 'think', t: '困ったとき', b: ['「許可しない」を押した → <b>Chrome の︙ → 設定 → サイトの設定 → 通知</b>で許可', '通知が表示されない → おやすみモード・省電力モードを確認する'] },
   ],
 };
 
@@ -88,7 +88,7 @@ const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.p
 // 開く：画面いっぱいの dialog。← → とスワイプ、点で進み具合。at に絵の名前（例 'safari'）を渡すと、そのページから始める
 export function openSetupGuide({ os, at } = {}) {
   let d = document.getElementById('setupGuide');
-  if (!d) { d = document.createElement('dialog'); d.id = 'setupGuide'; d.className = 'sguide'; d.setAttribute('aria-label', 'はじめの設定ガイド'); document.body.appendChild(d); }
+  if (!d) { d = document.createElement('dialog'); d.id = 'setupGuide'; d.className = 'sguide'; d.setAttribute('aria-label', '初めの設定ガイド'); document.body.appendChild(d); }
   const o = os || (isIOS() ? 'ios' : 'android');
   d._st = { os: o, i: at ? Math.max(0, GUIDE[o].findIndex((p) => p.pic === at)) : 0 };
   const paint = () => {
@@ -99,7 +99,7 @@ export function openSetupGuide({ os, at } = {}) {
       <h2 class="sg-t">${p.t}</h2><ul class="sg-b">${p.b.map((x) => `<li>${x}</li>`).join('')}</ul>
       <div class="sg-dots" aria-label="${st.i + 1}／${pages.length}">${pages.map((_, k) => `<i class="${k === st.i ? 'on' : ''}"></i>`).join('')}</div>
       <div class="sg-nav"><button type="button" class="btn" data-prev${st.i ? '' : ' disabled'}>もどる</button>
-        ${last ? '<button type="button" class="btn primary" data-close>わかった</button>' : '<button type="button" class="btn primary" data-next>つぎへ</button>'}</div>`;
+        ${last ? '<button type="button" class="btn primary" data-close>分かった</button>' : '<button type="button" class="btn primary" data-next>つぎへ</button>'}</div>`;
   };
   d._paint = paint; paint();
   if (!d.open) d.showModal();

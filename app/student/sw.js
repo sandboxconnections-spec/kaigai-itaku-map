@@ -6,7 +6,7 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
 // 届くのは種類だけ（中身なし＝課題）。report：きょうの報告がまだ／gap：2日以上続けて報告がない
 const KINDS = {
-  task: { body: '運営から新しい課題が届きました。アプリを開いて確かめてください。', tag: 'crossborder-assignment', url: './#tasks' },
+  task: { body: '運営から新しい課題が届きました。アプリを開いて確認してください。', tag: 'crossborder-assignment', url: './#tasks' },
   report: { body: '本日の活動報告がまだです。1分ほどで終わります。お休みの日は「本日は休み」を押すだけです。', tag: 'crossborder-report', url: './#report' },
   gap: { body: '活動報告がしばらく届いていません。お変わりないでしょうか。お休みの日も「本日は休み」を送ってください。', tag: 'crossborder-report', url: './#report' },
 };

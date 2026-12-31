@@ -49,7 +49,7 @@ export function cleanMail(text) {
 // 資料・見本の写真の記録に付ける印（学生と運営の一覧で、写真の記録だと分かるように）
 export const MATERIAL_MARK = '【資料・見本の写真】';
 
-export const AI_NOTE = '【AIとの会話の記録】AIの回答は出典にしません。確かめられたものだけを「事実」とし、ほかは「不明」として扱います。';
+export const AI_NOTE = '【AIとの会話の記録】AIの回答は出典にしません。確認できたものだけを「事実」とし、他は「不明」として扱います。';
 
 // 振り分けた結果を、保存する行の形にする（写真は別。ocr-extract の結果から作る）
 export function toResearchRecord(kind, { text = '', transcript = '', respondent = '', taskKind = '', meeting = null }) {

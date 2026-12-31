@@ -15,8 +15,9 @@ import { noticeCard, NOTICE_CSS } from '../notice_card.js';
 import { VENUES, INTEREST, INTEREST_HINT, COND, NEXT, CONSENT, hasMeeting } from '../meeting.js';
 import { willMask } from '../contacts.js';
 import { isNetErr, NET_MSG } from '../net.js';
+import { say } from './words.js';
 import { after, canAuto, clearMe, clearTyping, daysBetween, KEEP_DAYS, loadBox, loadMe, loadTyping, makeItem, putItem, sameReport, saveBox, saveMe, saveTyping } from './outbox.js';
-import { guideFor, TALK_RULES, STUDENT_TEXT_OK } from '../mkt_types.js';
+import { fromType, guideFor, TALK_RULES, STUDENT_TEXT_OK } from '../mkt_types.js';
 import { saveDraft, loadDraft, clearDraft, draftHasContent } from './draft.js';
 const CFG = window.APP_CONFIG || {};
 // ?demo を付けると、本番の設定があっても見本のデータだけで動く（本番のデータには触れない）
@@ -43,7 +44,7 @@ const demo = {
   projects: [{ project_id: 'pjD1', client_name: 'サンプル醸造（架空）', product_name: '米麹みそ', country: 'タイ', city: 'バンコク' }],
   deadlines: [{ id: 'sd1', title: '中間報告', due_on: addDays(12) }, { id: 'sd2', title: '調査報告書', due_on: addDays(38) }],
   materials: [
-    { id: 'lm1', country: 'タイ', title: 'タイの基礎情報（国・地域別に見る）', source: 'ジェトロ', url: 'https://www.jetro.go.jp/world/asia/th/', summary: '人口・経済の規模、日本からの輸出の主な品目、規制の入口を確かめてください。' },
+    { id: 'lm1', country: 'タイ', title: 'タイの基礎情報（国・地域別に見る）', source: 'ジェトロ', url: 'https://www.jetro.go.jp/world/asia/th/', summary: '人口・経済の規模、日本からの輸出の主な品目、規制の入口を確認してください。' },
   ],
   subs: [],
   tasks: [
@@ -62,7 +63,7 @@ const demo = {
   reflection: { situation: '', task: '', action: '', result: '' },
   notices: [{ id: 'ntD1', payer: '参加企業', kind: '採用・インターン', company: 'サンプル食品株式会社（架空）', title: '春の海外営業インターン（5日間）', body: '輸出の現場を体験できます。調査に参加した学生は書類選考なし（デモ）。', url: 'https://example.com/intern', link_label: '募集を見る', ends_on: addDays(25) },
     { id: 'ntD2', payer: '年間契約', kind: 'イベント・説明会', company: 'サンプル物流株式会社（架空）', title: 'オンライン会社説明会：海外物流の仕事', body: '1時間・顔出しなしで参加できます（デモ）。', url: 'https://example.com/event', link_label: '申し込む', ends_on: addDays(14) },
-    { id: 'ntD3', payer: '運営', kind: 'イベント・説明会', company: '合同会社SandBoxConnections', title: '来年度の２×２インターンシップ説明会（デモ）', body: '派遣先・日程・費用の目安を30分で説明します（デモ）。', url: 'https://example.com/info', link_label: 'くわしく見る' }],
+    { id: 'ntD3', payer: '運営', kind: 'イベント・説明会', company: '合同会社SandBoxConnections', title: '来年度の２×２インターンシップ説明会（デモ）', body: '派遣先・日程・費用の目安を30分で説明します（デモ）。', url: 'https://example.com/info', link_label: '詳しく見る' }],
   surveys: [{ id: 'svD1', project_id: 'pjD1', client_name: 'サンプル醸造（架空）', title: '米麹みその試食（デモ）', lang: 'th', my_count: 0,
     intro_local: 'คำถามสั้นๆ เกี่ยวกับมิโซะจากญี่ปุ่น (1 นาที) เราไม่ถามชื่อของคุณ', thanks_local: 'ขอบคุณมากค่ะ',
     questions: [{ id: 'q1', type: 'scale5', ja: '味はどうですか？', local: 'รสชาติเป็นอย่างไร' }, { id: 'q2', type: 'yesno', ja: '買ってみたいですか？', local: 'อยากลองซื้อไหม' },
@@ -141,9 +142,9 @@ const api = {
   async changePassword(cur, pw) {
     if (DEMO) return;
     const { error: e1 } = await S.sb.auth.signInWithPassword({ email: `${S.me.login_no.toLowerCase()}@${DOMAIN}`, password: cur });
-    if (e1) throw new Error('いまのパスワードが違います。');
+    if (e1) throw new Error('今のパスワードが違います。');
     const { error } = await S.sb.auth.updateUser({ password: pw });
-    if (error) throw new Error(/same/i.test(error.message) ? 'いまと同じパスワードは使えません。' : error.message);
+    if (error) throw new Error(/same/i.test(error.message) ? '今と同じパスワードは使えません。' : error.message);
   },
   clickNotice(id) { if (DEMO || !id) return; S.sb.rpc('notice_click', { p_id: id }).then(() => {}, () => {}); },
   async markSeen() { if (DEMO) { demo.assigns.forEach((a) => { a.seen_at ||= new Date().toISOString(); }); return; } await S.sb.rpc('mark_assignments_seen'); },
@@ -293,7 +294,7 @@ function viewLogin(message = '') {
    <div class="bk-hero">${borderkun({ size: 132 })}</div>
    ${borderkunSays('CrossBorder for Student へようこそ！調査の記録、ボクが一緒に手伝うよ。', { size: 0, tone: 'nofig' })}
    <h1>ログイン</h1>
-   <p class="note">運営から受け取ったログイン番号とパスワードを入れてください。${DEMO ? '（デモ：ログイン番号 2400001・パスワードは何でも可）' : ''}</p>
+   <p class="note">運営から受け取ったログイン番号とパスワードを入力してください。${DEMO ? '（デモ：ログイン番号 2400001・パスワードは何でも可）' : ''}</p>
    <form id="fLogin">
     <label class="f" for="lNo">ログイン番号</label><input id="lNo" required autocomplete="username" inputmode="text" autocapitalize="off" spellcheck="false">
     <label class="f" for="lPw">パスワード</label><input id="lPw" type="password" required autocomplete="current-password">
@@ -306,7 +307,7 @@ function viewLogin(message = '') {
     e.preventDefault();
     const no = $('#lNo').value.normalize('NFKC').trim(), pw = $('#lPw').value;
     $('#lMsg').textContent = '';
-    try { S.user = await api.signIn(no, pw); await route(); } catch (err) { $('#lMsg').textContent = err.message; }
+    try { S.user = await api.signIn(no, pw); await route(); } catch (err) { $('#lMsg').textContent = say(err.message); }
   });
 }
 
@@ -327,7 +328,7 @@ function viewSetPassword() {
     const a = $('#p1').value, b = $('#p2').value;
     if (a.length < 8) { $('#pMsg').textContent = '8文字以上にしてください。'; return; }
     if (a !== b) { $('#pMsg').textContent = '2つのパスワードが一致しません。'; return; }
-    try { S.user = await api.setPassword(a); await route(); } catch (err) { $('#pMsg').textContent = err.message; }
+    try { S.user = await api.setPassword(a); await route(); } catch (err) { $('#pMsg').textContent = say(err.message); }
   });
 }
 
@@ -344,10 +345,10 @@ function reportHtml() {
     return `<h2>本日の活動報告 <span class="tag ok">送信済み</span></h2>
      <p class="note">${esc(jdate(done.report_date))} ${esc(hm(done.created_at))}に送信しました。${done.audio_path ? '録音も届いています。' : ''}${done.masked ? '連絡先らしい文字は自動で伏せました。' : ''}</p>
      <p class="repbody">${done.is_off ? '<span class="tag">本日は休み</span> ' : ''}${done.is_off && isOffText(done.body) ? '' : esc(done.body || '（文字はありません。録音だけ届いています）')}</p>
-     <button type="button" class="btn sm" data-rep="edit">文字を直す</button>`;
+     <button type="button" class="btn sm" data-rep="edit">文字を修正する</button>`;
   }
   if (R.mode === 'edit') {
-    return `<h2>本日の活動報告を直す</h2>
+    return `<h2>本日の活動報告を修正する</h2>
      <textarea id="repText" rows="6" maxlength="8000">${esc(R.text)}</textarea>
      <div class="row" style="margin-top:8px"><button type="button" class="btn primary" data-rep="save">保存する</button><button type="button" class="btn" data-rep="cancel">やめる</button></div>
      <p class="msg err" role="status">${esc(R.msg)}</p>`;
@@ -357,22 +358,22 @@ function reportHtml() {
     return `<h2>本日の活動報告</h2>
      <p class="recnow" aria-live="off"><span class="dot" aria-hidden="true"></span>録音中 <b id="repSec">${mmss(R.sec)}</b><span class="note">（${MAX_SECONDS / 60}分で自動で止まります）</span></p>
      ${GUIDE}
-     <p class="live" id="repLive" aria-live="polite">${esc(R.text) || '<span class="note">話した内容が、ここに文字で出ます。</span>'}</p>
+     <p class="live" id="repLive" aria-live="polite">${esc(R.text) || '<span class="note">話した内容が、ここに文字で表示されます。</span>'}</p>
      <button type="button" class="btn primary wide big" data-rep="stopsend">話し終えて送信する</button>
      <button type="button" class="btn wide" data-rep="stopcheck" style="margin-top:8px">止めて内容を確認する</button>`;
   }
   if (R.mode === 'review' || R.mode === 'text' || R.mode === 'sending') {
     const r = R.result; const sending = R.mode === 'sending';
     return `<h2>本日の活動報告</h2>
-     ${r ? `<p class="note">録音 ${mmss(r.seconds)}${r.textOk ? '。文字にした内容を確かめて、そのまま送信できます（直さなくても送れます）。' : '。この端末では文字にできませんでした。録音はそのまま送れます。必要なら文字を書き足してください。'}</p>
+     ${r ? `<p class="note">録音 ${mmss(r.seconds)}${r.textOk ? '。文字にした内容を確認して、そのまま送信できます（修正しなくても送れます）。' : '。この端末では文字にできませんでした。録音はそのまま送れます。必要なら文字を書き足してください。'}</p>
        <audio controls src="${esc(R.url || '')}" class="repaudio"></audio>` : `<p class="note">文字で入力します。</p>${GUIDE}`}
      <label class="f" for="repText">内容</label>
      <textarea id="repText" rows="6" maxlength="8000" placeholder="例：昨日はスーパー2店の店頭調査をしました。本日は輸入業者への聞き取りです。">${esc(R.text)}</textarea>
-     <div class="row" style="margin-top:8px"><button type="button" class="btn primary" data-rep="send"${sending ? ' disabled' : ''}>${sending ? '送信しています' : '送信する'}</button>${r ? '<button type="button" class="btn" data-rep="redo">録り直す</button>' : '<button type="button" class="btn" data-rep="cancel">やめる</button>'}</div>
+     <div class="row" style="margin-top:8px"><button type="button" class="btn primary" data-rep="send"${sending ? ' disabled' : ''}>${sending ? '送信しています' : '送信する'}</button>${r ? '<button type="button" class="btn" data-rep="redo">録音し直す</button>' : '<button type="button" class="btn" data-rep="cancel">やめる</button>'}</div>
      <p class="msg err" role="status">${esc(R.msg)}</p>`;
   }
   return `<h2>本日の活動報告</h2>
-   <p class="kind-hint" data-hint="report">報告は<b>1日1回</b>。調べたこと（写真・声・メモ）は「記録する」から、気づくたびに何回でも入れます。</p>
+   <p class="kind-hint" data-hint="report">報告は<b>1日1回</b>。調べたこと（写真・声・メモ）は「記録する」から、気づくたびに何回でも追加します。</p>
    <p class="note">次の3つを、続けて1回で話してください。</p>${GUIDE}
    ${rec ? '<button type="button" class="btn rec wide big" data-rep="start">話して報告する</button>' : '<p class="note">この端末では録音が使えません。文字で報告してください。</p>'}
    <div class="row" style="margin-top:8px"><button type="button" class="btn sm" data-rep="text">文字で入力する</button><button type="button" class="btn sm" data-rep="off">本日は休み</button></div>
@@ -380,7 +381,7 @@ function reportHtml() {
    <details class="offhelp"><summary>電波が無いときは？</summary>${offHelp()}</details>`;
 }
 // 電波が無いときの使い方（ホームの報告の欄と、アカウントの画面で同じもの）
-const offHelp = () => `<ul><li><b>いつもどおり書いて「送信する」。</b>届くまで、このスマホに残ります。</li><li><b>電波が戻ったら、アプリを開く。</b>書いた日の報告として、自動で送ります。閉じたままでは送れません。</li><li><b>自動で送るのは、報告だけ。</b>写真・録音・メモの記録は、電波が戻ったら自分で「記録する」を押してください。</li><li>${KEEP_DAYS}日より前の報告は送れません。</li></ul><p class="note" data-offready role="status">このスマホの準備を確かめています。</p>`;
+const offHelp = () => `<ul><li><b>いつもどおり書いて「送信する」。</b>届くまで、このスマホに残ります。</li><li><b>電波が戻ったら、アプリを開く。</b>書いた日の報告として、自動で送ります。閉じたままでは送れません。</li><li><b>自動で送るのは、報告だけ。</b>写真・録音・メモの記録は、電波が戻ったら自分で「記録する」を押してください。</li><li>${KEEP_DAYS}日より前の報告は送れません。</li></ul><p class="note" data-offready role="status">このスマホの準備を確認しています。</p>`;
 // このスマホで、電波が無くてもアプリが開くか（sw.js の控えが、全部そろっているか）
 async function fillReady() {
   const l = document.querySelectorAll('[data-offready]'); if (!l.length) return; let st = 'none';
@@ -395,17 +396,17 @@ function resetRep(msg = '') { const u = S.rep.url; S.rep = { mode: 'idle', cap: 
 
 // 送る箱（outbox.js）：送り終わるまで、この端末に残す。電波が戻ったら、書いた日の報告として自動で送る
 const boxNo = () => S.me?.login_no || '';
-const dayTitle = (d) => { const n = daysBetween(d, localToday()); return `${jdate(d)}${n === 1 ? '（きのう）' : ''}の報告`; };
+const dayTitle = (d) => { const n = daysBetween(d, localToday()); return `${jdate(d)}${n === 1 ? '（昨日）' : ''}の報告`; };
 const HOLD = {
   draft: ['まだ「送信」を押していない報告が残っています。', 'send'], dup: ['この日の報告は、もう届いています。下の文を、その報告に足しますか？', 'add'],
-  old: [`${KEEP_DAYS}日より前の報告は送れません。必要なら文をコピーして、本日の報告に入れてください。`, 'copy'], ng: ['送れませんでした。もう一度押しても送れないときは、運営にご連絡ください。', 'send'],
+  old: [`${KEEP_DAYS}日より前の報告は送れません。必要なら文をコピーして、本日の報告に入力してください。`, 'copy'], ng: ['送れませんでした。もう一度押しても送れないときは、運営にご連絡ください。', 'send'],
 };
 function boxItemHtml(x) {
-  const [say0, act] = HOLD[x.hold] || [S.boxLost ? 'この端末には残せません。電波が戻って届くまで、アプリを閉じないでください。' : 'このスマホに残しました。電波が戻ると、自動で送ります。アプリを閉じても消えません。', 'send']; const say = say0 + (x.hold === 'dup' && x.audio ? '（録音は足せません）' : '');
+  const [say0, act] = HOLD[x.hold] || [S.boxLost ? 'この端末には残せません。電波が戻って届くまで、アプリを閉じないでください。' : 'このスマホに残しました。電波が戻ると、自動で送ります。アプリを閉じても消えません。', 'send']; const line = say0 + (x.hold === 'dup' && x.audio ? '（録音は足せません）' : '');
   const b = (k, name, cls = '') => `<button type="button" class="btn sm${cls}" data-rep="${k}" data-q="${esc(x.id)}"${S.sending ? ' disabled' : ''}>${name}</button>`;
-  return `<p role="status">${esc(say)}${x.hold === 'ng' ? `<br><span class="note">（${esc(x.err)}）</span>` : ''}</p>
+  return `<p role="status">${esc(line)}${x.hold === 'ng' ? `<br><span class="note">（${esc(say(x.err))}）</span>` : ''}</p>
    <p class="repbody">${esc(x.body || '（文字はありません。録音だけです）')}${x.audio ? `<br><span class="note">録音 ${mmss(x.audio.seconds)}</span>` : ''}</p>
-   <div class="row">${act === 'send' ? b('qsend', S.sending ? '送っています…' : 'いま送る', ' primary') : act === 'add' && x.body ? b('qadd', '足す', ' primary') : act === 'copy' && x.body ? b('qcopy', '文をコピー', ' primary') : ''}${x.day === localToday() && x.hold !== 'dup' ? b('qedit', '直す') : ''}${x.hold ? b('qdel', S.delQ === x.id ? 'もう一度押すと消えます' : '消す') : ''}</div>`;
+   <div class="row">${act === 'send' ? b('qsend', S.sending ? '送っています…' : '今すぐ送る', ' primary') : act === 'add' && x.body ? b('qadd', '足す', ' primary') : act === 'copy' && x.body ? b('qcopy', '文をコピー', ' primary') : ''}${x.day === localToday() && x.hold !== 'dup' ? b('qedit', '修正する') : ''}${x.hold ? b('qdel', S.delQ === x.id ? 'もう一度押すと削除されます' : '削除する') : ''}</div>`;
 }
 // 本日より前の分（と、本日の分がもう届いているのに残っているもの）
 function boxHtml() {
@@ -465,7 +466,7 @@ async function sendNow() {
   if (d.isTrip) openTrip({ ...d, daily_report_id: id }, null, true);
   viewHome();
   const n = streak().n;
-  celebrate({ title: '本日の活動報告を送信しました', text: d.isTrip ? '出張の話があったから、申請書の下書きを作っておいたよ。足りないところだけ入れてね。' : n >= 2 ? `続けて${n}日、報告できてるね。この調子！` : '受け取ったよ！今日もよろしくね。' });
+  celebrate({ title: '本日の活動報告を送信しました', text: d.isTrip ? '出張の話があったから、申請書の下書きを作っておいたよ。足りないところだけ入力してね。' : n >= 2 ? `続けて${n}日、報告できてるね。この調子！` : '受け取ったよ！今日もよろしくね。' });
 }
 // 残っている報告を送る。only＝ボタンで選んだ1件（自動では送らないものも送る）
 async function flushBox(only = null) {
@@ -495,7 +496,7 @@ async function onRep(e) {
         onLimit: () => stopRec(false),
       });
       setRep({ mode: 'rec', cap, sec: 0, text: '' });
-    } catch (err) { setRep({ msg: err.message }); }
+    } catch (err) { setRep({ msg: say(err.message) }); }
     return;
   }
   if (k === 'stopsend') { await stopRec(true); return; }
@@ -508,7 +509,7 @@ async function onRep(e) {
     if (k === 'qdel' && S.delQ !== x.id) { S.delQ = x.id; renderReport(); return; }
     if (k === 'qadd') {
       const row = S.reports.find((r) => r.report_date === x.day); if (!row) { toast('その日の報告が見つかりません。開き直してください。'); return; }
-      try { await api.editReport(row.id, `${row.body}\n${x.body}`.trim()); } catch (err) { toast(isNetErr(err) ? 'まだ電波が弱いようです。あとでもう一度押してください。' : err.message); return; }
+      try { await api.editReport(row.id, `${row.body}\n${x.body}`.trim()); } catch (err) { toast(isNetErr(err) ? 'まだ電波が弱いようです。後でもう一度押してください。' : say(err.message)); return; }
     }
     S.delQ = ''; S.box = S.box.filter((y) => y.id !== x.id); await keepBox();
     if (k === 'qedit') { setRep({ mode: x.audio ? 'review' : 'text', text: x.body, result: x.audio, url: x.audio ? URL.createObjectURL(x.audio.blob) : '', msg: '' }); keepTyping(true); $('#repText')?.focus(); return; }
@@ -524,8 +525,8 @@ async function onRep(e) {
   if (k === 'save') {
     const body = $('#repText').value.trim(); const d = todayReport();
     if (!body && !d.audio_path) { setRep({ msg: '内容を書いてください。' }); return; }
-    try { await api.editReport(d.id, body); resetRep(); await api.load(); viewHome(); toast('直しました。'); }
-    catch (err) { setRep({ msg: '保存できませんでした：' + err.message }); }
+    try { await api.editReport(d.id, body); resetRep(); await api.load(); viewHome(); toast('修正しました。'); }
+    catch (err) { setRep({ msg: '保存できませんでした：' + say(err.message) }); }
   }
   void R;
 }
@@ -572,28 +573,30 @@ function weekHtml() {
       <span class="wk">${w.state === 'ok' ? (r.todo ? `あと<b>${r.todo}</b>${r.unit}` : '<b>✓</b> 今週の分は済み') : `残り<b>${r.left}</b>${r.unit}`}${w.state === 'ok' ? `<small>今週 ${r.did}／${r.target}${r.unit}</small>` : ''}</span>
       ${r.next ? `<button type="button" class="btn sm" data-recgo="${esc(r.next)}">記録する</button>` : ''}</li>`).join('');
   return `<section class="card week" aria-label="今週の現地の調査"><h2>今週の現地の調査</h2><ul>${li}</ul>
-    <p class="note">${w.state === 'nodate' ? '帰国日が入っていないので、1週間の目安はまだ出せません。運営に帰国日を伝えてください。' : `計画の残りを、${esc(jdate(w.last))}までの${w.weeks}週で分けた目安です（帰国前の1週間は、まとめのために空けています）。`}${w.heavy ? '<br><b>1人では多い量です。どれを優先するか、運営に相談してください。</b>' : ''}</p>
-    <details class="mat"><summary>数え方</summary><p class="note">課題を選んで入れた記録と、値札の写真を数えます。同じ企業を2人で担当しているときは、2人で分けてください。</p></details></section>`;
+    <p class="note">${w.state === 'nodate' ? '帰国日が入っていないので、1週間の目安はまだ計算できません。運営に帰国日を伝えてください。' : `計画の残りを、${esc(jdate(w.last))}までの${w.weeks}週で分けた目安です（帰国前の1週間は、まとめのために空けています）。`}${w.heavy ? '<br><b>1人では多い量です。どれを優先するか、運営に相談してください。</b>' : ''}</p>
+    <details class="mat"><summary>数え方</summary><p class="note">課題を選んで追加した記録と、値札の写真を数えます。同じ企業を2人で担当しているときは、2人で分けてください。</p></details></section>`;
 }
 function recTaskHtml() {
   const list = planTasks(); if (!list.length) return '';
   const sel = recTask()?.task_key || (recNone() ? S.recTask : ''); const many = new Set(list.map((t) => t.project_id)).size > 1;
   const kinds = [...new Set([...KIND_ORDER, ...list.map((t) => t.kind)])].filter((k) => list.some((t) => t.kind === k));
-  const lbl = (t) => `${t.target ? `${t.target}：` : ''}${t.topic}`.slice(0, 60);
+  const lbl = (t) => `${t.target ? `${t.target}：` : ''}${topicOf(t)}`.slice(0, 60);
   return `<label class="f" for="rTask">どの課題の記録ですか</label>
     <select id="rTask"><option value="">（選んでください）</option>${kinds.map((k) => `<optgroup label="${esc(k)}">${list.filter((t) => t.kind === k).map((t) => `<option value="${esc(t.task_key)}"${t.task_key === sel ? ' selected' : ''}>${many ? `［${esc(t.client_name)}］` : ''}${esc(lbl(t))}（${t.record_count}/${t.goal}件）</option>`).join('')}</optgroup>`).join('')}
       <optgroup label="決められないとき">${S.projects.filter((p) => list.some((t) => t.project_id === p.project_id)).map((p) => `<option value="none:${esc(p.project_id)}"${sel === `none:${p.project_id}` ? ' selected' : ''}>分からない（運営が付ける）${many ? `［${esc(p.client_name)}］` : ''}</option>`).join('')}</optgroup></select>
-    ${recTask() ? `<details class="mat recguide"><summary>この課題で聞くこと・見ること</summary>${guideHtml(recTask()) || `<p>${esc(recTask().topic)}</p>`}</details>` : ''}`;
+    ${recTask() ? `<details class="mat recguide"><summary>この課題で聞くこと・見ること</summary>${guideHtml(recTask()) || `<p>${esc(topicOf(recTask()))}</p>`}</details>` : ''}`;
 }
 const openAssigns = () => S.assigns.filter((a) => a.status === '出した');
 const asDays = (a) => daysTo(a.due_on);
 // 課題ごとの聞き方・まとめ方（調査の型・mkt_types.js）。まとめと前提知識には出さない
+// 課題の文：型からそのまま作った文だけ、学生の言葉で見せる（運営が書いた文は変えない。データの値も変えない＝型との照合に使う）
+const topicOf = (t) => (fromType(t) ? say(t.topic) : t?.topic || '');
 function guideHtml(t) {
   if (!DEMO && !STUDENT_TEXT_OK) return '';   // 文の確認が済むまで、本番の学生には出さない（デモでは見られる）
   const g = guideFor(t); if (!g) return '';
-  return `<details class="mat howto" open><summary>聞くこと・見ること</summary><ol>${g.ask.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>${g.care ? `<p class="care"><b>${esc(g.care)}</b></p>` : ''}</details>
-    <details class="mat howto"><summary>まとめ方</summary><p>${esc(g.sum)}</p></details>
-    ${['インタビュー', '打ち合わせ'].includes(t.kind) ? `<details class="mat howto"><summary>聞くときの3つの約束</summary><ul>${TALK_RULES.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}`;
+  return `<details class="mat howto" open><summary>聞くこと・見ること</summary><ol>${g.ask.map((x) => `<li>${esc(say(x))}</li>`).join('')}</ol>${g.care ? `<p class="care"><b>${esc(say(g.care))}</b></p>` : ''}</details>
+    <details class="mat howto"><summary>まとめ方</summary><p>${esc(say(g.sum))}</p></details>
+    ${['インタビュー', '打ち合わせ'].includes(t.kind) ? `<details class="mat howto"><summary>聞くときの3つの約束</summary><ul>${TALK_RULES.map((x) => `<li>${esc(say(x))}</li>`).join('')}</ul></details>` : ''}`;
 }
 // この調査で決めること（v39）。何のために集めるかを、課題と記録の画面に出す
 const purposeHtml = (t) => (t && S.purpose[t.project_id] ? `<p class="purpose"><b>この調査で決めること</b>${esc(S.purpose[t.project_id])}<small>企業の方がこれを決めるための情報を集めます。良い答えも、良くない答えも、そのまま書いてください。</small></p>` : '');
@@ -608,16 +611,16 @@ function tasksHtml() {
     const isLearning = cur.task_key === 'learning', isSummary = cur.task_key.startsWith('summary:');
     const canSubmit = !isLearning && ['取り組み中', '差し戻し'].includes(cur.status) && (isSummary || cur.record_count > 0);
     curHtml = `<div class="task cur">
-      <p class="tk">いま取り組む課題 <span class="tag ${cur.status === '差し戻し' ? 'ng' : cur.status === '提出済み' ? 'ok' : ''}">${esc(cur.status)}</span></p>
+      <p class="tk">今取り組む課題 <span class="tag ${cur.status === '差し戻し' ? 'ng' : cur.status === '提出済み' ? 'ok' : ''}">${esc(say(cur.status))}</span></p>
       <p class="tt">${name(cur)}${cur.client_name ? `<span class="note">｜${esc(cur.client_name)}</span>` : ''}</p>
-      <p>${esc(cur.topic)}</p>
+      <p>${esc(topicOf(cur))}</p>
       ${purposeHtml(cur)}
-      ${isLearning ? '<p class="note">下の「要点を提出する」から提出してください。運営が確認すると、次の課題が開きます。調査の記録は、確認を待たずにいまから入れられます。</p>'
+      ${isLearning ? '<p class="note">下の「要点を提出する」から提出してください。運営が確認すると、次の課題が開きます。調査の記録は、確認を待たずに今から追加できます。</p>'
         : isSummary ? '<p class="note">調査報告書の書式に沿ってまとめ、提出してください。</p>'
-        : `<p class="note">記録 <b>${cur.record_count}</b>件／目標 ${cur.goal}件。「記録する」から入れた記録は、この課題に自動で付きます。</p>`}
-      ${cur.status === '差し戻し' && cur.review_note ? `<p class="back"><b>差し戻しの理由：</b>${esc(cur.review_note)}</p>` : ''}
+        : `<p class="note">記録 <b>${cur.record_count}</b>件／目標 ${cur.goal}件。「記録する」から追加した記録は、この課題に自動で付きます。</p>`}
+      ${cur.status === '差し戻し' && cur.review_note ? `<p class="back"><b>再提出の理由：</b>${esc(cur.review_note)}</p>` : ''}
       ${cur.status === '提出済み' ? '<p class="note">提出済みです。運営が確認すると、次の課題が開きます。</p>' : ''}
-      ${!isLearning && cur.status !== '提出済み' ? `<button type="button" class="btn primary" data-task="${esc(cur.task_key)}"${canSubmit ? '' : ' disabled'}>この課題を提出する</button>${canSubmit || isSummary ? '' : '<span class="note">記録を1件以上入れると提出できます。</span>'}` : ''}
+      ${!isLearning && cur.status !== '提出済み' ? `<button type="button" class="btn primary" data-task="${esc(cur.task_key)}"${canSubmit ? '' : ' disabled'}>この課題を提出する</button>${canSubmit || isSummary ? '' : '<span class="note">記録を1件以上追加すると提出できます。</span>'}` : ''}
       ${guideHtml(cur)}
     </div>`;
   }
@@ -625,7 +628,7 @@ function tasksHtml() {
     <p class="note">確認済み ${done.length}／全 ${S.tasks.length}件</p>
     ${done.length ? `<ol class="done">${done.map((t) => `<li><span class="tag ok">確認済み</span>${name(t)}</li>`).join('')}</ol>` : ''}
     ${curHtml}
-    ${locked.length ? `<details class="mat"${isPlanTask(cur) ? '' : ' open'}><summary>この先の課題（${locked.length}件）</summary><p class="note">記録は、順番を待たずに入れられます。お店や聞き取りの機会があったら、先に入れてください。提出は上から順です。</p><ol class="locked">${locked.map((t) => (isPlanTask(t) ? `<li class="can"><div><b>${name(t)}</b>${t.client_name ? `<small>${esc(t.client_name)}</small>` : ''}<p>${esc(t.topic)}</p><button type="button" class="btn sm" data-recgo="${esc(t.task_key)}">この課題で記録する（${t.record_count}/${t.goal}件）</button></div></li>` : `<li>${name(t)}${t.client_name ? `｜${esc(t.client_name)}` : ''}</li>`)).join('')}</ol></details>` : ''}
+    ${locked.length ? `<details class="mat"${isPlanTask(cur) ? '' : ' open'}><summary>この先の課題（${locked.length}件）</summary><p class="note">記録は、順番を待たずに追加できます。お店や聞き取りの機会があったら、先に記録してください。提出は上から順です。</p><ol class="locked">${locked.map((t) => (isPlanTask(t) ? `<li class="can"><div><b>${name(t)}</b>${t.client_name ? `<small>${esc(t.client_name)}</small>` : ''}<p>${esc(topicOf(t))}</p><button type="button" class="btn sm" data-recgo="${esc(t.task_key)}">この課題で記録する（${t.record_count}/${t.goal}件）</button></div></li>` : `<li>${name(t)}${t.client_name ? `｜${esc(t.client_name)}` : ''}</li>`)).join('')}</ol></details>` : ''}
     <p class="msg" id="taskMsg" role="status"></p>
   </section>`;
 }
@@ -642,13 +645,13 @@ function recordHtml() {
   const recOk = canRecord();
   return `<div class="quick3" role="group" aria-label="何を記録するか">
       <label class="qbtn" for="rPhoto">${icon('camera', 'qic')}<b>写真</b><small>値札・売り場</small></label>
-      ${recOk ? (R.cap ? `<button type="button" class="qbtn on" data-rc="stop" aria-pressed="true">${icon('mic', 'qic')}<b>止める</b><small id="rcSec">${mmss(R.sec)}</small></button>` : `<button type="button" class="qbtn" data-rc="rec">${icon('mic', 'qic')}<b>${R.result ? '録り直す' : '録音'}</b><small>聞き取り</small></button>`) : ''}
+      ${recOk ? (R.cap ? `<button type="button" class="qbtn on" data-rc="stop" aria-pressed="true">${icon('mic', 'qic')}<b>止める</b><small id="rcSec">${mmss(R.sec)}</small></button>` : `<button type="button" class="qbtn" data-rc="rec">${icon('mic', 'qic')}<b>${R.result ? '録音し直す' : '録音'}</b><small>聞き取り</small></button>`) : ''}
       <button type="button" class="qbtn" data-rc="memo">${icon('pen', 'qic')}<b>メモ</b><small>文字・貼り付け</small></button>
     </div><input type="file" id="rPhoto" accept="image/*" multiple hidden>
     ${recTaskHtml()}
-    <p class="note">写真か録音かメモかは、アプリが判定します。入れた内容は、送るまでこの端末に下書きとして残ります。</p>
-    ${S.forceTask && cur ? `<p class="asnow"><b>運営からの課題に付けます：</b>${esc((S.assigns.find((a) => a.plan_item_id === S.forceTask) || {}).title || cur.topic)} <button type="button" class="link" data-asstop>いつもの課題に戻す</button></p>` : ''}
-    ${geoPref() ? '' : `<div class="consent"><p><b>位置情報について</b><br>記録した時点の位置だけを保存します。見られるのは運営だけです（企業の方には出ません）。</p>
+    <p class="note">写真か録音かメモかは、アプリが判定します。入力した内容は、送るまでこの端末に下書きとして残ります。</p>
+    ${S.forceTask && cur ? `<p class="asnow"><b>運営からの課題に付けます：</b>${esc((S.assigns.find((a) => a.plan_item_id === S.forceTask) || {}).title || topicOf(cur))} <button type="button" class="link" data-asstop>いつもの課題に戻す</button></p>` : ''}
+    ${geoPref() ? '' : `<div class="consent"><p><b>位置情報について</b><br>記録した時点の位置だけを保存します。確認できるのは運営だけです（企業の方には表示されません）。</p>
       <div class="row"><button type="button" class="btn sm primary" data-geo="yes">位置を付ける</button><button type="button" class="btn sm" data-geo="no">付けない</button></div></div>`}
     <label class="f" for="rText">メモ・貼り付け・リンク</label>
     <textarea id="rText" rows="5" maxlength="8000" placeholder="例：スーパーで日本のみそは3種類だけでした。／ 企業とのメールをそのまま貼り付け ／ AIとの会話の共有リンク">${esc(text)}</textarea>
@@ -659,7 +662,7 @@ function recordHtml() {
     <input id="rStore" maxlength="80" placeholder="例：Tops セントラルワールド店" value="${esc($('#rStore')?.value ?? R.store ?? '')}">` : ''}
     ${R.files.length ? `<p class="note">写真 ${R.files.length}枚${R.files.length > 3 ? '（最初の3枚を使います）' : ''} <button type="button" class="link" data-rc="clearphoto">写真を外す</button></p>` : ''}
     ${R.result ? `<p class="note">録音 ${mmss(R.result.seconds)}${R.result.text ? '・文字にした内容は「発言」として保存します' : ''}</p><audio controls src="${esc(R.url || '')}" class="repaudio"></audio>` : ''}
-    ${R.cap ? `<p class="live" id="rcLive">${esc(R.live || '') || '<span class="note">話した内容が、ここに文字で出ます。</span>'}</p>` : ''}
+    ${R.cap ? `<p class="live" id="rcLive">${esc(R.live || '') || '<span class="note">話した内容が、ここに文字で表示されます。</span>'}</p>` : ''}
     <p class="judge" id="rJudge">${judgeHtml(type)}</p>
     <div id="rQual">${qualHtml(type, text)}</div>
     <button type="button" class="btn primary wide" data-rc="save"${R.busy || R.cap ? ' disabled' : ''}>${R.busy ? '記録しています' : '記録する'}</button>
@@ -674,8 +677,8 @@ function meetingHtml() {
     <span class="f">取り扱いたい度合い</span><div class="mint" role="radiogroup" aria-label="取り扱いたい度合い">${INTEREST.map((v) => `<label><input type="radio" name="mInt" value="${v}"${v === m.interest ? ' checked' : ''}> ${v}<small>${esc(INTEREST_HINT[v])}</small></label>`).join('')}</div>
     <span class="f">条件（聞けたものだけ）</span><div class="mgrid">${COND.map(([key, lb]) => `<div><label class="f sm" for="mC_${key}">${lb}</label><input id="mC_${key}" maxlength="200" value="${esc(c[key] || '')}"></div>`).join('')}</div>
     <span class="f">次の一歩</span><div class="mgrid">${NEXT.map(([key, lb]) => `<div><label class="f sm" for="mN_${key}">${lb}</label><input id="mN_${key}" ${key === 'due' ? 'type="date"' : `maxlength="${key === 'who' ? 40 : 200}"`} placeholder="${key === 'who' ? '例：SBC・企業' : key === 'what' ? '例：見本を3本送る' : ''}" value="${esc(n[key] || '')}"></div>`).join('')}</div>
-    <span class="f">相手に確かめたこと</span><div class="mcons">${CONSENT.map(([key, lb]) => `<label><input type="checkbox" id="mS_${key}"${k[key] ? ' checked' : ''}> ${lb}</label>`).join('')}</div>
-    <p class="note">録音するときは、先に相手に確かめて「録音してよい」に印を付けてください。</p></fieldset>`;
+    <span class="f">相手に確認したこと</span><div class="mcons">${CONSENT.map(([key, lb]) => `<label><input type="checkbox" id="mS_${key}"${k[key] ? ' checked' : ''}> ${lb}</label>`).join('')}</div>
+    <p class="note">録音するときは、先に相手に確認して「録音してよい」に印を付けてください。</p></fieldset>`;
 }
 function readMeeting() {
   if (!$('#mVen')) return S.rc.m || {};
@@ -690,14 +693,14 @@ const judgeHtml = (type) => (type === 'empty' ? '' : `判定：<b>${esc(LABEL[ty
 // そのまま使える記録か（quality.js）。足りないものを、その場で足せるうちに伝える。送るのは止めない
 function qualOf(type, text) {
   if (type === 'empty' || S.rc.cap) return null;
-  if (type === 'photo') { const ok = !!String($('#rStore')?.value ?? S.rc.store ?? '').trim(); return { items: [{ id: 'place', label: 'お店の名前', how: 'お店の名前を入れる', ok }], lack: ok ? [] : [{ id: 'place', label: 'お店の名前', how: 'お店の名前を入れる' }], usable: ok }; }
+  if (type === 'photo') { const ok = !!String($('#rStore')?.value ?? S.rc.store ?? '').trim(); return { items: [{ id: 'place', label: 'お店の名前', how: 'お店の名前を入力する', ok }], lack: ok ? [] : [{ id: 'place', label: 'お店の名前', how: 'お店の名前を入力する' }], usable: ok }; }
   const cur = recTask(); const rec = toResearchRecord(type, { text, transcript: S.rc.result?.text || '', respondent: String($('#rResp')?.value ?? S.rc.resp ?? '').trim(), taskKind: cur?.kind, meeting: type === 'meeting' ? readMeeting() : null });
   return quality(rec);
 }
 function qualHtml(type, text) {
   const q = qualOf(type, text); if (!q) return '';
-  const rep = type === 'memo' && looksReport(text) ? '<div class="qual"><b>今日の活動報告の内容かもしれません</b><p class="note">その日にしたことは、ホームの「本日の活動報告」に書きます。ここには、調べて分かったことを入れてください。</p><button type="button" class="btn sm" data-go="home">活動報告を開く</button></div>' : '';
-  return `${rep}<div class="qual${q.usable ? ' ok' : ''}"><b>${q.usable ? 'そのまま報告書に使えます' : `あと${q.lack.length}つ足すと、そのまま使えます`}</b><ul>${q.items.map((x) => `<li class="${x.ok ? 'on' : ''}"><span aria-hidden="true">${x.ok ? '✓' : '○'}</span>${esc(x.label)}${x.ok ? '<span class="sr">（入っている）</span>' : `<small>${esc(x.how)}</small>`}</li>`).join('')}</ul></div>`;
+  const rep = type === 'memo' && looksReport(text) ? '<div class="qual"><b>今日の活動報告の内容かもしれません</b><p class="note">その日にしたことは、ホームの「本日の活動報告」に書きます。ここには、調べて分かったことを入力してください。</p><button type="button" class="btn sm" data-go="home">活動報告を開く</button></div>' : '';
+  return `${rep}<div class="qual${q.usable ? ' ok' : ''}"><b>${q.usable ? 'そのまま報告書に使えます' : `あと${q.lack.length}つ足すと、そのまま使えます`}</b><ul>${q.items.map((x) => `<li class="${x.ok ? 'on' : ''}"><span aria-hidden="true">${x.ok ? '✓' : '○'}</span>${esc(say(x.label))}${x.ok ? '<span class="sr">（入っている）</span>' : `<small>${esc(say(x.how))}</small>`}</li>`).join('')}</ul></div>`;
 }
 function renderRecord() { const el = $('#recCard'); if (el) el.innerHTML = recordHtml(); }
 function keepRecordInputs() { S.rc.text = $('#rText')?.value ?? S.rc.text; S.rc.resp = $('#rResp')?.value ?? S.rc.resp; S.rc.store = $('#rStore')?.value ?? S.rc.store; S.rc.m = readMeeting(); }
@@ -739,7 +742,7 @@ async function onRecord(e) {
       });
       if (R.url) URL.revokeObjectURL(R.url);
       R.result = null; R.url = ''; R.sec = 0; R.live = '';
-    } catch (err) { R.msg = err.message; R.ok = false; }
+    } catch (err) { R.msg = say(err.message); R.ok = false; }
     renderRecord(); return;
   }
   if (k === 'stop') {
@@ -748,8 +751,8 @@ async function onRecord(e) {
   }
   if (k === 'save') {
     const text = R.text || ''; const type = recType(text);
-    if (type === 'empty') { R.msg = '写真・録音・文字のどれかを入れてください。'; R.ok = false; renderRecord(); return; }
-    if (type === 'meeting' && R.result?.blob?.size && !R.m?.consent?.recording) { R.msg = '録音を残すときは、相手に確かめて「録音してよい」に印を付けてください（確かめていなければ、録音を外してメモで残します）。'; R.ok = false; renderRecord(); return; }
+    if (type === 'empty') { R.msg = '写真・録音・メモのどれか1つを追加してください。'; R.ok = false; renderRecord(); return; }
+    if (type === 'meeting' && R.result?.blob?.size && !R.m?.consent?.recording) { R.msg = '録音を残すときは、相手に確認して「録音してよい」に印を付けてください（確認していなければ、録音を外してメモで残します）。'; R.ok = false; renderRecord(); return; }
     // 足りないものがあれば、1回だけ止めて知らせる（もう一度押せば、そのまま送れる）
     const q = qualOf(type, text);
     const lack = [...(recTaskOpen() ? ['どの課題の記録か'] : []), ...(q?.lack || []).map((x) => x.label)];
@@ -764,7 +767,7 @@ async function onRecord(e) {
     } catch (err) {
       const net = !navigator.onLine || /fetch|network|load failed|timeout/i.test(err.message || '');
       R.busy = false; R.ok = false; keepDraft(true);
-      R.msg = net ? '送れませんでした。電波がつながったら、もう一度「記録する」を押してください。入れた内容は、この端末に下書きとして残っています。' : err.message;
+      R.msg = net ? '送れませんでした。電波がつながったら、もう一度「記録する」を押してください。入力した内容は、この端末に下書きとして残っています。' : say(err.message);
       renderRecord();
     }
   }
@@ -777,7 +780,7 @@ function recordsHistory() {
     ...S.photos.map((o) => ({ at: o.created_at, kind: '現地の写真', task: taskName(o.plan_item_id), status: o.review_status || '未確認', note: o.review_note || '', text: [o.product_name, o.brand, o.price != null ? `${o.price} ${o.currency || ''}` : '', o.note].filter(Boolean).join('・') }))]
     .sort((a, b) => b.at.localeCompare(a.at));
   if (!items.length) return `<section class="card">${borderkunSays('まだ記録はないみたい。写真1枚からでも始められるよ。', { size: 64, mood: 'think' })}</section>`;
-  return `<section class="card"><details class="mat"><summary>これまでの記録（${items.length}件）</summary><ul class="plain">${items.map((x) => `<li>${x.status ? `<span class="tag ${x.status === '確認済み' ? 'ok' : x.status === '差し戻し' ? 'ng' : ''}">${esc(x.status)}</span>` : ''}<b>${esc(x.kind)}</b> <span class="note">${esc(jdate(x.at.slice(0, 10)))}${x.task ? `・課題：${esc(x.task)}` : ''}</span>${x.status === '差し戻し' && x.note ? `<br><span class="back">理由：${esc(x.note)}</span>` : ''}<br>${esc((x.text || '').length > 140 ? x.text.slice(0, 140) + '…' : x.text || '')}</li>`).join('')}</ul></details></section>`;
+  return `<section class="card"><details class="mat"><summary>これまでの記録（${items.length}件）</summary><ul class="plain">${items.map((x) => `<li>${x.status ? `<span class="tag ${x.status === '確認済み' ? 'ok' : x.status === '差し戻し' ? 'ng' : ''}">${esc(say(x.status))}</span>` : ''}<b>${esc(x.kind)}</b> <span class="note">${esc(jdate(x.at.slice(0, 10)))}${x.task ? `・課題：${esc(x.task)}` : ''}</span>${x.status === '差し戻し' && x.note ? `<br><span class="back">理由：${esc(x.note)}</span>` : ''}<br>${esc((x.text || '').length > 140 ? x.text.slice(0, 140) + '…' : x.text || '')}</li>`).join('')}</ul></details></section>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -806,7 +809,7 @@ function tripFieldHtml(k, d) {
       <div id="tCosts">${rows.map((c) => `<div class="row costrow"><select class="tItem" aria-label="費目">${[...new Set([...COST_ITEMS, c.item])].map((x) => `<option${x === c.item ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select><input class="tAmt" type="number" min="0" step="any" inputmode="decimal" value="${esc(c.amount ?? '')}" aria-label="金額" placeholder="金額"></div>`).join('')}</div>
       <div class="row"><button type="button" class="btn sm" data-trip="addcost">費目を足す</button><label class="f" for="tCur" style="margin:0">通貨</label><select id="tCur" style="width:auto">${CURS.map((c) => `<option${c === d.currency ? ' selected' : ''}>${c}</option>`).join('')}</select></div>`;
   }
-  return `<label class="f" for="tPurpose">目的（誰に会うか・何を確かめるか）</label><textarea id="tPurpose" rows="3" maxlength="1000" placeholder="例：輸入業者の購買担当に会い、取り扱いの条件を確かめる">${esc(d.purpose)}</textarea>`;
+  return `<label class="f" for="tPurpose">目的（誰に会うか・何を確認するか）</label><textarea id="tPurpose" rows="3" maxlength="1000" placeholder="例：輸入業者の購買担当に会い、取り扱いの条件を確認する">${esc(d.purpose)}</textarea>`;
 }
 function tripHtml() {
   const T = S.trip; if (!T) return '';
@@ -815,12 +818,12 @@ function tripHtml() {
   const shown = keys.filter((k) => !ask.includes(k));
   const val = { destination: esc(d.destination), trip_date: `${esc(jdate(d.trip_date))}${d.trip_date_end && d.trip_date_end !== d.trip_date ? `〜${esc(jdate(d.trip_date_end))}` : ''}`,
     cost: `${d.costs.map((c) => `${esc(c.item)} ${esc(money(c.amount, d.currency))}`).join('、')}${d.costs.length ? '／' : ''}合計 <b>${esc(money(d.total ?? d.costs.reduce((a, c) => a + Number(c.amount || 0), 0), d.currency))}</b>`, purpose: esc(d.purpose) };
-  return `<h2>出張申請書${T.id ? '（出し直し）' : T.fromReport ? '（朝の報告から作った下書き）' : ''}</h2>
-    ${T.fromReport && ask.length ? `<p class="note">朝の報告から読み取りました。<b>${ask.map((k) => FIELD_LABEL[k]).join('・')}</b>だけ入れてください。</p>` : T.fromReport ? '<p class="note">朝の報告からすべて読み取りました。確かめて「この内容で申請」を押してください。</p>' : ''}
-    ${shown.length ? `<dl class="tripdl">${shown.map((k) => `<dt>${FIELD_LABEL[k].replace(/（.*）/, '')}</dt><dd>${val[k]}</dd>`).join('')}<dt>進む課題</dt><dd>${esc(d.task_label || '（いまの課題はありません）')}</dd></dl>` : ''}
+  return `<h2>出張申請書${T.id ? '（再提出）' : T.fromReport ? '（朝の報告から作った下書き）' : ''}</h2>
+    ${T.fromReport && ask.length ? `<p class="note">朝の報告から読み取りました。<b>${ask.map((k) => FIELD_LABEL[k]).join('・')}</b>だけ入力してください。</p>` : T.fromReport ? '<p class="note">朝の報告からすべて読み取りました。確認して「この内容で申請」を押してください。</p>' : ''}
+    ${shown.length ? `<dl class="tripdl">${shown.map((k) => `<dt>${FIELD_LABEL[k].replace(/（.*）/, '')}</dt><dd>${val[k]}</dd>`).join('')}<dt>進む課題</dt><dd>${esc(d.task_label || '（今の課題はありません）')}</dd></dl>` : ''}
     ${ask.map((k) => tripFieldHtml(k, d)).join('')}
-    ${!shown.length ? `<p class="note">進む課題：${esc(d.task_label || '（いまの課題はありません）')}</p>` : ''}
-    <div class="row" style="margin-top:10px"><button type="button" class="btn primary" data-trip="submit">この内容で申請</button>${T.editAll ? '' : '<button type="button" class="btn sm" data-trip="editall">内容を直す</button>'}<button type="button" class="btn sm ghost" data-trip="cancel">今回は申請しない</button></div>
+    ${!shown.length ? `<p class="note">進む課題：${esc(d.task_label || '（今の課題はありません）')}</p>` : ''}
+    <div class="row" style="margin-top:10px"><button type="button" class="btn primary" data-trip="submit">この内容で申請</button>${T.editAll ? '' : '<button type="button" class="btn sm" data-trip="editall">内容を修正する</button>'}<button type="button" class="btn sm ghost" data-trip="cancel">今回は申請しない</button></div>
     <p class="msg err" role="status">${esc(T.msg)}</p>`;
 }
 function readTripInputs() {
@@ -843,13 +846,13 @@ async function onTrip(e) {
     const d = T.d; const miss = missingOf(d);
     if (d.trip_date && d.trip_date < localToday()) miss.push('trip_date');
     if (d.trip_date_end && d.trip_date_end < d.trip_date) miss.push('trip_date');
-    if (miss.length) { miss.forEach((x) => T.ask.add(x)); T.msg = `${[...new Set(miss)].map((x) => FIELD_LABEL[x]).join('・')}を入れてください。${miss.includes('trip_date') && d.trip_date ? '（日付は本日以降、終わりの日は始まりの日以降）' : ''}`; renderTrip(); return; }
+    if (miss.length) { miss.forEach((x) => T.ask.add(x)); T.msg = `${[...new Set(miss)].map((x) => FIELD_LABEL[x]).join('・')}を入力してください。${miss.includes('trip_date') && d.trip_date ? '（日付は本日以降、終わりの日は始まりの日以降）' : ''}`; renderTrip(); return; }
     const doc = { daily_report_id: d.daily_report_id, destination: d.destination, trip_date: d.trip_date, trip_date_end: d.trip_date_end || null,
       costs: d.costs, total: d.total, currency: d.currency, purpose: d.purpose, task_key: d.task_key || '', task_label: d.task_label || '' };
     if (T.id) delete doc.daily_report_id;
     b.disabled = true;
-    try { await api.submitTrip(doc, T.id); S.trip = null; await api.load(); S.tab = 'home'; viewHome(); celebrate({ title: '出張申請を出しました', text: '運営さんが確認するよ。結果はホームの一番上に出るからね。' }); }
-    catch (err) { T.msg = '申請できませんでした：' + err.message; b.disabled = false; renderTrip(); }
+    try { await api.submitTrip(doc, T.id); S.trip = null; await api.load(); S.tab = 'home'; viewHome(); celebrate({ title: '出張申請を提出しました', text: '運営さんが確認するよ。結果はホームの一番上に出るからね。' }); }
+    catch (err) { T.msg = '申請できませんでした：' + say(err.message); b.disabled = false; renderTrip(); }
   }
 }
 function renderTrip() { const el = $('#tripCard'); if (!el) return; el.hidden = !S.trip; el.innerHTML = tripHtml(); }
@@ -859,19 +862,19 @@ function tripResults() {
   const recent = S.trips.filter((t) => (t.status === '承認' || t.status === '差し戻し') && (t.trip_date_end || t.trip_date) >= localToday());
   const pending = S.trips.filter((t) => t.status === '申請中');
   return recent.map((t) => t.status === '承認'
-    ? `<section class="card okcard" role="status"><h2>出張申請が承認されました</h2><p>${esc(jdate(t.trip_date))}${t.trip_date_end && t.trip_date_end !== t.trip_date ? `〜${esc(jdate(t.trip_date_end))}` : ''}・${esc(t.destination)}（${esc(money(t.total, t.currency))}）</p><p class="note">当日に入れた記録は、この出張に自動で付きます。</p></section>`
-    : `<section class="card alert" role="alert"><h2>出張申請が差し戻されました</h2><p>${esc(jdate(t.trip_date))}・${esc(t.destination)}</p><p><b>理由：</b>${esc(t.review_note)}</p><button type="button" class="btn primary" data-retrip="${esc(t.id)}">直して出し直す</button></section>`).join('')
+    ? `<section class="card okcard" role="status"><h2>出張申請が承認されました</h2><p>${esc(jdate(t.trip_date))}${t.trip_date_end && t.trip_date_end !== t.trip_date ? `〜${esc(jdate(t.trip_date_end))}` : ''}・${esc(t.destination)}（${esc(money(t.total, t.currency))}）</p><p class="note">当日に追加した記録は、この出張に自動で付きます。</p></section>`
+    : `<section class="card alert" role="alert"><h2>出張申請の再提出が必要です</h2><p>${esc(jdate(t.trip_date))}・${esc(t.destination)}</p><p><b>理由：</b>${esc(t.review_note)}</p><button type="button" class="btn primary" data-retrip="${esc(t.id)}">修正して再提出する</button></section>`).join('')
     + pending.map((t) => `<section class="card"><p class="note"><span class="tag">申請中</span> 出張申請（${esc(jdate(t.trip_date))}・${esc(t.destination)}）は運営が確認しています。</p></section>`).join('');
 }
 
 const REPORT_FORM = [
   ['表紙', '企業名・国・調査の期間・表示名（氏名は書かない）'],
-  ['1. 調査の目的と確かめたい仮説', '何を明らかにするために調べたか。仮説は「〜ではないか」の形で書く'],
+  ['1. 調査の目的と確認したい仮説', '何を明らかにするために調べたか。仮説は「〜ではないか」の形で書く'],
   ['2. 調べ方', '机上調査・店頭調査・聞き取りの件数と、相手の属性（例：30代女性・会社員）'],
   ['3. 分かったこと', '定量・事実・意見・不明・矛盾に分け、確からしさを A・B・C で付ける'],
   ['4. 競合と価格', '店頭調査の表（商品・ブランド・価格・通貨・輸入者・売場）'],
   ['5. 販路と取り扱いの条件', '聞き取り・やり取りで分かった、量・価格・必要な書類'],
-  ['6. 仮説の答えと、次に確かめること', '確かめられたこと、まだ確かめられていないことと、そのための問い'],
+  ['6. 仮説の答えと、次に確認すること', '確認できたこと、まだ確認できていないことと、そのための問い'],
   ['7. 出典', '公式の資料・統計の名前とリンク（AIの回答は出典にしない）'],
 ];
 function formsHtml() {
@@ -879,9 +882,9 @@ function formsHtml() {
     <p class="note">こういうときは、この書式を使います。書式の形は変えずに使ってください。</p>
     <ul class="plain forms">
      <li><b>出張して調べたいとき</b> → 出張申請書<br><span class="note">ふだんは朝の報告で話すだけで下書きができます。</span><br><button type="button" class="btn sm" data-form="trip">出張申請書を開く</button></li>
-     <li><b>調査課題の「まとめ」を出すとき</b> → 調査報告書<br><details class="mat"><summary>調査報告書の書式を開く</summary><ol class="rform">${REPORT_FORM.map(([h, n]) => `<li><b>${esc(h)}</b><br><span class="note">${esc(n)}</span></li>`).join('')}</ol></details></li>
+     <li><b>調査課題の「まとめ」を提出するとき</b> → 調査報告書<br><details class="mat"><summary>調査報告書の書式を開く</summary><ol class="rform">${REPORT_FORM.map(([h, n]) => `<li><b>${esc(h)}</b><br><span class="note">${esc(n)}</span></li>`).join('')}</ol></details></li>
     </ul>
-    <p><a href="forms-a4.html" target="_blank" rel="noopener">紙1枚の版（A4）を開く</a>／<a href="starter-a4.html" target="_blank" rel="noopener">はじめの設定（ホーム画面に追加・通知）</a></p>
+    <p><a href="forms-a4.html" target="_blank" rel="noopener">紙1枚の版（A4）を開く</a>／<a href="starter-a4.html" target="_blank" rel="noopener">初めの設定（ホーム画面に追加・通知）</a></p>
   </section>`;
 }
 
@@ -935,8 +938,8 @@ function toast(text) {
 function alertsHtml() {
   const back = S.subs.filter((s) => s.status === '差し戻し');
   return `${tripResults()}
-  ${back.map((s) => `<section class="card alert" role="alert"><h2>要点の提出が差し戻されました</h2><p class="note">${esc(jdate(s.created_at.slice(0, 10)))}に提出した要点（${esc(s.country || '国の指定なし')}）</p><p><b>理由：</b>${esc(s.review_note)}</p><button type="button" class="btn sm" data-go="learn">「学ぶ」で出し直す</button></section>`).join('')}
-  ${S.records.filter((r) => r.status === '差し戻し').map((r) => `<section class="card alert" role="alert"><h2>記録が差し戻されました</h2><p class="note">${esc(jdate(r.created_at.slice(0, 10)))}の記録（${esc(r.kind)}）</p><p><b>理由：</b>${esc(r.review_note)}</p><button type="button" class="btn sm" data-go="record">記録し直す</button></section>`).join('')}`;
+  ${back.map((s) => `<section class="card alert" role="alert"><h2>要点の再提出が必要です</h2><p class="note">${esc(jdate(s.created_at.slice(0, 10)))}に提出した要点（${esc(s.country || '国の指定なし')}）</p><p><b>理由：</b>${esc(s.review_note)}</p><button type="button" class="btn sm" data-go="learn">「学ぶ」で再提出する</button></section>`).join('')}
+  ${S.records.filter((r) => r.status === '差し戻し').map((r) => `<section class="card alert" role="alert"><h2>記録の修正が必要です</h2><p class="note">${esc(jdate(r.created_at.slice(0, 10)))}の記録（${esc(r.kind)}）</p><p><b>理由：</b>${esc(r.review_note)}</p><button type="button" class="btn sm" data-go="record">記録し直す</button></section>`).join('')}`;
 }
 
 // ボーダーくんがホームで話すこと（いちばん大事なことを1つだけ）
@@ -947,15 +950,15 @@ function homeTalk() {
   if (!todayReport() && S.box.some((x) => x.day === localToday() && !x.hold)) return { mood: 'normal', text: `${hi}！今日の報告は、このスマホで預かってるよ。電波が戻ったら、ボクが送っておくね。` };
   if (!todayReport()) return { mood: 'normal', text: `${hi}！今日の報告、まだだよ。赤いボタンを押して、1回で話してみてね。` };
   if (S.trips.some((t) => t.status === '差し戻し') || S.records.some((r) => r.status === '差し戻し') || S.subs.some((x) => x.status === '差し戻し') || cur?.status === '差し戻し')
-    return { mood: 'think', text: '差し戻しが来てるよ。理由を見て、直して出し直そう。' };
+    return { mood: 'think', text: '修正が必要なものがあるよ。理由を確認して、もう一回提出しよう。' };
   if (cur && cur.status === '提出済み') return { mood: 'happy', text: `提出ありがとう！運営さんの確認を待とうね。${tail}` };
   if (cur && cur.task_key !== 'learning' && !cur.task_key.startsWith('summary:')) {
     const left = cur.goal - cur.record_count;
     return left > 0
-      ? { mood: 'normal', text: `いまの課題は「${cur.kind}」だよ。記録はあと${left}件で目標！${tail}` }
+      ? { mood: 'normal', text: `今の課題は「${cur.kind}」だよ。記録はあと${left}件で目標！${tail}` }
       : { mood: 'happy', text: `記録が目標の${cur.goal}件に届いたよ！「課題」から提出できるよ。${tail}` };
   }
-  if (cur && cur.task_key === 'learning') return { mood: 'normal', text: '最初の課題は前提知識だよ。「学ぶ」で資料を読んで、要点を話して出してね。' };
+  if (cur && cur.task_key === 'learning') return { mood: 'normal', text: '最初の課題は前提知識だよ。「学ぶ」で資料を読んで、要点を話して提出してね。' };
   return { mood: 'happy', text: `今日もおつかれさま！気づいたことは「記録する」に残しておこう。${tail}` };
 }
 
@@ -963,14 +966,14 @@ function homeTalk() {
 const INTRO_KEY = 'crossborder-intro-record';
 const introSeen = () => { try { return localStorage.getItem(INTRO_KEY) === '1'; } catch { return !!S.introSeen; } };
 function introHtml() {
-  return `<section class="card intro" id="introCard" aria-label="報告と記録のちがい">
-    <h2>「報告」と「記録」のちがい</h2>
+  return `<section class="card intro" id="introCard" aria-label="報告と記録の違い">
+    <h2>「報告」と「記録」の違い</h2>
     <div class="intro2">
-      <div><p class="ik">${icon('mic')}報告</p><p class="iv">1日1回・朝</p><p class="is">きのうの活動・きょうの予定・行きたい場所（あれば）を、1分で話して送ります。</p></div>
+      <div><p class="ik">${icon('mic')}報告</p><p class="iv">1日1回・朝</p><p class="is">昨日の活動・本日の予定・行きたい場所（あれば）を、1分で話して送ります。</p></div>
       <div><p class="ik">${icon('doc')}記録</p><p class="iv">気づくたびに何回でも</p><p class="is">写真・録音・メモ・メールやAIとの会話の貼り付け。1件ずつが調査課題の材料になり、件数が課題の進み具合になります。</p></div>
     </div>
     <p class="note">迷ったら：その日のまとめは「報告」、見たもの・聞いたことは「記録」。</p>
-    <button type="button" class="btn primary sm" data-intro="ok">わかった</button>
+    <button type="button" class="btn primary sm" data-intro="ok">分かった</button>
   </section>`;
 }
 
@@ -980,7 +983,7 @@ function assignHtml() {
   const a = openAssigns(); if (!a.length) return '';
   return `<section class="card assign" aria-label="運営からの課題"><h2>運営からの課題 <span class="pill">${a.length}件</span></h2>
     ${a.map((x) => { const d = asDays(x); const got = x.rec_count > 0; const cls = got ? '' : d < 0 ? 'late' : d <= 1 ? 'soon' : '';   // 記録を入れてあれば、期限のあとでも赤くしない（運営が「済み」にすると消える）
-      return `<div class="asitem ${cls}"><p class="asdue">${d < 0 ? (got ? '記録が届いています。運営が確かめます' : `期限を${-d}日過ぎています`) : d === 0 ? '今日まで' : `あと${d}日`}<span>（${esc(jdate(x.due_on))}まで）</span>${x.seen_at ? '' : '<span class="tag ng">新着</span>'}</p>
+      return `<div class="asitem ${cls}"><p class="asdue">${d < 0 ? (got ? '記録が届いています。運営が確認します' : `期限を${-d}日過ぎています`) : d === 0 ? '今日まで' : `あと${d}日`}<span>（${esc(jdate(x.due_on))}まで）</span>${x.seen_at ? '' : '<span class="tag ng">新着</span>'}</p>
         <p class="ast">${esc(x.title)}</p><p class="note">${esc(x.client_name || '')}</p>
         ${x.note ? `<p class="asnote">${esc(x.note)}</p>` : ''}
         <p class="note">この課題の記録 <b>${x.rec_count || 0}</b>件</p>
@@ -1055,15 +1058,15 @@ async function onPush(kind, btn) {
     await api.registerPush(sub);
     S.push = 'on';
     const r = installing ? await installing : null;
-    toast(r === 'accepted' ? '通知をオンにして、ホーム画面にも追加しました。' : '通知をオンにしました。運営から課題が届くと知らせます。');
+    toast(r === 'accepted' ? '通知をオンにして、ホーム画面にも追加しました。' : '通知をオンにしました。運営から課題が届くとお知らせします。');
     viewHome();
-  } catch (err) { btn.disabled = false; toast('通知をオンにできませんでした：' + (err.message || '')); }
+  } catch (err) { btn.disabled = false; toast('通知をオンにできませんでした：' + say(err.message)); }
 }
 // いま押すべきことを1つだけ大きいボタンにする（押すたびに次へ進む）
 function setupNext({ homeDone, pushTodo }) {
   if (pushTodo) return { kind: 'enable', label: !homeDone && installEv ? '通知を許可する（ホーム画面にも追加）' : '通知を許可する',
-    hint: !homeDone && installEv ? '押すと確認が2つ続けて出ます。<b>「許可」</b>と<b>「インストール」</b>（または「追加」）を押してください。' : '押すと確認が出ます。<b>「許可」</b>を押してください。' };
-  if (!homeDone && installEv) return { kind: 'install', label: 'ホーム画面に追加する', hint: '押すと確認が出ます。<b>「インストール」</b>（または「追加」）を押してください。' };
+    hint: !homeDone && installEv ? '押すと確認が2つ続けて表示されます。<b>「許可」</b>と<b>「インストール」</b>（または「追加」）を押してください。' : '押すと確認が表示されます。<b>「許可」</b>を押してください。' };
+  if (!homeDone && installEv) return { kind: 'install', label: 'ホーム画面に追加する', hint: '押すと確認が表示されます。<b>「インストール」</b>（または「追加」）を押してください。' };
   if (!homeDone && isIOS()) return { kind: 'guide', label: 'ホーム画面への追加のしかたを見る', hint: 'iPhone は Safari の共有ボタンから追加します（ボタンでは追加できないしくみです）。絵で1つずつ案内します。' };
   return null;
 }
@@ -1084,14 +1087,14 @@ function setupHtml() {
     : '<li><b>ホーム画面に追加</b><ol><li>Chrome の右上の <b>︙</b> を押す</li><li><b>「ホーム画面に追加」</b>（または「アプリをインストール」）を押す</li><li>ホーム画面の <b>CB Student</b> のアイコンから開く</li></ol></li>';
   const step2 = !pushOn ? '' : S.push === 'on' ? '<li class="done"><b>通知</b>：オンです</li>'
     : S.push === 'denied' ? `<li><b>通知が「許可しない」になっています</b>。${isIOS() ? 'iPhone の <b>設定 → 通知 → CB Student</b> で「通知を許可」をオンにしてください。' : 'Chrome の <b>︙ → 設定 → サイトの設定 → 通知</b>（またはアプリ情報の「通知」）で許可にしてください。'}</li>`
-    : isIOS() && !isStandalone() ? '<li><b>通知を許可</b>：1 が終わると、ここに「通知を許可する」が出ます</li>'
+    : isIOS() && !isStandalone() ? '<li><b>通知を許可</b>：1 が終わると、ここに「通知を許可する」が表示されます</li>'
     : S.push === 'unsupported' ? '<li><b>通知</b>：このブラウザは通知に対応していません。Chrome（Android）か、ホーム画面に追加した CB Student（iPhone）で開いてください。</li>'
     : '<li><b>通知を許可</b>：下のボタンで許可できます</li>';
   const go = next ? `<div class="setup-go"><button type="button" class="btn primary" data-push="${next.kind}">${next.label}</button><p class="note">${next.hint}</p></div>` : '';
-  return `<section class="card setup" id="setupCard" aria-label="はじめの設定"><h2>はじめの設定（必ず）</h2>
-    <p class="note">課題が届いたときに、スマホに知らせが出るようにします。終わると、このカードは消えます。</p>
-    ${go}<details class="steps-d"${next ? '' : ' open'}><summary>やり方と、いまの状態を見る</summary><ol class="steps">${step1}${step2}</ol></details>
-    <p class="row">${next?.kind === 'guide' ? '' : '<button type="button" class="btn sm" data-sguide>絵で見る（1分）</button>'}<a class="note" href="starter-a4.html" target="_blank" rel="noopener">紙1枚の説明</a></p></section>`;
+  return `<section class="card setup" id="setupCard" aria-label="初めの設定"><h2>初めの設定（必ず）</h2>
+    <p class="note">課題が届いたときに、スマホにお知らせが表示されるようにします。終わると、このカードは表示されなくなります。</p>
+    ${go}<details class="steps-d"${next ? '' : ' open'}><summary>やり方と、今の状態を確認する</summary><ol class="steps">${step1}${step2}</ol></details>
+    <p class="row">${next?.kind === 'guide' ? '' : '<button type="button" class="btn sm" data-sguide>絵で確認する（1分）</button>'}<a class="note" href="starter-a4.html" target="_blank" rel="noopener">紙1枚の説明</a></p></section>`;
 }
 
 function homeHtml() {
@@ -1114,9 +1117,9 @@ function homeHtml() {
   ${boxCard}
   ${sent ? '' : repCard}
   ${weekHtml()}
-  <section class="hero" aria-label="いま取り組む調査課題">
-    <p class="hero-k">いま取り組む調査課題</p>
-    ${cur ? `<p class="hero-t">${esc(cur.kind)}${cur.target ? `<span>（${esc(cur.target)}）</span>` : ''}</p><p class="hero-s">${esc(cur.client_name || cur.topic)}</p>
+  <section class="hero" aria-label="今取り組む調査課題">
+    <p class="hero-k">今取り組む調査課題</p>
+    ${cur ? `<p class="hero-t">${esc(cur.kind)}${cur.target ? `<span>（${esc(cur.target)}）</span>` : ''}</p><p class="hero-s">${esc(cur.client_name || topicOf(cur))}</p>
       <div class="bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="width:${pct}%"></span></div>
       <p class="hero-p">課題 ${done}／${S.tasks.length} 確認済み・${pct}%</p>` : `<p class="hero-t">${S.tasks.length ? 'すべての課題が確認済みです' : '課題は準備中です'}</p>`}
     <button type="button" class="hero-go" data-go="tasks" aria-label="課題を開く">›</button>
@@ -1130,9 +1133,9 @@ function homeHtml() {
   <section class="card stats" aria-label="数字で見る">
     <div class="stats4">
       <div><p class="sv">${ret == null ? '—' : ret >= 0 ? `${ret}<small>日</small>` : '<small>帰国済み</small>'}</p><p class="sl">帰国まで</p></div>
-      <div><p class="sv">${next ? `${daysTo(next.due_on)}<small>日</small>` : '—'}</p><p class="sl">${next ? esc(next.title) : '次の締切'}</p></div>
+      <div><p class="sv">${next ? `${daysTo(next.due_on)}<small>日</small>` : '—'}</p><p class="sl">${next ? esc(next.title) : '次の提出期限'}</p></div>
       <div><p class="sv">${st.n}<small>日</small></p><p class="sl">続けて報告</p></div>
-      <div><p class="sv">${recCount}<small>件</small></p><p class="sl">入れた記録</p></div>
+      <div><p class="sv">${recCount}<small>件</small></p><p class="sl">追加した記録</p></div>
     </div>
     <ol class="days" aria-label="直近7日の報告">${st.week.map((w) => `<li class="${w.done ? 'on' : ''}${w.today ? ' now' : ''}"><span class="dot">${w.done ? '✓' : ''}</span><span class="wd">${w.today ? '今日' : w.wd}</span></li>`).join('')}</ol>
   </section>
@@ -1164,17 +1167,17 @@ function planTabHtml() {
   const ret = daysTo(S.me.return_date);
   return `<h1 class="pt">予定</h1>
   <section class="card">
-    <h2>帰国と締切</h2>
+    <h2>帰国と提出期限</h2>
     <ul class="tl-list">
       ${upcoming.map((d) => `<li><span class="tl-dot amber"></span><div><b>${esc(d.title)}</b><span class="note">${esc(jdate(d.due_on))}</span></div><span class="pill">あと${daysTo(d.due_on)}日</span></li>`).join('')}
       ${S.me.return_date ? `<li><span class="tl-dot blue"></span><div><b>帰国</b><span class="note">${esc(jdate(S.me.return_date))}</span></div><span class="pill">${ret >= 0 ? `あと${ret}日` : '帰国済み'}</span></li>` : ''}
-      ${!upcoming.length && !S.me.return_date ? '<li><p class="note">帰国日と締切は運営が登録します。</p></li>' : ''}
+      ${!upcoming.length && !S.me.return_date ? '<li><p class="note">帰国日と提出期限は運営が登録します。</p></li>' : ''}
     </ul>
-    ${S.tasks.length ? `<p class="note">次の締切までに終える調査課題：残り <b>${S.tasks.filter((t) => t.status !== '確認済み').length}</b>件${currentTask() ? `（いま：${esc(currentTask().kind)}）` : ''}</p>` : ''}
+    ${S.tasks.length ? `<p class="note">次の提出期限までに終える調査課題：残り <b>${S.tasks.filter((t) => t.status !== '確認済み').length}</b>件${currentTask() ? `（今：${esc(currentTask().kind)}）` : ''}</p>` : ''}
   </section>
   <section class="card">
     <h2>出張申請</h2>
-    ${S.trips.length ? `<ul class="plain">${S.trips.slice(0, 6).map((t) => `<li><span class="tag ${t.status === '承認' ? 'ok' : t.status === '差し戻し' ? 'ng' : ''}">${esc(t.status)}</span><b>${esc(t.destination)}</b> <span class="note">${esc(jdate(t.trip_date))}${t.trip_date_end && t.trip_date_end !== t.trip_date ? `〜${esc(jdate(t.trip_date_end))}` : ''}</span></li>`).join('')}</ul>` : '<p class="note">朝の報告で行きたい場所を話すと、出張申請書の下書きができます。</p>'}
+    ${S.trips.length ? `<ul class="plain">${S.trips.slice(0, 6).map((t) => `<li><span class="tag ${t.status === '承認' ? 'ok' : t.status === '差し戻し' ? 'ng' : ''}">${esc(say(t.status))}</span><b>${esc(t.destination)}</b> <span class="note">${esc(jdate(t.trip_date))}${t.trip_date_end && t.trip_date_end !== t.trip_date ? `〜${esc(jdate(t.trip_date_end))}` : ''}</span></li>`).join('')}</ul>` : '<p class="note">朝の報告で行きたい場所を話すと、出張申請書の下書きができます。</p>'}
     <button type="button" class="btn sm" data-form="trip">出張申請書を開く</button>
   </section>
   <section class="card">
@@ -1192,7 +1195,7 @@ applyFont();
 // 企業からのお知らせ（v26）：ホームのいちばん下。企業の案内は「PR」、運営（自社）のお知らせは「運営」と出す（v29）
 function noticesHtml() {
   if (!S.notices.length) return '';
-  return `<section class="card notices" aria-label="企業からのお知らせ"><h2>お知らせ</h2><p class="note">企業の案内には「PR」、運営からは「運営」と出ます</p><style>${NOTICE_CSS}</style>
+  return `<section class="card notices" aria-label="企業からのお知らせ"><h2>お知らせ</h2><p class="note">企業の案内には「PR」、運営からは「運営」と表示されます</p><style>${NOTICE_CSS}</style>
     <div class="nt-row">${S.notices.map((n) => noticeCard(n)).join('')}</div></section>`;
 }
 const PII_RE = /[\w.+-]+@[\w-]+\.[\w.]+|(?:\+?\d[\d\s().-]{8,}\d)/;
@@ -1202,12 +1205,12 @@ document.addEventListener('input', (e) => { const k = e.target.dataset?.rf; if (
 
 // アカウント：わたしの活動・振り返り・書き出し・通知の状態・ログアウト
 function meTabHtml() {
-  if (!S.act && !S.actLoading) { S.actLoading = true; api.activity().then(([a, l, r]) => { S.act = a || {}; S.alog = l; S.refl = r; }).catch((err) => { S.act = {}; toast('活動のまとめを読み込めませんでした：' + err.message); }).finally(() => { S.actLoading = false; if (S.tab === 'me') viewHome(); }); }
-  const pushLbl = { on: 'オン（この端末）', off: 'オフ', denied: '「許可しない」になっています', unsupported: 'このブラウザでは使えません', unknown: '確かめています' }[S.push] || 'オフ';
+  if (!S.act && !S.actLoading) { S.actLoading = true; api.activity().then(([a, l, r]) => { S.act = a || {}; S.alog = l; S.refl = r; }).catch((err) => { S.act = {}; toast('活動のまとめを読み込めませんでした：' + say(err.message)); }).finally(() => { S.actLoading = false; if (S.tab === 'me') viewHome(); }); }
+  const pushLbl = { on: 'オン（この端末）', off: 'オフ', denied: '「許可しない」になっています', unsupported: 'このブラウザでは使えません', unknown: '確認しています' }[S.push] || 'オフ';
   const TZ = [['Asia/Bangkok', 'タイ（バンコク）'], ['Asia/Ho_Chi_Minh', 'ベトナム'], ['Asia/Kolkata', 'インド'], ['Asia/Tokyo', '日本']];
   return `<h1 class="pt">アカウント</h1>
   <section class="card"><h2>${esc(S.me.display_name || '')}</h2><p class="note">ログイン番号 ${esc(S.me.login_no || '')}</p>
-    <p class="note">通知：${esc(pushLbl)}　<button type="button" class="link" data-sguide>はじめの設定を見る</button></p>
+    <p class="note">通知：${esc(pushLbl)}　<button type="button" class="link" data-sguide>初めの設定を見る</button></p>
     <p><button type="button" class="btn sm" data-mylogout>ログアウト</button></p></section>
   <section class="card set" aria-label="設定"><h2>設定</h2>
     <label class="f" for="stNick">アプリでの呼ばれ方（ニックネーム・20文字まで）</label><input id="stNick" maxlength="20" value="${esc(S.me.nickname || '')}" placeholder="${esc(S.me.display_name || '')}（空なら名前のまま）">
@@ -1216,12 +1219,12 @@ function meTabHtml() {
     <p class="f">文字の大きさ（この端末だけ）</p><div class="seg" role="radiogroup" aria-label="文字の大きさ">${[['', '標準'], ['l', '大きい'], ['xl', 'とても大きい']].map(([v, l]) => `<button type="button" role="radio" aria-checked="${fontSize() === v}" class="${fontSize() === v ? 'on' : ''}" data-fs="${v}">${l}</button>`).join('')}</div>
     <p class="note">画面の言葉（英語）は準備中です。</p></section>
   <details class="card offhelp"><summary>電波が無いときの使い方</summary>${offHelp()}</details>
-  <section class="card set" aria-label="パスワードを変える"><h2>パスワードを変える</h2>
-    <label class="f" for="pwCur">いまのパスワード</label><input id="pwCur" type="password" autocomplete="current-password">
+  <section class="card set" aria-label="パスワードを変更する"><h2>パスワードを変更する</h2>
+    <label class="f" for="pwCur">今のパスワード</label><input id="pwCur" type="password" autocomplete="current-password">
     <label class="f" for="pwNew">新しいパスワード（8文字以上）</label><input id="pwNew" type="password" minlength="8" autocomplete="new-password">
     <label class="f" for="pwNew2">新しいパスワード（もう一度）</label><input id="pwNew2" type="password" minlength="8" autocomplete="new-password">
-    <div class="row"><button type="button" class="btn sm" data-pwsave>パスワードを変える</button><span class="msg" id="pwMsg" role="status"></span></div>
-    <p class="note">忘れたときは、運営に初期化を頼んでください。</p></section>
+    <div class="row"><button type="button" class="btn sm" data-pwsave>パスワードを変更する</button><span class="msg" id="pwMsg" role="status"></span></div>
+    <p class="note">忘れたときは、留学アプリのチャットで、運営に初期化を頼んでください。</p></section>
   ${activityHtml(S.act, S.alog, S.refl)}`;
 }
 
@@ -1231,8 +1234,8 @@ function learnTabHtml() {
   const countryOpts = (cs.length ? cs : ['']).map((c) => `<option value="${esc(c)}">${esc(c || '（国の指定なし）')}</option>`).join('');
   const speech = window.SpeechRecognition || window.webkitSpeechRecognition;
   return `<h1 class="pt">学ぶ</h1>
-  <section class="card sgcard"><h2>はじめの設定（ホーム画面に追加・通知）</h2><p class="note">渡航前に必ず。運営からの課題の知らせを受け取るための設定です。</p>
-    <button type="button" class="btn sm" data-sguide>絵で見る</button> <a class="note" href="starter-a4.html" target="_blank" rel="noopener">紙1枚の説明</a></section>
+  <section class="card sgcard"><h2>初めの設定（ホーム画面に追加・通知）</h2><p class="note">渡航前に必ず。運営からの課題のお知らせを受け取るための設定です。</p>
+    <button type="button" class="btn sm" data-sguide>絵で確認する</button> <a class="note" href="starter-a4.html" target="_blank" rel="noopener">紙1枚の説明</a></section>
   <section class="card">
    <h2>前提知識の学習キット</h2>
    <p class="note">渡航の前に読んでください。読んだら、下の「要点を提出する」から、分かったことを話すか書いて提出します。これが最初の調査課題です。</p>
@@ -1243,9 +1246,9 @@ function learnTabHtml() {
    <details class="mat"><summary>調査の記録の決まり</summary>
     <ul class="rules">
      <li>情報は「定量・事実・意見・不明・矛盾」に分けて書きます。</li>
-     <li>確からしさを「A（確かめた）・B（ほぼ確か）・C（未確認）」で付けます。</li>
-     <li>「思った」ことは仮説として書き、確かめるための問いを添えます。</li>
-     <li>AIの回答は出典にしません。確かめられたものだけを「事実」とします。</li>
+     <li>確からしさを「A（確認した）・B（ほぼ確か）・C（未確認）」で付けます。</li>
+     <li>「思った」ことは仮説として書き、確認するための問いを添えます。</li>
+     <li>AIの回答は出典にしません。確認できたものだけを「事実」とします。</li>
      <li>取材相手は属性で書きます（例：30代女性・会社員）。氏名・電話番号・メールアドレスは書きません。</li>
     </ul>
    </details>
@@ -1255,7 +1258,7 @@ function learnTabHtml() {
    <form id="fSub">
     ${cs.length > 1 ? `<label class="f" for="sCountry">国</label><select id="sCountry">${countryOpts}</select>` : `<input type="hidden" id="sCountry" value="${esc(cs[0] || '')}">`}
     <label class="f" for="sBody">分かったこと（話して入力するか、書いてください）</label>
-    <textarea id="sBody" rows="6" maxlength="8000" placeholder="例：人口は約7000万人（ジェトロ・事実・A）。日本食の店が増えている（意見・C。確かめる問い：店の数は何年で何倍か）"></textarea>
+    <textarea id="sBody" rows="6" maxlength="8000" placeholder="例：人口は約7000万人（ジェトロ・事実・A）。日本食の店が増えている（意見・C。確認する問い：店の数は何年で何倍か）"></textarea>
     <div class="row" style="margin-top:10px">
      ${speech ? `<button type="button" class="btn rec" id="sMic" aria-pressed="false">${icon('mic')}話して入力する</button>` : '<span class="note">この端末では音声入力が使えません。書いて提出してください。</span>'}
      <button class="btn primary">提出する</button>
@@ -1265,7 +1268,7 @@ function learnTabHtml() {
   </section>
   <section class="card">
    <h2>提出したもの</h2>
-   ${S.subs.length ? `<ul class="plain">${S.subs.map((s) => `<li><span class="tag ${s.status === '確認済み' ? 'ok' : s.status === '差し戻し' ? 'ng' : ''}">${esc(s.status)}</span>${esc(jdate(s.created_at.slice(0, 10)))}・${esc(s.country || '国の指定なし')}${s.masked ? '<br><span class="note">連絡先らしい文字は自動で伏せました。</span>' : ''}<br>${esc(s.body.length > 140 ? s.body.slice(0, 140) + '…' : s.body)}</li>`).join('')}</ul>` : '<p class="note">まだ提出していません。</p>'}
+   ${S.subs.length ? `<ul class="plain">${S.subs.map((s) => `<li><span class="tag ${s.status === '確認済み' ? 'ok' : s.status === '差し戻し' ? 'ng' : ''}">${esc(say(s.status))}</span>${esc(jdate(s.created_at.slice(0, 10)))}・${esc(s.country || '国の指定なし')}${s.masked ? '<br><span class="note">連絡先らしい文字は自動で伏せました。</span>' : ''}<br>${esc(s.body.length > 140 ? s.body.slice(0, 140) + '…' : s.body)}</li>`).join('')}</ul>` : '<p class="note">まだ提出していません。</p>'}
   </section>
   ${formsHtml()}`;
 }
@@ -1321,19 +1324,19 @@ function viewHome() {
       if (fs) { try { localStorage.setItem(FS_KEY, fs.dataset.fs); } catch { /* そのまま */ } applyFont(); viewHome(); return; }
       if (e.target.closest('[data-setsave]')) {
         const nick = $('#stNick').value.trim(), tz = $('#stTz').value;
-        if (PII_RE.test(nick)) { $('#setMsg').textContent = 'メールアドレスや電話番号は入れないでください。'; return; }
-        try { const r = await api.saveSettings(nick, tz); Object.assign(S.me, { nickname: r.nickname ?? nick, timezone: r.timezone ?? tz }); setHeader(); $('#setMsg').textContent = '保存しました。'; } catch (err) { $('#setMsg').textContent = '保存できませんでした：' + err.message; }
+        if (PII_RE.test(nick)) { $('#setMsg').textContent = 'メールアドレスや電話番号は入力しないでください。'; return; }
+        try { const r = await api.saveSettings(nick, tz); Object.assign(S.me, { nickname: r.nickname ?? nick, timezone: r.timezone ?? tz }); setHeader(); $('#setMsg').textContent = '保存しました。'; } catch (err) { $('#setMsg').textContent = '保存できませんでした：' + say(err.message); }
         return;
       }
       const pws = e.target.closest('[data-pwsave]');
       if (pws) {
         const cur = $('#pwCur').value, a = $('#pwNew').value, b = $('#pwNew2').value; const msg = $('#pwMsg');
-        if (!cur) { msg.textContent = 'いまのパスワードを入れてください。'; return; }
+        if (!cur) { msg.textContent = '今のパスワードを入力してください。'; return; }
         if (a.length < 8) { msg.textContent = '新しいパスワードは8文字以上にしてください。'; return; }
         if (a !== b) { msg.textContent = '新しいパスワードが2回で違います。'; return; }
-        if (a === cur) { msg.textContent = 'いまと同じパスワードは使えません。'; return; }
+        if (a === cur) { msg.textContent = '今と同じパスワードは使えません。'; return; }
         pws.disabled = true;
-        try { await api.changePassword(cur, a); ['#pwCur', '#pwNew', '#pwNew2'].forEach((x) => { $(x).value = ''; }); msg.textContent = DEMO ? 'デモなので変えていません（本番では変わります）。' : 'パスワードを変えました。'; } catch (err) { msg.textContent = err.message; }
+        try { await api.changePassword(cur, a); ['#pwCur', '#pwNew', '#pwNew2'].forEach((x) => { $(x).value = ''; }); msg.textContent = DEMO ? 'デモなので変更していません（本番では変わります）。' : 'パスワードを変更しました。'; } catch (err) { msg.textContent = say(err.message); }
         pws.disabled = false; return;
       }
       const rfs = e.target.closest('[data-rfsave]');
@@ -1341,7 +1344,7 @@ function viewHome() {
         const v = Object.fromEntries(REFL.map(([k]) => [k, ($('#rf_' + k)?.value || '').trim()]));
         if (Object.values(v).some(willMask)) { $('#rfMsg').textContent = 'メールアドレスか電話番号のようなものが入っています。外してください。'; return; }
         rfs.disabled = true;
-        try { await api.saveReflection(v); S.refl = { ...(S.refl || {}), ...v }; $('#rfMsg').textContent = '保存しました。'; } catch (err) { $('#rfMsg').textContent = '保存できませんでした：' + err.message; }
+        try { await api.saveReflection(v); S.refl = { ...(S.refl || {}), ...v }; $('#rfMsg').textContent = '保存しました。'; } catch (err) { $('#rfMsg').textContent = '保存できませんでした：' + say(err.message); }
         rfs.disabled = false; return;
       }
       if (e.target.closest('[data-myai]')) { try { await navigator.clipboard.writeText(aiMarkdown(S.act || {}, S.alog, readRefl(), S.me.display_name || '')); toast('AIに渡す文をコピーしました。使っている AI に貼り付けてください。'); } catch { toast('コピーできませんでした。「ファイルで保存」を使ってください。'); } return; }
@@ -1349,7 +1352,7 @@ function viewHome() {
         const blob = new Blob([aiMarkdown(S.act || {}, S.alog, readRefl(), S.me.display_name || '')], { type: 'text/markdown' });
         const a2 = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `活動記録_${addDays(0)}.md` }); a2.click(); setTimeout(() => URL.revokeObjectURL(a2.href), 2000); return;
       }
-      if (e.target.closest('[data-myprint]')) { if (!openPortfolio(S.act || {}, S.alog, readRefl(), S.me.display_name || '')) toast('新しいタブを開けませんでした。ポップアップの設定を確かめてください。'); return; }
+      if (e.target.closest('[data-myprint]')) { if (!openPortfolio(S.act || {}, S.alog, readRefl(), S.me.display_name || '')) toast('新しいタブを開けませんでした。ポップアップの設定を確認してください。'); return; }
       if (e.target.closest('[data-mycopy]')) { const t = esText(S.act || {}, readRefl()); try { await navigator.clipboard.writeText(t); toast('エントリーシートに貼る文をコピーしました。'); } catch { toast('コピーできませんでした。'); } return; }
       const svt = e.target.closest('[data-svtake]');
       if (svt) {
@@ -1379,14 +1382,14 @@ function viewHome() {
     const b = e.target.closest('[data-task]'); if (!b) return;
     b.disabled = true;
     try { await api.submitTask(b.dataset.task); await api.load(); viewHome(); celebrate({ title: '課題を提出しました', text: 'おつかれさま！運営さんが確認したら、次の課題が開くよ。' }); }
-    catch (err) { const m = $('#taskMsg'); m.textContent = '提出できませんでした：' + err.message; m.className = 'msg err'; b.disabled = false; }
+    catch (err) { const m = $('#taskMsg'); m.textContent = '提出できませんでした：' + say(err.message); m.className = 'msg err'; b.disabled = false; }
   });
   $('#fSub')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const body = $('#sBody').value.trim(); const msg = $('#sMsg');
     if (!body) { msg.textContent = '内容を話すか書いてください。'; msg.className = 'msg err'; return; }
     try { await api.submit($('#sCountry').value, body); await api.load(); viewHome(); celebrate({ title: '要点を提出しました', text: 'ばっちり！運営さんが確認したら、次の調査課題が開くよ。' }); }
-    catch (err) { msg.textContent = '提出できませんでした：' + err.message; msg.className = 'msg err'; }
+    catch (err) { msg.textContent = '提出できませんでした：' + say(err.message); msg.className = 'msg err'; }
   });
   const mic = $('#sMic'); const speech = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (mic && speech) {
@@ -1413,7 +1416,7 @@ async function route(quiet = false) {
   if (!u) { viewLogin(); return; }
   if (u.user_metadata?.must_change_password) { viewSetPassword(); return; }
   try { await within(api.load(), 30000); S.offline = false; await openBox(); rememberMe(); if (!S.tab) S.tab = hashTab(); viewHome(); toReport(); refreshPush(); keepShell(); flushBox(); }
-  catch (err) { if (!err.stopped) { viewRetry(err, quiet); return; } await api.signOut(); S.user = null; viewLogin(err.message); }   // ログアウトさせるのは、使えないアカウントのときだけ
+  catch (err) { if (!err.stopped) { viewRetry(err, quiet); return; } await api.signOut(); S.user = null; viewLogin(say(err.message)); }   // ログアウトさせるのは、使えないアカウントのときだけ
 }
 
 // 読み込めなかったとき：ログインはそのままにして、もう一度読む。電波が戻ったら自動で読む
@@ -1422,8 +1425,8 @@ function viewRetry(err, quiet = false) {
   S.me = null; S.offline = false; setHeader(); $('#tabbar')?.remove();
   $('#main').innerHTML = `<section class="card login"><div class="bk-hero">${borderkun({ size: 132, mood: 'think' })}</div>
    <h1>${net ? '電波が弱いみたいです' : '読み込めませんでした'}</h1>
-   <p role="status">${net ? '電波のよい所で、もう一度読み込んでください。電波が戻ると、自動で読み込みます。' : `少し待ってから、もう一度読み込んでください。直らないときは、運営にご連絡ください。（${esc(err.message)}）`}</p>
-   <p class="note">ログインはそのままです。書きかけの記録も、このスマホに残っています。<span id="canRep" hidden><b>本日の活動報告は、いまでも書けます。</b></span></p>
+   <p role="status">${net ? '電波のよい所で、もう一度読み込んでください。電波が戻ると、自動で読み込みます。' : `少し待ってから、もう一度読み込んでください。直らないときは、運営にご連絡ください。（${esc(say(err.message))}）`}</p>
+   <p class="note">ログインはそのままです。書きかけの記録も、このスマホに残っています。<span id="canRep" hidden><b>本日の活動報告は、今でも書けます。</b></span></p>
    <button type="button" class="btn primary wide" id="bRetry">もう一度読み込む</button>${net ? '' : '<button type="button" class="btn sm" id="bRelogin">ログインし直す</button>'}</section>`;
   $('#bRelogin')?.addEventListener('click', async () => { await api.signOut().catch(() => {}); S.user = null; viewLogin(); });
   $('#bRetry').addEventListener('click', () => boot()); if (net && !DEMO) offlineReport();

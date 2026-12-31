@@ -8,7 +8,7 @@ const $ = (s, r = document) => r.querySelector(s);
 export function surveyListHtml(surveys) {
   if (!surveys.length) return '';
   return `<section class="card svcard" aria-label="聞き取り票"><h2>聞き取り票（相手にスマホを渡す）</h2>
-    <p class="note">相手の言葉で、数字で答えてもらう質問票です。名前や連絡先は聞きません。答え終わったらスマホを返してもらい、相手の属性を入れて送ります。</p>
+    <p class="note">相手の言葉で、数字で答えてもらう質問票です。名前や連絡先は聞きません。答え終わったらスマホを返してもらい、相手の属性を入力して送ります。</p>
     ${surveys.map((s) => `<div class="svrow"><div><b>${esc(s.title)}</b><span class="note">${esc(s.client_name || '')}・${esc(LANGS[s.lang] || s.lang)}・${(s.questions || []).length}問・自分が集めた回答 <b>${s.my_count || 0}</b>人</span></div>
       <button type="button" class="btn primary sm" data-svtake="${esc(s.id)}">相手に渡す</button></div>`).join('')}</section>`;
 }
@@ -26,7 +26,7 @@ export function openSurveyTake(survey, { submit, demo = false }) {
     if (st.phase === 'back') {
       const n = Object.keys(st.ans).length;
       d.innerHTML = `<div class="svt-in student"><h2>ありがとうございました（学生の画面）</h2>
-        <p class="note">${n}問に答えてもらいました。相手の属性と場所を入れて送ってください（<b>氏名・電話番号・メールは書かない</b>）。</p>
+        <p class="note">${n}問に答えてもらいました。相手の属性と場所を入力して送ってください（<b>氏名・電話番号・メールは書かない</b>）。</p>
         <label class="f" for="svResp">相手の属性（任意）</label><input id="svResp" maxlength="80" placeholder="例：30代女性・会社員">
         <label class="f" for="svPlace">場所（任意）</label><input id="svPlace" maxlength="80" placeholder="例：Tops セントラルワールド店の前">
         <div class="row"><button type="button" class="btn primary wide" data-svsend>送る</button></div>
