@@ -15,6 +15,9 @@ const coOf = (r) => E.companies.get(prod(r.product_id)?.company_id)?.name || '';
 const supplyOf = (pid) => E.items.get(pid)?.supply || '';
 const costOf = (pid) => K.cost.get(pid) ?? null;
 const textOf = (r) => [nameOf(r), prod(r.product_id)?.name_en, r.variant, r.code, r.barcode, coOf(r)].filter(Boolean).join(' ');
+/** 仕入れ値（運営だけの表 product_wholesale）。資料から入れたときと、送料の目安で使う（v52） */
+export const wholesaleOf = (pid) => costOf(pid);
+export const setWholesale = (pid, v) => K.cost.set(pid, v);
 const yen = (v) => Math.round(v).toLocaleString('ja-JP') + '円';
 const when = (t) => (t ? new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 const sorted = (a) => a.sort((x, y) => nameOf(x).localeCompare(nameOf(y), 'ja') || x.variant.localeCompare(y.variant, 'ja'));

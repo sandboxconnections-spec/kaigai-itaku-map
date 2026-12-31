@@ -5,9 +5,10 @@ import { isNetErr, NET_MSG } from './net.js';
 import { surveyBoxHtml, openSurveyEditor, downloadCsv } from './surveys.js';
 import { assemble, openReport } from './report.js';
 import { openShares } from './shares.js';
+import { boxHtml as backBox, wireBox } from './price_back.js';
 import { monthRow, monthSort, monthText, monthLabel, shiftMonth, recDay } from './monthly.js';
 import { SIDES2, DITEMS, rowOf, sideDone, waiting, finishNote, stateText } from './delivery.js';
-import { curFY, norm, groupByCompany, surveyLabel, pickerHtml } from './company_pick.js';
+import { curFY, firstSurvey, norm, groupByCompany, surveyLabel, pickerHtml } from './company_pick.js';
 import { VENUES, INTEREST, COND, NEXT, CONSENT, cleanMeeting, meetingSummary } from './meeting.js';
 import { hasContact } from './contacts.js';
 import { evaluate, measure, goalLine, ownHighRate, defaultsOf } from './goal.js';
@@ -704,7 +705,8 @@ function openDetail(pid) {
   if (!d) { d = document.createElement('dialog'); d.id = 'dDetail'; d.className = 'wide'; d.setAttribute('aria-label', '参加企業の詳細'); document.body.appendChild(d); }
   const ctys = countriesOf(p);
   const own = ovOf(pid);
-  const rel = P.overviews.filter((o) => o.project_id !== pid && ctys.includes(o.country) && (o.industry === p.industry || o.level === '国の産業概況'));
+  const rel = P.overviews.filter((o) => o.project_id !== pid && ctys.includes(o.country) && (o.industry === p.industry || o.level === '国の産業概況')).sort((a, b) => (b.industry === p.industry) - (a.industry === p.industry));   // 同じ業界を先に
+  const relS = rel.filter((o) => o.industry === p.industry), relO = rel.filter((o) => o.industry !== p.industry);
   const g = progOf(pid); const ot = openTasks(pid);
   const prog = (p.program || '').replace(/^\d{4}年度\s*/, '');
   // この企業の調査（年度・国ごと）。押すと、下の中身がその調査に変わる
@@ -735,13 +737,15 @@ function openDetail(pid) {
     </div>
     ${P.intakeReady && p.stage !== '納品完了' && p.stage !== '失注' ? `<h3 class="dsec">企業の受け入れシート<span class="cnt">${intakeState(intakeOf(pid), p).done}/6</span></h3>${intakeSummary(intakeOf(pid), p)}` : ''}
     ${P.goalReady && (RUN.includes(p.stage) || p.stage === '納品完了') ? `<h3 class="dsec">成果の目標</h3>${goalRow(p)}` : ''}
+    <h3 class="dsec">値段の目安</h3>${backBox()}
     <h3 class="dsec">この企業の概況調査<span class="cnt">${own.length}件</span></h3>
     ${own.length ? `<div class="cgrid">${own.sort((a, b) => (a.level === '国の産業概況' ? -1 : 0) - (b.level === '国の産業概況' ? -1 : 0)).map(ovMini).join('')}</div>` : `<p class="note">この企業の報告書から取り出した概況はまだない。${RUN.includes(p.stage) ? '調査が進んだら、机上調査の記録や報告書から追加する。' : ''}</p>`}
     ${rel.length ? `<h3 class="dsec">同じ国・業界の概況（ほかの参加企業の調査から）<span class="cnt">${rel.length}件</span></h3>
       <p class="note">事前調査（STEP1）の出発点に使える。</p>
       <div class="row"><button class="chip" data-ovgo="${esc(ctys[0] || '')}|${esc(p.industry || 'すべて')}">業界の概況一覧で開く</button></div>
-      <div class="cgrid">${rel.slice(0, 4).map(ovMini).join('')}</div>${rel.length > 4 ? `<p class="note">ほか${rel.length - 4}件は「業界の概況一覧で開く」から見られる。</p>` : ''}` : ''}`;
-  if (!d.open) d.showModal(); d.scrollTop = 0; if (P.csReady) openCompanyParts(p); paintFairs(p);
+      ${relS.length ? `<div class="cgrid">${relS.slice(0, 4).map(ovMini).join('')}</div>${relS.length > 4 ? `<p class="note">ほか${relS.length - 4}件は「業界の概況一覧で開く」から見られる。</p>` : ''}` : '<p class="note">同じ業界の概況はまだ無い。</p>'}
+      ${relO.length ? `<details class="pback"><summary>同じ国の、ほかの業界の概況（${relO.length}件）</summary><div class="cgrid">${relO.slice(0, 4).map(ovMini).join('')}</div></details>` : ''}` : ''}`;
+  if (!d.open) d.showModal(); d.scrollTop = 0; wireBox(d); if (P.csReady) openCompanyParts(p); paintFairs(p);
   const svg = $('#dtWorld');
   const paint = () => drawWorld(svg, { on: new Set(ctys.map((c) => CINFO[c]?.iso).filter(Boolean)), points: ctys.filter((c) => CINFO[c]).map((c) => ({ key: c, lat: CINFO[c].lat, lng: CINFO[c].lng, title: c })), zoom: true });
   delete svg.dataset.ready;
@@ -903,6 +907,14 @@ export async function homeCompanies(ctx) {
   }).sort((a, b) => (b.late ? 1 : 0) - (a.late ? 1 : 0) || (a.next || '9').localeCompare(b.next || '9'));
 }
 export function pick(pid) { P.pend = pid; }
+/** ホームの「1社ごとの進み」と事業のカードのもと：1社1行（見込み客・失注も入る。出すかどうかは business.js が決める） */
+export async function bizRows(ctx) {
+  await ensure(ctx);
+  return groupByCompany(P.projects, P.companies).map((g) => {
+    const roads = g.surveys.map((p) => roadOf(p.id)).filter((r) => r?.fair_name);
+    return { pid: firstSurvey(g).id, name: g.name, cid: g.surveys.map((p) => p.company_id).find(Boolean) || '', pids: g.surveys.map((p) => p.id), stages: g.surveys.map((p) => p.stage), fair: roads.length > 0, applyOn: roads.map((r) => r.apply_on).filter(Boolean).sort()[0] || '', run: g.surveys.some((p) => RUN.includes(p.stage)) };
+  });
+}
 // 業界の概況一覧を国・業界で絞って開く
 function goOv(v) {
   const [c, i] = v.split('|');

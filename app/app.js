@@ -2,6 +2,7 @@
 // Supabase の設定があれば共有モード、なければデモモード（この端末だけに保存）で動く。
 
 import { countNew, show as showInbox } from './candidates.js';
+import { GROUPS } from './business.js';
 import { parse as parseCand } from './cand_rules.js';
 import { isNetErr, NET_MSG } from './net.js';
 import { start as startPhone } from './phone.js';
@@ -222,14 +223,14 @@ function chips() {
 const nInbox = () => countNew(S.candidates, S.cfairs);
 function inbox() {
   const nNew = nInbox();
-  $('#tabInbox').hidden = !S.internal; $('#inboxN').hidden = !nNew; $('#inboxN').textContent = nNew; if ($('#gbCases')) syncNav();
+  $('#tabInbox').hidden = !S.internal; $('#inboxN').hidden = !nNew; $('#inboxN').textContent = nNew; if ($('#gbPub')) syncNav();
   if (S.tab !== 'inbox') return;
   $('#inboxFilter').innerHTML = [['new', '未確認'], ['adopted', '採用'], ['ignored', '対象外']].map(([v, t]) => `<button class="chip" data-inb="${v}" aria-pressed="${S.inboxState === v}">${t}（${S.candidates.filter((c) => c.state === v).length}）</button>`).join('');
   showInbox($('#inbox'), { rows: () => S.candidates, fairs: () => S.cfairs, state: S.inboxState, pref: pname, save: saveCands, repaint: render,
     openFair: async (name) => { const m = await import('./fairs.js'); (await m.findRows(ctxOf())).find((x) => x.title === name)?.pick(); setTab('fairs'); } });
 }
 function render() {
-  if (S.tab === 'map') { mapView(); chips(); paint(); list(); table(); cal(); kpis(); soon(); }
+  if (onMap()) { mapView(); chips(); paint(); list(); table(); cal(); kpis(); soon(); }
   inbox();
   $('#addSec').hidden = !S.internal;
 }
@@ -252,12 +253,13 @@ function soonCases() {
 }
 // さがす（find.js）：自治体案件。押すと、その案件だけを一覧に出す
 function caseRows() {
-  return all().map((c) => ({ kind: '国内自治体案件', tab: 'map', title: c.title, sub: [pname(c.pref), c.org === pname(c.pref) ? '' : c.org, c.mkt, c.month ? `例年${c.month}月ごろ` : '', stOf(c) === '未検討' ? '' : stOf(c)].filter(Boolean).join('・'), text: [c.cat, c.mkt, c.note, c.winner].join(' '),
+  return all().map((c) => ({ kind: '自治体の仕事', tab: 'map', title: c.title, sub: [pname(c.pref), c.org === pname(c.pref) ? '' : c.org, c.mkt, c.month ? `例年${c.month}月ごろ` : '', stOf(c) === '未検討' ? '' : stOf(c)].filter(Boolean).join('・'), text: [c.cat, c.mkt, c.note, c.winner].join(' '),
     pick: () => { Object.assign(S, { sel: null, cat: 'all', fit: 0, st: 'all', mon: null, q: c.title.toLowerCase(), mv: 'map' }); $('#q').value = c.title; } }));
 }
-/* ---------- メニュー：上に5つのまとまり、下にそのまとまりの画面 ---------- */
-const GROUPS = { home: ['home'], cases: ['projects', 'map', 'inbox', 'fairs', 'importers'], goods: ['companies', 'ec', 'intel'], stu: ['students'], admin: ['members'] };
+/* ---------- メニュー：事業ごとのまとまり（business.js の BIZ）と、その中の画面 ---------- */
+// まとまりは事業ごと（business.js）。ホーム・5つの事業・ほか
 const groupOf = (t) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(t)) || 'home';
+const onMap = () => S.tab === 'map' || S.tab === 'subs';
 const lastIn = {};
 const tabBtn = (t) => document.querySelector(`.nav .tab[data-tab="${t}"]`);
 const tabOn = (t) => t === 'home' ? !!S.member : !!tabBtn(t) && !tabBtn(t).hidden;
@@ -283,16 +285,14 @@ function syncNav() {
   document.querySelectorAll('.nav .tab').forEach((b) => b.classList.toggle('off', side ? GROUPS[groupOf(b.dataset.tab)].length < 2 : !GROUPS[cur].includes(b.dataset.tab)));
   $('#subnav').hidden = !S.member || side || mine.length < 2;
   const n = (id) => ($(id).hidden ? 0 : +$(id).textContent || 0);
-  const cases = n('#inboxN'), adm = n('#mbN');
-  $('#gbCases').hidden = !cases; $('#gbCases').textContent = cases;
-  $('#gbAdmin').hidden = !adm; $('#gbAdmin').textContent = adm;
+  for (const [id, v] of [['#gbPub', n('#inboxN')], ['#gbMore', n('#mbN')]]) { $(id).hidden = !v; $(id).textContent = v; }
 }
 function goGroup(g) {
   const t = [lastIn[g], ...GROUPS[g]].find((x) => x && GROUPS[g].includes(x) && tabOn(x));
   if (t) setTab(t);
 }
 // 日本エージェンシーなどのパートナーは、新着候補・EC・学生・メンバーを見ない。国内自治体案件は見るだけ（2026-12-09・v30）
-const canOpen = (t) => (S.internal ? ['home', 'projects', 'intel', 'map', 'inbox', 'fairs', 'importers', 'companies', 'ec', 'students', 'members'] : ['home', 'projects', 'intel', 'map', 'fairs', 'importers', 'companies']).includes(t);
+const canOpen = (t) => (S.internal ? ['home', 'projects', 'intel', 'price', 'map', 'subs', 'inbox', 'fairs', 'importers', 'companies', 'ec', 'students', 'members'] : ['home', 'projects', 'intel', 'price', 'map', 'subs', 'fairs', 'importers', 'companies']).includes(t);
 function openFind(q = '') {
   if (!S.member || document.querySelector('dialog[open]')) return;
   import('./find.js').then((m) => m.open(ctxOf(), q)).catch((err) => state('「さがす」を開けなかった：' + (err.message || '')));
@@ -301,19 +301,21 @@ function setTab(t) {
   if (!S.member) { showGate(); return; }
   const prev = S.tab;
   S.tab = canOpen(t) ? t : 'home';
+  $('#mapH1').textContent = S.tab === 'subs' ? '補助金をさがす' : '自治体の仕事';
+  if (S.tab === 'subs') S.mv = 'sub'; else if (S.tab === 'map' && S.mv === 'sub') S.mv = 'map';   // 補助金は、自治体案件と同じ画面の中の1つの表示
   lastIn[groupOf(S.tab)] = S.tab;
   $('#viewGate').hidden = true;
   // タブを替えたら上から開く（前のタブでスクロールした位置のまま開かないように・受付表 No.30）
   if (prev !== S.tab) window.scrollTo(0, 0);
   // 下の注記（出典・0件の県・相性）は国内自治体案件のタブのものなので、そのタブだけに出す（受付表 No.31）
   document.querySelectorAll('.mapOnly').forEach((el) => { el.hidden = S.tab !== 'map'; });
-  $('#viewMap').hidden = S.tab !== 'map'; $('#viewInbox').hidden = S.tab !== 'inbox'; $('#viewFairs').hidden = S.tab !== 'fairs'; $('#viewImporters').hidden = S.tab !== 'importers'; $('#viewProjects').hidden = S.tab !== 'projects'; $('#viewCompanies').hidden = S.tab !== 'companies'; $('#viewStudents').hidden = S.tab !== 'students'; $('#viewIntel').hidden = S.tab !== 'intel'; $('#viewMembers').hidden = S.tab !== 'members'; $('#viewEc').hidden = S.tab !== 'ec'; $('#viewHome').hidden = S.tab !== 'home';
+  $('#viewMap').hidden = !onMap(); $('#viewInbox').hidden = S.tab !== 'inbox'; $('#viewFairs').hidden = S.tab !== 'fairs'; $('#viewImporters').hidden = S.tab !== 'importers'; $('#viewProjects').hidden = S.tab !== 'projects'; $('#viewCompanies').hidden = S.tab !== 'companies'; $('#viewStudents').hidden = S.tab !== 'students'; $('#viewIntel').hidden = !['intel', 'price'].includes(S.tab); $('#viewMembers').hidden = S.tab !== 'members'; $('#viewEc').hidden = S.tab !== 'ec'; $('#viewHome').hidden = S.tab !== 'home';
   const ctx = ctxOf();
   if (S.tab === 'fairs') import('./fairs.js').then((m) => m.show(ctx)).catch((err) => state('展示会データを読み込めなかった：' + (err.message || '')));
   if (S.tab === 'projects') import('./projects.js').then((m) => m.show(ctx)).catch((err) => state('参加企業を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'companies') import('./companies.js').then((m) => m.show(ctx)).catch((err) => state('関連企業を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'students') import('./students_admin.js').then((m) => m.show(ctx)).catch((err) => state('学生の画面を読み込めなかった：' + (err.message || '')));
-  if (S.tab === 'intel') import('./intel.js').then((m) => m.show(ctx)).catch((err) => state('メニュー・インテリジェンスを読み込めなかった：' + (err.message || '')));
+  if (S.tab === 'intel' || S.tab === 'price') import('./intel.js').then((m) => m.show(ctx, S.tab)).catch((err) => state('この画面を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'home') import('./home.js').then((m) => m.show(ctx)).catch((err) => state('ホームを読み込めなかった：' + (err.message || '')));
   if (S.tab === 'ec') import('./ec.js').then((m) => m.show(ctx)).catch((err) => state('EC の画面を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'members') import('./members_admin.js').then((m) => m.show(ctx)).catch((err) => state('メンバーの画面を読み込めなかった：' + (err.message || '')));
@@ -329,7 +331,7 @@ function setTab(t) {
 document.addEventListener('click', async (e) => {
   if (e.target.closest('#bFind')) { openFind(); return; }
   const fd = e.target.closest('[data-find]'); if (fd) { openFind(fd.dataset.find); return; }
-  const mv = e.target.closest('[data-mview]'); if (mv) { S.mv = mv.dataset.mview; render(); if ('hero' in mv.dataset) document.querySelector('.pviews [data-mview="sub"]')?.scrollIntoView({ block: 'start', inline: 'center' }); return; }
+  const mv = e.target.closest('[data-mview]'); if (mv) { S.mv = mv.dataset.mview; const to = S.mv === 'sub' ? 'subs' : 'map'; if (S.tab !== to) setTab(to); else render(); return; }
   if (e.target.closest('#monClear')) { S.mon = null; render(); return; }
   const g = e.target.closest('.nav [data-group]'); if (g) { goGroup(g.dataset.group); return; }
   const t = e.target.closest('[data-cat],[data-fit],[data-m],[data-s],[data-stf],[data-tab],[data-inb],[data-save],[data-adopt]');

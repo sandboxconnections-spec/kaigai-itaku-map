@@ -6,8 +6,8 @@
 <meta name="color-scheme" content="light dark">
 <title>まるごと海外事業部社内ツール</title>
 <meta name="robots" content="noindex,nofollow">
-<link rel="icon" href="img/favicon.png" type="image/png">
-<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="icon" href="img/tool-fav.png" type="image/png">
+<link rel="apple-touch-icon" href="img/tool-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#f4f6f7">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -25,13 +25,14 @@
 <link rel="modulepreload" href="worldmap.js">
 <link rel="modulepreload" href="cand_rules.js">
 <link rel="modulepreload" href="fair_apply.js">
+<link rel="modulepreload" href="business.js">
 <link rel="modulepreload" href="net.js">
 <link rel="modulepreload" href="phone.js">
 <link rel="preload" as="fetch" href="data/japan.json" crossorigin="anonymous">
 <script>
 // ログインの部品と、（ログインが残っているときだけ）ホームで使うファイルも先に読む。順番待ちを無くす。デモ版では読まない
 try { var pre = function (f) { var l = document.createElement('link'); l.rel = 'modulepreload'; l.crossOrigin = 'anonymous'; l.href = f; document.head.appendChild(l); }, cfg = window.APP_CONFIG || {};
-if (cfg.supabaseUrl && !new URLSearchParams(location.search).has('demo')) { pre("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm"); if (/^#?(home|projects)?$/.test(location.hash) && Object.keys(localStorage).some(function (k) { return /^sb-.*-auth-token/.test(k); })) ["home.js","next_step.js","company_sheet.js","contacts.js","meets.js","projects.js","menu_store.js","surveys.js","survey_core.js","mkt_types.js","report.js","brief.js","shares.js","monthly.js","delivery.js","company_pick.js","passage_map.mjs","meeting.js","goal.js","report_ku.js","quality.js","goal_ui.js","plan_match.js","bulk_plan.js","plan_merge.js","road.js","intake.js","assign_text.js","ec.js","ec_stock.js","ec_stock_rules.js"].forEach(pre); } } catch (e) { /* 使えない端末では、ふつうに読む */ }
+if (cfg.supabaseUrl && !new URLSearchParams(location.search).has('demo')) { pre("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm"); if (/^#?(home|projects)?$/.test(location.hash) && Object.keys(localStorage).some(function (k) { return /^sb-.*-auth-token/.test(k); })) ["home.js","next_step.js","company_sheet.js","contacts.js","meets.js","projects.js","menu_store.js","surveys.js","survey_core.js","mkt_types.js","report.js","brief.js","shares.js","price_back.js","monthly.js","delivery.js","company_pick.js","passage_map.mjs","meeting.js","goal.js","report_ku.js","quality.js","goal_ui.js","plan_match.js","bulk_plan.js","plan_merge.js","road.js","intake.js","assign_text.js","ec.js","ec_stock.js","ec_stock_rules.js","ec_read.js","ocr.js","ec_files.js","ship_rules.js","ec_ship.js"].forEach(pre); } } catch (e) { /* 使えない端末では、ふつうに読む */ }
 </script>
 <!-- preload:end -->
 </head>
@@ -41,25 +42,29 @@ if (cfg.supabaseUrl && !new URLSearchParams(location.search).has('demo')) { pre(
   <a class="brand" href="#home" aria-label="まるごと海外事業部社内ツール ホームへ"><img src="img/logo.png" alt="まるごと海外事業部" width="1000" height="350"><span class="tool">まるごと海外事業部<small>社内ツール</small></span></a>
   <div class="groups">
    <button class="gtab" data-group="home" hidden><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>ホーム</button>
-   <button class="gtab" data-group="cases" hidden><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 3h10v10H3z"/></svg>案件<span class="badge" id="gbCases" hidden></span></button>
-   <button class="gtab" data-group="goods" hidden><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg>商品と販売</button>
-   <button class="gtab" data-group="stu" hidden><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></svg>学生</button>
-   <button class="gtab" data-group="admin" hidden><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>設定<span class="badge" id="gbAdmin" hidden></span></button>
+   <button class="gtab" data-group="survey" hidden><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/></svg>調査</button>
+   <button class="gtab" data-group="fair" hidden><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-6h4v6"/></svg>展示会</button>
+   <button class="gtab" data-group="ec" hidden><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h3l2.4 11h9.8L21 8H7"/><circle cx="9.5" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/></svg>EC</button>
+   <button class="gtab" data-group="intel" hidden><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><span class="gl">インテリジェンス</span><span class="gs" aria-hidden="true">情勢</span></button>
+   <button class="gtab" data-group="pub" hidden><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-5 9 5zM5 9v9M10 9v9M14 9v9M19 9v9M3 20h18"/></svg><span class="gl">自治体・補助金</span><span class="gs" aria-hidden="true">公募</span><span class="badge" id="gbPub" hidden></span></button>
+   <button class="gtab" data-group="more" hidden><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>ほか<span class="badge" id="gbMore" hidden></span></button>
   </div>
   <button class="btn sm findBtn" id="bFind" hidden aria-keyshortcuts="/"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M13 13l5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>さがす</button>
   <span class="who" id="who"></span>
   <button class="btn" id="bLogin">ログイン</button>
  </div>
  <div class="subnav" id="subnav" hidden><div class="wrap">
-  <button class="tab" data-tab="projects" hidden>参加企業</button>
-  <button class="tab" data-tab="map" aria-current="page" hidden>国内自治体案件</button>
-  <button class="tab" data-tab="inbox" id="tabInbox" data-internal hidden>新着候補<span class="badge" id="inboxN" hidden></span></button>
+  <button class="tab" data-tab="projects" hidden>参加企業と記録</button>
+  <button class="tab" data-tab="students" data-internal hidden>学生</button>
   <button class="tab" data-tab="fairs" hidden>海外展示会</button>
   <button class="tab" data-tab="importers" hidden>海外インポーター</button>
-  <button class="tab" data-tab="companies" hidden>関連企業・商品</button>
   <button class="tab" data-tab="ec" data-internal hidden>EC</button>
-  <button class="tab" data-tab="intel" hidden>メニュー・インテリジェンス</button>
-  <button class="tab" data-tab="students" data-internal hidden>学生</button>
+  <button class="tab" data-tab="intel" hidden>契約と報告</button>
+  <button class="tab" data-tab="map" aria-current="page" hidden>自治体の仕事</button>
+  <button class="tab" data-tab="subs" hidden>補助金をさがす</button>
+  <button class="tab" data-tab="inbox" id="tabInbox" data-internal hidden>新着候補<span class="badge" id="inboxN" hidden></span></button>
+  <button class="tab" data-tab="companies" hidden>企業と商品の台帳</button>
+  <button class="tab" data-tab="price" hidden>料金表</button>
   <button class="tab" data-tab="members" id="tabMembers" data-internal hidden>メンバー<span class="badge" id="mbN" hidden></span></button>
  </div></div>
 </nav>
@@ -84,7 +89,7 @@ if (cfg.supabaseUrl && !new URLSearchParams(location.search).has('demo')) { pre(
  <div class="wrap">
   <p class="kicker" id="hmDate"></p>
   <h1>ホーム</h1>
-  <p class="lead">今日やることと、締切が近いものだけを集めました。押すとその画面が開きます。</p>
+  <p class="lead">5つの事業の今と、今日やることです。押すとその画面が開きます。</p>
  </div>
 </header>
 <main class="band"><div class="wrap" id="homeRoot"></div></main>
@@ -96,7 +101,7 @@ if (cfg.supabaseUrl && !new URLSearchParams(location.search).has('demo')) { pre(
   <div class="hero">
    <div>
     <p class="kicker">まるごと海外事業部 × 日本エージェンシー</p>
-    <h1>海外展開 委託案件マップ</h1>
+    <h1 id="mapH1">自治体の仕事</h1>
   <p class="lead">公募の半分以上は1〜4月に出る。来年度分は12月から仕込む。</p>
   <p class="sbhero"><button type="button" class="btn primary" data-mview="sub" data-hero>補助金をさがす</button><span>参加企業や自社が使える補助金を、国のデータと AI のネット検索で探す</span></p>
   <p class="meta">国・自治体の海外展開まわりの委託、事務局、執行団体の公募を、都道府県ごとに地図にまとめた。調査は2026年11月27日時点、金額は委託上限（税込）。</p>
@@ -357,9 +362,9 @@ if (cfg.supabaseUrl && !new URLSearchParams(location.search).has('demo')) { pre(
 <div id="viewIntel" hidden>
 <header class="band top">
  <div class="wrap">
-  <p class="kicker">2×2海外調査の上位メニュー｜SandBoxConnections × 日本エージェンシー</p>
-  <h1>メニュー・インテリジェンス</h1>
-  <p class="lead">売っているメニューと値段、インテリジェンス（海外情勢・サプライチェーンのリスクの見張り）の契約・納品の予定・有事対応・概況報告を、ここでまとめて管理する。</p>
+  <p class="kicker">まるごと海外事業部</p>
+  <h1 id="inH1">インテリジェンス</h1>
+  <p class="lead" id="inLead"></p>
   <p class="meta">日本エージェンシーも見られる。直すのは SandBoxConnections だけ。学生には見えない。金額はすべて税別。個人の名前・連絡先は書かない。</p>
  </div>
 </header>
@@ -415,12 +420,14 @@ if (cfg.supabaseUrl && !new URLSearchParams(location.search).has('demo')) { pre(
  <div class="wrap">
   <p class="kicker">HAKKOU JAPAN（越境EC）</p>
   <h1>EC</h1>
-  <p class="lead">商品ページの5行と作り手の了解・在庫を記録し、AI で文言の案と売り場の出品項目の下書きを作る。最後は人が1行ずつ確かめる。</p>
+  <p class="lead">写真・PDF・ヒアリングの文字起こしから商品を入れ、送料の目安を出し、AI で文言の案と売り場の出品項目の下書きを作る。最後は人が1行ずつ確かめる。</p>
   <p class="meta">商品そのもの（名前・写真・素材）は「関連企業・商品」のものを使う。買った人の名前・住所・電話は持たない。この画面は SandBoxConnections だけが見る。</p>
  </div>
 </header>
 <nav class="pviews" aria-label="EC の表示の切り替え"><div class="wrap">
+  <button type="button" class="chip" data-ecv="read" aria-pressed="false">資料から入れる</button>
   <button type="button" class="chip" data-ecv="items" aria-pressed="true">商品と5行</button>
+  <button type="button" class="chip" data-ecv="ship" aria-pressed="false">送料の目安</button>
   <button type="button" class="chip" data-ecv="stock" aria-pressed="false">在庫</button>
   <button type="button" class="chip" data-ecv="copy" aria-pressed="false">AI 文言作成</button>
   <button type="button" class="chip" data-ecv="fill" aria-pressed="false">記入代行（出品項目）</button>

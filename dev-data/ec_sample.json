@@ -105,7 +105,15 @@
    "supply": "委託",
    "consigned_qty": 5,
    "updated_by": "demo-admin@example.invalid",
-   "updated_at": "2026-12-18T10:00:00+09:00"
+   "updated_at": "2026-12-18T10:00:00+09:00",
+   "size_text": "幅36×奥行20×高さ2cm",
+   "weight_text": "約750g",
+   "width_mm": 360,
+   "depth_mm": 200,
+   "height_mm": 20,
+   "weight_g": 750,
+   "care": "使ったあとは水で洗い、立てて乾かす",
+   "made_in": "日本"
   },
   {
    "product_id": "pe2",
@@ -127,7 +135,15 @@
    "supply": "買い取り",
    "consigned_qty": 0,
    "updated_by": "demo-admin@example.invalid",
-   "updated_at": "2026-12-17T15:00:00+09:00"
+   "updated_at": "2026-12-17T15:00:00+09:00",
+   "size_text": "",
+   "weight_text": "",
+   "width_mm": null,
+   "depth_mm": null,
+   "height_mm": null,
+   "weight_g": null,
+   "care": "",
+   "made_in": ""
   }
  ],
  "ec_copies": [

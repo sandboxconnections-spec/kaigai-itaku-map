@@ -135,14 +135,19 @@ for (const role of ["admin", "partner"]) {
     await page.click('.hrole [data-hrole="co"]'); await page.locator('[data-hpre="unchecked"]').click(); await settle(page, 800); if (await page.locator("#viewProjects[hidden]").count()) problems.push("④ ホームの企業担当：「調査の記録」が開かない");
     await page.click('.nav [data-group="home"]'); await settle(page, 600); await page.click('.hrole [data-hrole="all"]'); await settle(page, 200);
   }
+  // 事業のカードと1社ごとの進み（2026-12-31）
+  if (role === "admin") { page.here = "④ admin › ホーム › 事業のカード"; await page.click('.nav [data-group="home"]'); await page.locator("#hProg").waitFor({ timeout: 8000 }).catch(() => problems.push(`${page.here}：1社ごとの進みが出ない`));
+    if ((await page.locator(".hbz").count()) !== 5) problems.push(`${page.here}：カードが5枚でない`); if ((await page.locator(".hprog li").count()) !== 3) problems.push(`${page.here}：進みが3社でない`);
+    if (/サンプル茶舗/.test(await page.innerText(".hprog"))) problems.push(`${page.here}：見込み客だけの会社が出ている`);
+    await page.locator(".hbz", { hasText: "自治体・補助金" }).click(); await settle(page, 400); if (await page.locator("#viewMap[hidden]").count()) problems.push(`${page.here}：自治体の仕事が開かない`); }
   // ホームのカードを押すと、その画面が開く
   page.here = `④ ${role} › ホームのカード`;
   await page.click('.nav [data-group="home"]'); await settle(page, 800);
-  const hc = page.locator("#homeRoot [data-hgo]").first();
+  const hc = page.locator("#homeRoot .hcard[data-hgo]").first();
   if (await hc.count()) { const to = await hc.getAttribute("data-hgo"); await hc.click(); await settle(page); if (!(await page.locator(`#view${to === "map" ? "Map" : to === "inbox" ? "Inbox" : to[0].toUpperCase() + to.slice(1)}:not([hidden])`).count())) problems.push(`④ ${role}：ホームのカードから ${to} が開かない`); }
   const goTab = async (g, t) => { await page.click(`.nav [data-group="${g}"]`); await settle(page, 300); const b = page.locator(`.nav [data-tab="${t}"]:visible`); if (await b.count()) await b.first().click(); await settle(page); };
   // 概況報告：下書き → 紙の見本 → 残っている所 → 書き残しがあれば「確認済み」にしない → 作り直しは2回押す
-  await goTab("goods", "intel"); page.here = `④ ${role} › 概況報告`; await page.click('#inRoot [data-inview="report"]'); await settle(page, 300);
+  await goTab("intel", "intel"); page.here = `④ ${role} › 概況報告`; await page.click('#inRoot [data-inview="report"]'); await settle(page, 300);
   if (role !== "admin") { if (await page.locator("[data-indraft]").count()) problems.push(`④ ${role} › 概況報告：下書きのボタンが出ている`); }
   else {
     const chk = () => page.innerText("#inChk"); const paper = () => page.frameLocator("#inPrev").locator("main");
@@ -163,7 +168,7 @@ for (const role of ["admin", "partner"]) {
   // EC（admin だけ）：3つの表示と、デモの AI（文言の案・出品項目の下書き）を押す
   if (role === "admin") {
     page.here = "④ admin › EC";
-    await goTab("goods", "ec");
+    await goTab("ec", "ec");
     for (const v of ["items", "copy", "fill"]) { page.here = `④ admin › EC › ${v}`; await page.click(`[data-ecv="${v}"]`); await settle(page, 400); opened++; }
     page.here = "④ admin › EC › 5行を保存";
     await page.click('[data-ecv="items"]'); await page.click('#ecItem button[type="submit"]'); await settle(page, 400);
@@ -184,6 +189,20 @@ for (const role of ["admin", "partner"]) {
     if (await page.locator("#ecLeak").count()) problems.push("④ admin › EC：了解があるのに注意が残る");
     await page.click('[data-ecv="fill"]');
     if (!(await page.locator('[data-ec="csv"]').isDisabled())) problems.push("④ admin › EC：確かめる前なのに書き出せる");
+    // EC › 資料から入れる（v52）：見本の資料 → 読み取り → もう入っている欄は印なし → 保存 → 送料の目安・アリババの項目
+    { page.here = "④ admin › EC › 資料から入れる"; const ng = (m) => problems.push(`${page.here}：${m}`);
+      await page.click('[data-ecv="read"]'); await page.click('[data-er="demo"]'); await page.click('[data-er="read"]'); await settle(page, 1300); opened++;
+      if ((await page.locator(".erCard").count()) !== 2) ng("見つかった商品が2つでない");
+      const on = (i, k) => page.locator(`.erCard[data-i="${i}"] .erItem[data-key="${k}"] .erOn input`).isChecked();
+      if (!(await on(0, "size")) || (await on(1, "size")) || (await on(1, "lead_time")) || (await on(1, "wholesale"))) ng("印の付き方が違う（もう入っている欄・元のことばが無いもの・掛け率には付けない）");
+      await page.click('.erCard[data-i="0"] [data-er="save"]'); await settle(page, 2600);
+      if (!/12項目を入れた/.test(await page.locator(".erDone").innerText().catch(() => ""))) ng("保存の知らせが違う");
+      page.here = "④ admin › EC › 送料の目安"; await page.click('.erDone [data-ecv="ship"]'); await settle(page, 400); opened++;
+      if (!/1,220円/.test(await page.locator("#esOut .kpis").innerText())) ng("箸置き1個のタイ行きが 1,220円でない");
+      await page.selectOption("#esTo", "TW"); if (!/1,160円/.test(await page.locator("#esOut .kpis").innerText())) ng("台湾行きが 1,160円でない");
+      page.here = "④ admin › EC › 記入代行（アリババ）"; await page.click('[data-ecv="fill"]'); await page.click('[data-ecch="alibaba"]'); await settle(page, 300); opened++;
+      if ((await page.locator(".ecFill tbody tr").count()) !== 18) ng("アリババの出品項目が18行でない"); if ((await page.inputValue('[data-fv="moq"]')) !== "20個から") ng("最低の注文数が入っていない");
+      await page.click('[data-ecch="lazada"]'); await page.click('[data-ecv="items"]'); await page.selectOption("#ecPid", "pe1"); await settle(page, 300); }
     // EC › 在庫（v40）：一覧 → まとめて直す → 入荷・出荷 → 棚卸 → 履歴 → 足す
     { page.here = "④ admin › EC › 在庫"; const ng = (m) => problems.push(`${page.here}：${m}`); const Q = (id) => page.locator(`#esList tr[data-id="${id}"] [data-ef="qty"]`); const msg = () => page.locator("#esMsg").innerText();
       await page.click('[data-ecv="stock"]'); await settle(page, 400); opened++; await shot(page, "ec-stock");
@@ -200,12 +219,12 @@ for (const role of ["admin", "partner"]) {
       await page.fill("#esScan", "999"); await page.press("#esScan", "Enter"); if (!/商品が無い/.test(await msg())) ng("知らないバーコードを知らせない");
       await page.click('[data-essub="count"]'); opened++; await page.locator('[data-nid="es1"] [data-cc]').fill("3"); await page.locator('[data-nid="es4"] [data-cc]').fill("12"); await shot(page, "ec-stock-count"); await page.click('[data-es="count"]'); await settle(page, 300); if (!/2種類の棚卸.*1種類/.test(await msg())) ng("棚卸を確定できない");
       await page.click('[data-essub="list"]'); if ((await Q("es1").inputValue()) !== "3") ng("棚卸の数が一覧に出ない");
-      await page.locator('.esMiss [data-es="add"]').first().click(); await settle(page, 200); await page.fill("#sfQ", "8"); await page.click('#esF [type="submit"]'); await settle(page, 300); if ((await page.locator(".esT tbody tr").count()) !== 5 || (await page.locator(".esMiss").count())) ng("在庫に足せない");
+      await page.locator('.esMiss [data-es="add"]').first().click(); await settle(page, 200); await page.fill("#sfQ", "8"); await page.click('#esF [type="submit"]'); await settle(page, 300); if ((await page.locator(".esT tbody tr").count()) !== 5 || (await page.locator('.esMiss [data-es="add"]').count()) !== 1) ng("在庫に足せない（資料から入れた箸置きだけが残るはず）");
       const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); for (const v of ["list", "flow", "count"]) { await page.click(`[data-essub="${v}"]`); await settle(page, 200); const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 1) ng(`スマホの幅で横にはみ出す（${v}・${over}px）`); if (await page.$$eval("#ecRoot .esT input, #ecRoot .esT button", (els) => els.some((x) => x.getBoundingClientRect().right > innerWidth))) ng(`スマホで欄が画面の外に出る（${v}）`); if (process.env.SHOT_DIR) await page.locator("#ecRoot").screenshot({ path: join(process.env.SHOT_DIR, `ec-stock-sp-${v}.png`) }); } await page.setViewportSize(vp); await page.click('[data-essub="list"]'); }
     // 長い画面を分けた所：切り替えを全部押し、1つだけ出ることと、打ちかけの文字が残ることを見る
     // 調査の型（v36）：最初の確認 → すすめる型 → 確認事項 → 型の計画 → 保存 → 調査の記録
     page.here = "④ admin › 調査の型";
-    await goTab("cases", "projects");
+    await goTab("survey", "projects");
     if ((await page.locator(".mkt3 .mktc").count()) !== 3) problems.push("④ admin › 参加企業：調査の型が3つ出ない");
     if (!/調査の型がまだ/.test(await page.textContent("#viewProjects"))) problems.push("④ admin › 参加企業：型が未定の企業のお知らせが出ない");
     await page.evaluate(() => { document.querySelector(".mkt3").open = true; }); await shot(page, "types");
@@ -231,7 +250,7 @@ for (const role of ["admin", "partner"]) {
     if (!/最近1年で/.test(await page.inputValue("#dSurvey .qJa >> nth=0"))) problems.push("④ 調査の型：聞き取り票のひな形が型のものにならない");
     await page.locator("#dSurvey [data-svclose]").first().click(); await settle(page, 200); opened += 4;
     page.here = "④ admin › 学生の切り替え";
-    await goTab("stu", "students");
+    await goTab("survey", "students");
     // 自動のお知らせ（v43）：はじめはオフ。2回押すまでオンにならない → 時刻を変える → オフに戻す
     { const c = page.locator("#rmCard"); const say = (t) => problems.push(`④ ${role} › 自動のお知らせ：${t}`); if (!(await c.count())) say("欄が出ない"); else {
       if (!/オフ/.test(await c.locator("h3").innerText()) || !/通知の設定がまだの学生 1人/.test(await c.innerText())) say("はじめの状態が違う");
@@ -274,13 +293,13 @@ for (const role of ["admin", "partner"]) {
     }
     if ((await page.inputValue("#stNo")) !== "KAKIKAKE1") problems.push("④ admin › 学生：切り替えると、打ちかけの文字が消える");
   } else {
-    await page.click('.nav [data-group="goods"]'); await settle(page, 300);
-    if (await page.locator('.nav [data-tab="ec"]:visible').count()) problems.push("④ partner：EC のタブが見えている");
-    if (await page.locator('.nav [data-group="admin"]:visible, .nav [data-group="stu"]:visible').count()) problems.push("④ partner：学生・設定のまとまりが見えている");
+    if (await page.locator('.nav [data-tab="ec"]:visible, .nav [data-group="ec"]:visible').count()) problems.push("④ partner：EC が見えている");
+    if (await page.locator('.nav [data-tab="students"]:visible, .nav [data-tab="members"]:visible, .nav [data-tab="inbox"]:visible').count()) problems.push("④ partner：学生・メンバー・新着候補が見えている");
+    await page.click('.nav [data-group="home"]'); await page.locator("#hProg").waitFor({ timeout: 8000 }).catch(() => problems.push("④ partner：1社ごとの進みが出ない")); if (/EC/.test(await page.innerText(".hbiz"))) problems.push("④ partner：ホームに EC のカードが出ている");
   }
   // 月1回の共有・納品前の確認（v38）
   page.here = `④ ${role} › 月1回の共有`;
-  await goTab("cases", "projects"); await settle(page, 600);
+  await goTab("survey", "projects"); await settle(page, 600);
   await page.click('.pviews [data-pview="month"]'); await settle(page, 400);
   { const cards = page.locator(".moncard"); const n = await cards.count();
     if (n !== 3) problems.push(`④ ${role} › 月1回の共有：調査中の企業が ${n} 件`);
@@ -414,15 +433,15 @@ for (const role of ["admin", "partner"]) {
   opened++;
   // 国内自治体案件：4つの切り替え（追加は admin だけ）。カレンダーの月を押すと一覧に移る
   page.here = `④ ${role} › 国内自治体案件の切り替え`;
-  await goTab("cases", "map");
+  await goTab("pub", "map");
   const mviews = await page.$$eval(".pviews [data-mview]", (els) => els.filter((e) => !e.hidden).map((e) => e.dataset.mview));
   if (mviews.join() !== (role === "admin" ? "map,table,cal,sub,add" : "map,table,cal,sub")) problems.push(`④ ${role} › 国内自治体案件：切り替えが ${mviews.join("・")}`);
   for (const v of mviews) { await page.click(`.pviews [data-mview="${v}"]`); await settle(page, 300); opened++; }
   // 海外展示会：申込の時期順（受付の終わった展示会は、次の時期の目安を出す）
-  { await goTab("cases", "fairs"); page.here = `④ ${role} › 海外展示会 › 申込の時期順`; const bad = (m) => problems.push(`${page.here}：${m}`); await page.locator("[data-fapply]").waitFor({ timeout: 8000 }); await page.click("[data-fapply]"); await settle(page, 300); const T = await page.innerText("#fList"); if (!/20\d\d年\d+月ごろ/.test(T) || !/次の申込の目安：/.test(T)) bad("申込の時期が出ない"); if (/募集開始：/.test(T)) bad("古い書き方が残っている"); const names = await page.locator("#fList .cdt").allInnerTexts(); if (names.filter((x) => /THAIFEX/.test(x)).length !== 1) bad("同じ展示会が2回出ている"); if (process.env.SHOT_DIR && role === "admin") await page.locator("#fList").screenshot({ path: join(process.env.SHOT_DIR, "fair-apply.png") });
-    { const v0 = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 200); const w = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (w > 1) bad(`スマホで横にはみ出す ${w}px`); if (process.env.SHOT_DIR && role === "admin") await page.locator("#fList").screenshot({ path: join(process.env.SHOT_DIR, "fair-apply-sp.png") }); await page.setViewportSize(v0); } await page.click("[data-fapply]"); await settle(page, 200); if (process.env.SHOT_DIR && role === "admin") await page.locator("#fList").screenshot({ path: join(process.env.SHOT_DIR, "fair-cards.png") }); await goTab("cases", "map"); }
+  { await goTab("fair", "fairs"); page.here = `④ ${role} › 海外展示会 › 申込の時期順`; const bad = (m) => problems.push(`${page.here}：${m}`); await page.locator("[data-fapply]").waitFor({ timeout: 8000 }); await page.click("[data-fapply]"); await settle(page, 300); const T = await page.innerText("#fList"); if (!/20\d\d年\d+月ごろ/.test(T) || !/次の申込の目安：/.test(T)) bad("申込の時期が出ない"); if (/募集開始：/.test(T)) bad("古い書き方が残っている"); const names = await page.locator("#fList .cdt").allInnerTexts(); if (names.filter((x) => /THAIFEX/.test(x)).length !== 1) bad("同じ展示会が2回出ている"); if (process.env.SHOT_DIR && role === "admin") await page.locator("#fList").screenshot({ path: join(process.env.SHOT_DIR, "fair-apply.png") });
+    { const v0 = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 200); const w = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (w > 1) bad(`スマホで横にはみ出す ${w}px`); if (process.env.SHOT_DIR && role === "admin") await page.locator("#fList").screenshot({ path: join(process.env.SHOT_DIR, "fair-apply-sp.png") }); await page.setViewportSize(v0); } await page.click("[data-fapply]"); await settle(page, 200); if (process.env.SHOT_DIR && role === "admin") await page.locator("#fList").screenshot({ path: join(process.env.SHOT_DIR, "fair-cards.png") }); await goTab("pub", "map"); }
   // 新着候補の仕分け：見る必要のあるものだけを数える・終わったものはまとめて対象外にできて、もとに戻せる（運営だけ）
-  if (role === "admin") { await goTab("cases", "inbox"); page.here = `④ ${role} › 新着候補`; const bad = (m) => problems.push(`${page.here}：${m}`); await page.locator("#inbox .cd").first().waitFor({ timeout: 8000 }).catch(() => bad("一覧が出ない")); const T = () => page.innerText("#inbox");
+  if (role === "admin") { await goTab("pub", "inbox"); page.here = `④ ${role} › 新着候補`; const bad = (m) => problems.push(`${page.here}：${m}`); await page.locator("#inbox .cd").first().waitFor({ timeout: 8000 }).catch(() => bad("一覧が出ない")); const T = () => page.innerText("#inbox");
     if (!/見る必要があるのは 6件/.test(await T())) bad(`件数がちがう：${(await T()).slice(0, 60)}`); if ((await page.innerText("#inboxN")) !== "6") bad("赤い数字が合わない"); if (!/見本の輸出商談会/.test(await page.locator("#inbox .cd").first().innerText())) bad("合いそうで締切の近いものが先に出ない"); if (/見本の訪日旅行事業|1次公募/.test(await T())) bad("終わったものが、はじめから開いている");
     const sh = async (n) => { if (process.env.SHOT_DIR) await page.locator("#viewInbox").screenshot({ path: join(process.env.SHOT_DIR, `${n}.png`) }); }; await sh("cand-pc"); await page.click('[data-cdopen="likely"]'); await settle(page, 100); if (!/1次公募/.test(await T())) bad("たぶん終わりの一覧が開かない"); await page.click('[data-cdopen="likely"]');
     { const v0 = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 200); const w = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (w > 1) bad(`スマホで横にはみ出す ${w}px`); await sh("cand-sp"); await page.setViewportSize(v0); }
@@ -465,7 +484,7 @@ for (const role of ["admin", "partner"]) {
   if (!(await find("さんぷる")).includes("参加企業")) problems.push(`④ ${role} › さがす：ひらがなで参加企業が見つからない`);
   if ((await find("学生")).includes("学生") !== (role === "admin")) problems.push(`④ ${role} › さがす：学生の出しかたが違う`);
   if ((await find("ぜったいにないことば")).length) problems.push(`④ ${role} › さがす：無いはずの言葉で何か出る`);
-  for (const [q, kind, seen] of [["サンプル", "参加企業", "#dDetail[open], #dProject[open]"], ["サンプル", "関連企業", "#viewCompanies:not([hidden]) #cList article"], ["ヘルスケア産業国際展開", "国内自治体案件", "#viewMap:not([hidden]) #list article"], ["タイ", "海外展示会", "#viewFairs:not([hidden]) #fList article"], ["タイ", "海外インポーター", "#viewImporters:not([hidden]) #iList article"]]) {
+  for (const [q, kind, seen] of [["サンプル", "参加企業", "#dDetail[open], #dProject[open]"], ["サンプル", "関連企業", "#viewCompanies:not([hidden]) #cList article"], ["ヘルスケア産業国際展開", "自治体の仕事", "#viewMap:not([hidden]) #list article"], ["タイ", "海外展示会", "#viewFairs:not([hidden]) #fList article"], ["タイ", "海外インポーター", "#viewImporters:not([hidden]) #iList article"]]) {
     page.here = `④ ${role} › さがす › ${kind}`;
     await find(q);
     const sec = page.locator("#fdOut section", { has: page.locator("h3", { hasText: kind }) }).first();
@@ -597,6 +616,8 @@ for (const role of ["admin", "partner"]) {
   await R.locator('[data-cr="save"]').click(); await settle(page, 300); if (await R.isVisible()) bad(`打ち合わせを残せない：${await R.locator(".cmmsg").innerText()}`); if (!/見本の価格表を送る/.test(await D.locator("#cmHost .cmtodo").first().innerText())) bad("決まったことが、済んでいない約束に出ない");
   const n0 = await D.locator("[data-cmdone]").count(); await D.locator("[data-cmdone]").first().click(); await settle(page, 200); if ((await D.locator("[data-cmdone]").count()) !== n0 - 1) bad("「済みにする」を押しても残る");
   if (inn) {
+    // 店頭価格からの逆算（No.153）
+    { await D.locator("#pbBox summary").click(); for (const [k, v] of Object.entries({ shelf: 214, rate: 5, vat: 7, retail: 40, importer: 25, duty: 12.5, freight: 100 })) await D.locator(`[data-pb="${k}"]`).fill(String(v)); if (!/300円/.test(await D.locator("#pbOut").innerText())) bad("店頭価格からの逆算が 300円にならない"); }
     // 概要：ホームページから下書き → 直して保存 → 確かめた。連絡先は止める
     await D.locator('[data-cs="edit"]').click(); await settle(page, 100); await D.locator('[data-cs="ai"]').click(); await D.locator(".csnote").waitFor({ timeout: 15000 }); if (!/まだ保存していない/.test(await T(".csnote"))) bad("ホームページからの下書きが入らない"); { const was = await D.locator('[data-pf="business"]').inputValue(); if (/デモの下書き/.test(was)) bad("AI の下書きが、書いてある欄を変えてしまう"); const al = D.locator(".csalt li", { hasText: "事業" }); if (!(await al.count())) bad("AI のちがう案が出ない"); else { await cut("#csForm", "sheet-alt"); await al.locator("button").click(); await settle(page, 150); if (!/デモの下書き/.test(await D.locator('[data-pf="business"]').inputValue())) bad("AI の案を選んでも入らない"); await D.locator('[data-pf="business"]').fill(was); } } await D.locator('[data-pf="lead"]').fill("電話 076-123-4567"); await D.locator('[data-cs="save"]').click(); await settle(page, 150); if (!/電話番号/.test(await T("#csForm .cmmsg"))) bad("概要に電話番号が入る");
     await cut("#csForm", "sheet-form"); await D.locator('[data-pf="lead"]').fill("主力はたれ12種"); await D.locator('[data-cs="save"]').click(); await settle(page, 250); if (!/12/.test(await T(".csk em >> nth=0")) || !/下書き/.test(await T(".cst"))) bad("直した概要が出ない"); await D.locator('[data-cs="ok"]').click(); await settle(page, 200); if (!/確認済み/.test(await T(".cst"))) bad("確かめても、下書きのまま");

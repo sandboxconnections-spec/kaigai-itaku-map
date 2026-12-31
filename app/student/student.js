@@ -291,22 +291,23 @@ function setHeader() {
 function viewLogin(message = '') {
   S.me = null; S.tab = 'home'; setHeader(); $('#tabbar')?.remove();
   $('#main').innerHTML = `<section class="card login">
-   <div class="bk-hero">${borderkun({ size: 132 })}</div>
-   ${borderkunSays('CrossBorder for Student へようこそ！調査の記録、ボクが一緒に手伝うよ。', { size: 0, tone: 'nofig' })}
+   ${borderkunSays('ようこそ！調査の記録、ボクが一緒に手伝うよ。', { size: 64 })}
    <h1>ログイン</h1>
-   <p class="note">運営から受け取ったログイン番号とパスワードを入力してください。${DEMO ? '（デモ：ログイン番号 2400001・パスワードは何でも可）' : ''}</p>
+   <p class="note">運営から受け取った番号とパスワードを入力してください。${DEMO ? '（デモ：ログイン番号 2400001・パスワードは何でも可）' : ''}</p>
    <form id="fLogin">
     <label class="f" for="lNo">ログイン番号</label><input id="lNo" required autocomplete="username" inputmode="text" autocapitalize="off" spellcheck="false">
     <label class="f" for="lPw">パスワード</label><input id="lPw" type="password" required autocomplete="current-password">
     <p class="msg err" id="lMsg" role="status">${esc(message)}</p>
     <button class="btn primary wide">ログインする</button>
    </form>
-   <p class="note">パスワードを忘れたときは、留学アプリのチャットで、運営にご連絡ください。初期化します。</p>
+   <p class="note">パスワードを忘れたときは、留学アプリのチャットで運営にご連絡ください。</p>
   </section>`;
+  setTimeout(() => { const n = $('#lNo'); if (n?.value.includes('@') && document.activeElement !== n) { n.value = ''; $('#lPw').value = ''; } }, 700);
   $('#fLogin').addEventListener('submit', async (e) => {
     e.preventDefault();
     const no = $('#lNo').value.normalize('NFKC').trim(), pw = $('#lPw').value;
     $('#lMsg').textContent = '';
+    if (no.includes('@')) { $('#lMsg').textContent = 'メールアドレスではなく、運営から受け取ったログイン番号（数字）を入力してください。'; return; }   // 社内ツールと同じ場所にあるので、ブラウザが社内ツールのメールを自動で入れることがある（受付表 No.67）
     try { S.user = await api.signIn(no, pw); await route(); } catch (err) { $('#lMsg').textContent = say(err.message); }
   });
 }

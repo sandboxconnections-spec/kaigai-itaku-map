@@ -28,7 +28,8 @@
 //      { mode: "company", url, company_name }  → { body, pages: [{ url, title }] }（運営だけ）
 //      企業のホームページを、この関数が自分で読み（同じサイトの中だけ・9ページまで・robots.txt を守る。人が指定した別のサイトは、その1ページだけ）、企業概要の下書きを作る。保存は画面がする
 //      { mode: "card", image_base64, media_type }  → { company_name, contact_name, dept, title, tel, mobile, email, fax }（運営だけ。写真も結果も、この関数は残さない）
-//      { mode: "ec_fill", channel: "lazada"|"shopee", facts }
+//      { mode: "ec_read", files: [{ kind: "image"|"pdf"|"text", data|text, media_type }], product }  → { products: [{ name_ja, items, ask }], hold, model }（運営だけ。資料も結果も残さない。ecread.ts）
+//      { mode: "ec_fill", channel: "lazada"|"shopee"|"alibaba", facts }
 //      返す：{ fields: [{ key, value, source, state: "AI"|"推測"|"空欄" }], model }。HS コードは「推測」まで。事実が無い欄は空欄
 //
 //  見えない決まり（PASSAGE と同じにする）
@@ -120,6 +121,7 @@ const SURVEY_SYSTEM = [
 
 // ---------------------------------------------------------------------------
 import { AI_MONTHLY, AI_SEARCHES, aiRows, checkAsk, cleanSheet, FIND_SYSTEM, findAsk, jgText, jstDay, PICK_SCHEMA, PICK_SYSTEM, readJgDetail, readJgrants, salvageItems, searchHits, SHEET_MONTHLY, SHEET_SCHEMA, SHEET_SYSTEM, type Row } from "./subsidy.ts";
+import { checkFiles, normalizeRead, READ_SCHEMA, READ_SYSTEM } from "./ecread.ts";
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -440,6 +442,10 @@ export async function requireInternal(token: string, env: Env, f: Fetch, what = 
 
 export const EC_USES = ["商品ページ", "SNS", "バイヤーへのメール", "展示会"] as const;
 export const EC_FILL_KEYS = ["title", "category", "brand", "material", "size", "weight", "origin", "price", "stock", "care", "ship_days", "hs_code", "description"] as const;
+// アリババ（会社どうしの取引）だけの項目。取引の条件は約束になるので、AI が入れても「推測」までにして人が決める（v52）
+export const EC_ALI_KEYS = ["title", "keywords", "category", "brand", "material", "size", "weight", "origin", "price", "moq", "lead_time", "packaging", "supply", "sample", "certs", "care", "hs_code", "description"] as const;
+export const fillKeys = (channel: string): readonly string[] => (channel === "alibaba" ? EC_ALI_KEYS : EC_FILL_KEYS);
+const PROMISE = new Set(["price", "moq", "lead_time", "supply", "sample"]);
 export const MAX_EC_FACTS = 8000;
 // メールと電話番号（9桁以上）だけを消す。改行は残す（メールの下書きの段落を保つ）
 export const ecClean = (t: string) => t.replace(MAIL, "").replace(PHONE, (m) => (m.replace(/\D/g, "").length >= 9 ? "" : m)).replace(/[ \t]{2,}/g, " ").trim();
@@ -461,6 +467,7 @@ export function checkFacts(raw: unknown) {
     materials: str(r.materials, 300), size_text: str(r.size_text, 200), weight_text: str(r.weight_text, 100),
     price_yen: typeof r.price_yen === "number" && r.price_yen >= 0 ? Math.round(r.price_yen) : null,
     stock: typeof r.stock === "number" && r.stock >= 0 ? Math.round(r.stock) : null,
+    care: str(r.care, 300), made_in: str(r.made_in, 80), usage: str(r.usage, 300), moq: str(r.moq, 60), lead_time: str(r.lead_time, 80), case_text: str(r.case_text, 120), certifications: str(r.certifications, 200),
     chosen_title: str(r.chosen_title, 255), chosen_body: str(r.chosen_body, 1500), lines,
   };
   if (!facts.name_ja && !facts.name_en) throw new HttpError(400, "商品名がありません。");
@@ -490,20 +497,23 @@ export const copySystem = (use: string, lang: string, tone: string, channel: str
 
 // 値の出どころ：画面にそのまま出すので、AI には決まった言葉から選ばせる（「JSON の chosen_title」のような言葉を出さない・12/24）
 export const EC_SOURCES = ["商品名", "商品の情報", "5行（だれが）", "5行（どこで）", "5行（どうやって）", "5行（なぜこの値段か）", "5行（選んだ理由）", "「使う」にした文言", "値付け", "預かりの数", "決まったブランド名", "AI が選んだ", "情報が無い"] as const;
-const FILL_SCHEMA = {
+const fillSchema = (channel: string) => ({
   type: "object", additionalProperties: false,
   properties: { fields: { type: "array", items: { type: "object", additionalProperties: false, properties: {
-    key: { type: "string", enum: [...EC_FILL_KEYS] }, value: { type: "string" }, source: { type: "string", enum: [...EC_SOURCES] }, state: { type: "string", enum: ["AI", "推測", "空欄"] },
+    key: { type: "string", enum: [...fillKeys(channel)] }, value: { type: "string" }, source: { type: "string", enum: [...EC_SOURCES] }, state: { type: "string", enum: ["AI", "推測", "空欄"] },
   }, required: ["key", "value", "source", "state"] } } },
   required: ["fields"],
-};
+});
 export const fillSystem = (channel: string) =>
-  `You fill in the listing form of the ${channel === "shopee" ? "Shopee" : "Lazada"} marketplace for a Japanese craft product, from the facts in the JSON only. ` +
-  "Return one item for each key: title, category, brand (use HAKKOU JAPAN), material, size, weight, origin, price, stock, care, ship_days, hs_code, description. " +
+  `You fill in the listing form of the ${channel === "alibaba" ? "Alibaba.com" : channel === "shopee" ? "Shopee" : "Lazada"} marketplace for a Japanese craft product, from the facts in the JSON only. ` +
+  (channel === "alibaba"
+    ? "This is a wholesale (B2B) listing. Return one item for each key: title, keywords (up to three, separated by commas), category, brand (use HAKKOU JAPAN), material, size, weight, origin, price (the retail yen amount as a reference; never compute a wholesale price), moq (from the fact moq), lead_time (from the fact lead_time), packaging (from case_text), supply, sample, certs (from certifications), care, hs_code, description. " +
+      "supply and sample are '空欄' unless the facts say so. price, moq and lead_time are '推測' at most: a person decides the terms. "
+    : "Return one item for each key: title, category, brand (use HAKKOU JAPAN), material, size, weight, origin, price, stock, care, ship_days, hs_code, description. ") +
   "Values are in English except price (write the yen amount, e.g. '13800 JPY'). " +
   "state = 'AI' when the value is taken directly from the facts. state = '推測' when you had to choose or infer it (category path, care instructions, HS code). " +
   "state = '空欄' with an empty value when the facts do not contain it (for example weight or size when not given). Never invent measurements. ship_days is always '空欄': a person decides it. " +
-  "hs_code is always '推測' or '空欄'. source: where the value mainly came from, one of the listed labels (chosen_title and chosen_body are 「使う」にした文言, price_yen is 値付け, stock is 預かりの数, materials / size_text / weight_text are 商品の情報). " +
+  "hs_code is always '推測' or '空欄'. source: where the value mainly came from, one of the listed labels (chosen_title and chosen_body are 「使う」にした文言, price_yen is 値付け, stock is 預かりの数, materials / size_text / weight_text / care / made_in / usage / moq / lead_time / case_text / certifications are 商品の情報). " +
   "Never claim health or antibacterial effects. Never include email addresses, phone numbers or URLs.";
 
 export function normalizeCopy(e: Record<string, unknown>) {
@@ -522,10 +532,10 @@ export function normalizeCopy(e: Record<string, unknown>) {
   return { options: out };
 }
 
-export function normalizeFill(e: Record<string, unknown>) {
+export function normalizeFill(e: Record<string, unknown>, channel = "lazada") {
   const got = new Map<string, Record<string, unknown>>();
   for (const it of Array.isArray(e.fields) ? e.fields as Record<string, unknown>[] : []) if (typeof it.key === "string") got.set(it.key, it);
-  const fields = EC_FILL_KEYS.map((key) => {
+  const fields = fillKeys(channel).map((key) => {
     const it = got.get(key) ?? {};
     let value = typeof it.value === "string" ? ecClean(it.value).slice(0, 3000) : "";
     let state = ["AI", "推測", "空欄"].includes(it.state as string) ? it.state as string : "推測";
@@ -535,6 +545,7 @@ export function normalizeFill(e: Record<string, unknown>) {
     // 発送までの日数は、買う人への約束になる。AI には決めさせず、いつも空欄で返して人が入れる（12/24）
     if (key === "ship_days") { value = ""; state = "空欄"; source = "人が決めて入れる"; }
     if (key === "hs_code" && state === "AI") state = "推測";      // HS コードは人が確かめるまで「推測」
+    if (channel === "alibaba" && PROMISE.has(key) && state === "AI") state = "推測";   // 取引の条件は人が決める
     if (state === "AI" && CLAIMS.test(value)) state = "推測";      // 効き目をうたう言葉は人に見てもらう
     return { key, value, source: source || (state === "空欄" ? "情報が無い" : state === "推測" ? "AI が選んだ" : "商品の情報"), state };
   });
@@ -840,18 +851,31 @@ export async function handle(req: Request, env: Env = Deno.env, f: Fetch = fetch
       return json({ ...normalizeCopy(parseModel(data)), model });
     }
 
+    if (body.mode === "ec_read") {
+      await requireInternal(token, env, f, "商品の資料の読み取り");
+      const { content, srcs } = checkFiles(body.files, body.product, ecClean, checkImage, (st, m) => new HttpError(st, m));
+      const model = modelOf(env);
+      const data = await callAnthropic(apiKey, JSON.stringify({
+        model, max_tokens: 16000, system: READ_SYSTEM,
+        output_config: { format: { type: "json_schema", schema: READ_SCHEMA } },
+        messages: [{ role: "user", content }],
+      }), f, 2, 600, { timeoutMs: 120_000, label: "資料の読み取り" });
+      if (data.stop_reason === "max_tokens") throw new HttpError(422, "商品の数が多く、読み取りが途中で切れました。資料を分けて入れてください。");
+      return json({ ...normalizeRead(parseModel(data), srcs, ecClean, CLAIMS), model });
+    }
+
     if (body.mode === "ec_fill") {
       await requireInternal(token, env, f, "出品項目の記入代行");
-      const channel = body.channel === "shopee" ? "shopee" : body.channel === "lazada" ? "lazada" : "";
-      if (!channel) throw new HttpError(400, "channel は lazada か shopee です。");
+      const channel = ["lazada", "shopee", "alibaba"].includes(String(body.channel)) ? String(body.channel) : "";
+      if (!channel) throw new HttpError(400, "channel は lazada・shopee・alibaba のどれかです。");
       const facts = checkFacts(body.facts);
       const model = modelOf(env);
       const data = await callAnthropic(apiKey, JSON.stringify({
         model, max_tokens: 3000, system: fillSystem(channel),
-        output_config: { format: { type: "json_schema", schema: FILL_SCHEMA } },
+        output_config: { format: { type: "json_schema", schema: fillSchema(channel) } },
         messages: [{ role: "user", content: [{ type: "text", text: JSON.stringify(facts) }] }],
       }), f, 3, 600, { label: "出品項目の記入代行" });
-      return json({ ...normalizeFill(parseModel(data)), model });
+      return json({ ...normalizeFill(parseModel(data), channel), model });
     }
 
     if (body.mode === "company") {

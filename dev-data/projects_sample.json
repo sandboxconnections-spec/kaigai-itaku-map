@@ -1222,5 +1222,15 @@
    "is_main": true,
    "created_at": "2026-06-10T00:00:00Z"
   }
+ ],
+ "roads": [
+  {
+   "id": "rdD9",
+   "project_id": "pjs9",
+   "fair_name": "見本の食品展示会（架空・バンコク）",
+   "apply_on": "2027-06-30",
+   "due": {},
+   "done": {}
+  }
  ]
 }

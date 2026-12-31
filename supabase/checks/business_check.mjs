@@ -1,0 +1,24 @@
+// 事業の5本柱（メニュー・ホームのカード・1社ごとの進み）の試験：node supabase/checks/business_check.mjs
+import { readFileSync } from 'node:fs';
+import { BIZ, GROUPS, MARK, progress, rowsOf, nextCount, cardLines, isWarn } from '../../app/business.js';
+let ng = 0; const eq = (n, a, b) => { const ok = JSON.stringify(a) === JSON.stringify(b); if (!ok) ng++; console.log(ok ? 'OK' : 'NG', n, ok ? '' : `${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
+const html = readFileSync(new URL('../../app/index.html', import.meta.url), 'utf8'), app = readFileSync(new URL('../../app/app.js', import.meta.url), 'utf8');
+const tabs = [...html.matchAll(/class="tab" data-tab="(\w+)"/g)].map((m) => m[1]), gs = [...html.matchAll(/data-group="(\w+)"/g)].map((m) => m[1]);
+eq('どの画面も、どこか1つのまとまりに入っている', [...Object.values(GROUPS).flat()].filter((t) => t !== 'home').sort(), [...tabs].sort());
+eq('まとまりのボタンの順が同じ', gs, Object.keys(GROUPS));
+eq('運営が開ける画面に全部入っている', tabs.filter((t) => !app.match(/canOpen = [^\n]*/)[0].split(' : ')[0].includes(`'${t}'`)), []);
+eq('事業は5つ・スマホの名前は4字まで', [BIZ.length, BIZ.every((b) => b.short.length <= 4)], [5, true]);
+eq('調査中：展示会と EC はまだ早い', progress({ stages: ['STEP2'] }), { survey: 'on', fair: 'off', ec: 'off', intel: 'next' });
+eq('STEP4 からは展示会を提案できる', progress({ stages: ['STEP4'] }).fair, 'next');
+eq('調査が終わった会社', progress({ stages: ['納品完了'] }), { survey: 'ok', fair: 'next', ec: 'next', intel: 'next' });
+eq('2回目の調査中は「進行中」', progress({ stages: ['STEP1', '納品完了'], fair: true, ec: 3, intel: '契約中' }), { survey: 'on', fair: 'on', ec: 'on', intel: 'on' });
+eq('見込み客だけの会社', progress({ stages: ['個別相談'] }), { survey: 'off', fair: 'off', ec: 'off', intel: 'off' });
+const rows = rowsOf([{ name: 'う', stages: ['納品完了'] }, { name: 'あ', stages: ['個別相談'] }, { name: 'い', stages: ['STEP1'] }, { name: 'え', stages: ['納品完了'], fair: true, ec: 1 }, { name: 'お', stages: ['失注'] }]);
+eq('見込み客・失注は出さない。進んでいる会社が先', rows.map((x) => x.name), ['え', 'い', 'う']);
+eq('提案できる会社の数', [nextCount(rows, 'fair'), nextCount(rows, 'intel')], [1, 3]);
+eq('カード：遅れ・赤字が先', [cardLines('intel', { intelOn: 1, intelLate: 2, intelDays: 5 })[1], cardLines('ec', { ecOn: 3, ecLoss: 1, ecCheck: 9 })[1]], ['期限を過ぎた納品 2件', '1個売りだと送料で赤字 1商品']);
+eq('読めなかった数は出さない', cardLines('ec', {}), ['', '']);
+eq('0社は 0 と出す', cardLines('fair', { fairOn: 0, fairNext: 0 }), ['出展を準備中 0社', '']);
+eq('赤にするもの', [isWarn('intel', { intelLate: 1 }), isWarn('ec', { ecLoss: 0 }), isWarn('survey', { unchecked: 9 })], [true, false, false]);
+eq('印の言葉がそろっている', Object.keys(MARK), ['ok', 'on', 'next', 'off']);
+console.log(ng ? `NG ${ng}` : 'すべてOK'); process.exit(ng ? 1 : 0);
