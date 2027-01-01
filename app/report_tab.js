@@ -91,7 +91,7 @@ function paint(msg = '') {
     <p class="note">報告書に使う写真：<b>${photos}</b>枚（店頭の競合商品に3枚、証拠の一覧に6枚まで入る）。${canEdit() ? '<button type="button" class="chip" data-rkphoto>写真を選ぶ</button> 選んだあとは「読み直す」。' : ''}</p>
     ${canEdit() ? buyersHtml(ro) : ''}
     <h3 class="dsec">${canEdit() ? 4 : 3}. 文を直す</h3>
-    ${typeOf(R.project) ? `<p class="mktend"><b>${esc(typeOf(R.project).id)}の結論の書き方</b>${esc(typeOf(R.project).end)}<br><small>サマリーの1行目に書く。聞いた結果を並べず、分かった課題 → 根拠の数字 → 次にやること、の順にする。</small></p>` : ''}
+    ${typeOf(R.project) ? `<p class="mktend"><b>結論の書き方（目的：${esc(typeOf(R.project).name)}）</b>${esc(typeOf(R.project).end)}<br><small>サマリーの1行目に書く。聞いた結果を並べず、分かった課題 → 根拠の数字 → 次にやること、の順にする。</small></p>` : ''}
     ${canEdit() ? `<p><button type="button" class="btn" data-rkfill>数字から下書きを入れる</button> <span class="note">空いている所だけに、数えた数字${R.data.goal ? 'と、決めておいた線の判定' : ''}から文を入れる。AI は使わない。読んで直してから保存する。${R.data.goal ? '' : '「成果の目標」を決めておくと、結論と◯△×の下書きも入る。'}</span></p>` : ''}
     <div class="rkgrid">${pages.map(pageEd).join('')}</div>
     <h4>仮説3案（事前調査・Appendix A2）</h4>

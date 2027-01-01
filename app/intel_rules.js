@@ -1,4 +1,4 @@
-// インテリジェンス（2×2海外調査の上位メニュー）の計算だけを置く。画面ごとに計算を書かない
+// インテリジェンス（年間契約。参加企業は無料・2027-01-01 決定）の計算だけを置く。画面ごとに計算を書かない
 //   納品の予定：メニューの中身から1年分を作る（年n回は1年をn等分した区切りの前日・m か月ごとは m か月ごとの前日）
 //   有事対応：上限は「月ごと」（その月の時間）か「年間」（上限×12 を1年でまとめて使う）。契約ごとに切り替える
 //   実費：別に請求する。請求した日が無いものを「未請求」として合計する
@@ -94,11 +94,12 @@ export function expenseCsv(rows, companyOf) {
   return '﻿' + [head, ...rows.map((l) => [companyOf(l.contract_id), l.worked_on, l.hours, l.what, l.expense_yen, l.expense_note, l.billed_on || ''])].map((r) => r.map(q).join(',')).join('\r\n');
 }
 
-// 契約の売上（税別）：契約中の月額の合計と、1年分
+/** 契約の年額（税別）。yearly_yen が無いのは、前の月額の契約 */
+export const yearlyOf = (c) => (c?.yearly_yen ?? Number(c?.monthly_yen || 0) * 12);
+// 契約の売上（税別）：契約中の数・無料（参加企業）の数・1年分
 export function revenue(contracts) {
   const act = contracts.filter((c) => c.status === '契約中');
-  const monthly = act.reduce((t, c) => t + Number(c.monthly_yen || 0), 0);
-  return { count: act.length, monthly, yearly: monthly * 12 };
+  return { count: act.length, free: act.filter((c) => !yearlyOf(c)).length, yearly: act.reduce((t, c) => t + Number(yearlyOf(c)), 0) };
 }
 
 // 概況報告の期間（報告の予定から：前の報告の翌日〜この報告の期限。最初は契約の開始日から）

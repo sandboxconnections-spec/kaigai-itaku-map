@@ -41,7 +41,7 @@ export function monthSummary({ student: s, reports = [], records = [], photos = 
   if (worry.length) ask.push(`気になる言葉がある報告が${new Set(worry.map((w) => w.day)).size}日ある。いまはどうなったか`);
   if (bodies.length >= 5 && !field) ask.push('報告はあるが、店頭調査・聞き取りの記録が0件。どこで止まっているか');
   if (progress?.late) ask.push('調査課題が予定より遅れている。残りをどう進めるか');
-  if (back) ask.push(`差し戻しが${back}件、直っていない。何が分かりにくいか`);
+  if (back) ask.push(`再提出の依頼が${back}件、直っていない。何が分かりにくいか`);
   if (bodies.length >= 5 && avg && avg < 25) ask.push(`報告が短い（平均${avg}字）。昨日やったことと、今日やることが書けているか`);
   if (left != null && left >= 0 && left <= 30) ask.push(`帰国まであと${left}日。残りの調査は間に合うか`);
   if (!ask.length && due) ask.push('数字の上で気になることはない。よかったことと、次に試すことを聞く');

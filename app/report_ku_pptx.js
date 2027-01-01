@@ -107,7 +107,7 @@ export function renderReport(PptxGen, model, { draftMark = true, images = {} } =
     }
   }
   // P4 仮説と調査の方法
-  { const p = P.P4; const s = head(p, { src: '（注）目標は調査計画の件数。実績は確認済みの記録の件数（未確認・差し戻しは数えない）', notes: '報告②。決めた仮説と、それを確かめるために「だれに・何件・いつ・どう」調べたか。計画の表は Appendix A3、数字の出し方は A8。' });
+  { const p = P.P4; const s = head(p, { src: '（注）目標は調査計画の件数。実績は確認済みの記録の件数（未確認・再提出の分は数えない）', notes: '報告②。決めた仮説と、それを確かめるために「だれに・何件・いつ・どう」調べたか。計画の表は Appendix A3、数字の出し方は A8。' });
     const y = s.y0;
     label(s, '確かめる仮説', MX, y, 4);
     rect(s, MX, y + 0.36, 3.1, 6.25 - y - 0.36, C.soft);
@@ -262,7 +262,7 @@ export function renderReport(PptxGen, model, { draftMark = true, images = {} } =
     const ex = A.excluded || { records: 0, obs: 0 };
     const yb = 1.4 + 0.5 * (A.analysis.length + 1) + 0.3;
     const note = [
-      `**使った記録**　確認済みの記録だけ。未確認・差し戻しの記録 ${ex.records}件、値札 ${ex.obs}件は数えていない`,
+      `**使った記録**　確認済みの記録だけ。未確認・再提出の記録 ${ex.records}件、値札 ${ex.obs}件は数えていない`,
       `**回答の数**　聞き取り票の回答は ${A.n}名。${A.n && A.n < A.smallN ? `${A.smallN}名に届かないため、割合と平均は「傾向」をみる参考値として読む（市場全体を代表する数字ではない）` : '割合と平均は、この回答者の中での数字'}`,
       `**だれに聞いたか**　${A.respondents.length ? A.respondents.slice(0, 4).map((x) => `${x.label} ${x.n}名`).join('・') : '（属性の記録なし）'}。調べた店・街に偏りがあるため、ほかの地域にはそのまま当てはめない`,
     ];

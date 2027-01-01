@@ -295,13 +295,13 @@ function goGroup(g) {
 const canOpen = (t) => (S.internal ? ['home', 'projects', 'intel', 'price', 'map', 'subs', 'inbox', 'fairs', 'importers', 'companies', 'ec', 'students', 'members'] : ['home', 'projects', 'intel', 'price', 'map', 'subs', 'fairs', 'importers', 'companies']).includes(t);
 function openFind(q = '') {
   if (!S.member || document.querySelector('dialog[open]')) return;
-  import('./find.js').then((m) => m.open(ctxOf(), q)).catch((err) => state('「さがす」を開けなかった：' + (err.message || '')));
+  import('./find.js').then((m) => m.open(ctxOf(), q)).catch((err) => state('検索を開けなかった：' + (err.message || '')));
 }
 function setTab(t) {
   if (!S.member) { showGate(); return; }
   const prev = S.tab;
   S.tab = canOpen(t) ? t : 'home';
-  $('#mapH1').textContent = S.tab === 'subs' ? '補助金をさがす' : '自治体の仕事';
+  $('#mapH1').textContent = S.tab === 'subs' ? '補助金を探す' : '自治体の仕事';
   if (S.tab === 'subs') S.mv = 'sub'; else if (S.tab === 'map' && S.mv === 'sub') S.mv = 'map';   // 補助金は、自治体案件と同じ画面の中の1つの表示
   lastIn[groupOf(S.tab)] = S.tab;
   $('#viewGate').hidden = true;
@@ -411,7 +411,7 @@ function form() {
 }
 
 /* ---------- ログイン ---------- */
-// メールアドレス＋パスワード。はじめての人は自分で登録 → 運営（admin）が「メンバー」のタブで承認・停止する（v28）
+// メールアドレス＋パスワード。新しい人は自分で登録 → 運営（admin）が「メンバー」のタブで承認・停止する（v28）
 let lMode = 'in';
 function authUi() {
   $('#who').textContent = S.demo ? 'デモ' : S.user ? `${S.user.email}${S.member ? '' : '（承認待ち）'}` : '';
@@ -421,7 +421,7 @@ function authUi() {
 function setLoginMode(m) {
   lMode = m; const up = m === 'up';
   document.querySelectorAll('[data-lmode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lmode === m)));
-  $('#lTitle').textContent = up ? 'はじめての人（新規登録）' : 'ログイン';
+  $('#lTitle').textContent = up ? '新規登録' : 'ログイン';
   $('#lLead').textContent = up ? 'メールアドレスとパスワードを決めて登録する。確認のメールは届きません。' : '登録したメールアドレスとパスワードでログインする。';
   $('#lUp').hidden = !up; $('#lName').required = up; $('#lPassHint').hidden = !up;
   $('#lPass').autocomplete = up ? 'new-password' : 'current-password';
@@ -503,7 +503,7 @@ async function showGate() {
   const box = $('#gateReq'); box.hidden = true; box.innerHTML = '';
   $('#gateSignup').hidden = !!S.user;
   $('#gateLogin').textContent = S.user ? '別のアドレスでログインし直す' : 'ログインする';
-  if (!S.user) { $('#gateMsg').textContent = '社内ツールのため、運営が承認したメンバーだけが使える。はじめての人は新規登録してほしい。'; return; }
+  if (!S.user) { $('#gateMsg').textContent = '社内ツールのため、運営が承認したメンバーだけが使える。初めて利用する人は、新規登録をしてください。'; return; }
   let req = null;
   try { const { data } = await S.sb.from('member_requests').select('status,name,created_at').eq('user_id', S.user.id).maybeSingle(); req = data; } catch { /* 表がまだ無いときは申し込みなしとして扱う */ }
   if (req?.status === '停止') { $('#gateMsg').textContent = `${S.user.email} は利用が停止されている。心当たりがなければ運営（中村）に連絡してほしい。`; return; }

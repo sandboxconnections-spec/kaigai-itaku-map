@@ -1,6 +1,6 @@
 // メニュー・インテリジェンス（v27・社内ツールのタブ）
-//   メニュー表：売っているもの・値段（税別）・含まれるもの。インテリジェンスは2×2海外調査の上位メニュー（月10万／30万／50万円・年間契約）
-//   契約と納品の予定：参加企業ごとに1年。メニューの中身から予定を作り、済んだ日を付ける
+//   メニュー表：売っているもの・値段（税別）・含まれるもの。インテリジェンスは年間30万円の1つ（2027-01-01 決定・v54）。参加企業は無料。前の3段階は「停止」で残す
+//   契約と納品の予定：企業ごとに1年（参加企業以外は company_name に企業名だけを持つ）。メニューの中身から予定を作り、済んだ日を付ける
 //   有事対応：日・時間・中身・実費。上限は契約ごとに「月ごと」か「年間」で数える。実費は別に請求する（未請求の合計とCSV）
 //   概況報告：調査の記録・業界の概況・確認済みのAIの下調べ・有事対応・ヒアリングから下書きを作り、人が直して納品する
 // 見られるのは SandBoxConnections と日本エージェンシー。直せるのは SandBoxConnections（admin）だけ
@@ -23,9 +23,9 @@ const T = R.today;
 const rid = (p) => p + Math.random().toString(36).slice(2, 10);
 function demoData(sample) {
   const t = T(); const s1 = R.addDays(t, -120);
-  const c1 = { id: 'icD1', project_id: 'pjs1', menu_id: 'intel30', monthly_yen: 300000, starts_on: s1, ends_on: R.oneYear(s1), status: '契約中', signed_on: R.addDays(s1, -6), countries: ['タイ', 'ベトナム'], watch_items: 'ゆず果汁（国内）・ガラス瓶（中国から輸入）・タイの輸入者と物流（架空）', crisis_cap_hours: 100, crisis_cap_mode: '月ごと', note: '契約書は締結済み（デモ）' };
+  const c1 = { id: 'icD1', project_id: 'pjs1', menu_id: 'intel', company_name: '', yearly_yen: 0, monthly_yen: 0, starts_on: s1, ends_on: R.oneYear(s1), status: '契約中', signed_on: null, countries: ['タイ', 'ベトナム'], watch_items: 'ゆず果汁（国内）・ガラス瓶（中国から輸入）・タイの輸入者と物流（架空）', crisis_cap_hours: 100, crisis_cap_mode: '月ごと', note: '参加企業なので無料（デモ）' };
   const s2 = R.addDays(t, 14);
-  const c2 = { id: 'icD2', project_id: 'pjs2', menu_id: 'intel10', monthly_yen: 100000, starts_on: s2, ends_on: R.oneYear(s2), status: '準備中', signed_on: null, countries: ['ベトナム'], watch_items: '酒米・瓶・ベトナムの酒類の輸入規制（架空）', crisis_cap_hours: 0, crisis_cap_mode: '月ごと', note: '法務で契約書を作成中（デモ）' };
+  const c2 = { id: 'icD2', project_id: null, company_name: 'サンプル商事（架空・参加企業以外）', menu_id: 'intel', yearly_yen: 300000, monthly_yen: 0, starts_on: s2, ends_on: R.oneYear(s2), status: '準備中', signed_on: null, countries: ['ベトナム'], watch_items: '酒米・瓶・ベトナムの酒類の輸入規制（架空）', crisis_cap_hours: 0, crisis_cap_mode: '月ごと', note: '法務で契約書を作成中（デモ）' };
   const m = Object.fromEntries(DEMO_MENU.map((x) => [x.id, x]));
   const notes = { ヒアリング: '仕入先の瓶の値上げ（1割）の話。代わりの仕入先を探したい（デモ）', アドバイス: '中国の輸出管理の動きは、瓶では当面影響が小さい見立て（デモ）' };
   const dels = [c1, c2].flatMap((c) => R.schedule(c, m[c.menu_id]).map((d) => ({ ...d, id: rid('id'), contract_id: c.id, done_on: c.id === 'icD1' && d.due_on < t ? R.addDays(d.due_on, -5) : null, note: c.id === 'icD1' && d.due_on < t ? (notes[d.kind] || '') : '' })));
@@ -74,10 +74,11 @@ async function remove(table, list, id) {
 const menuOf = (id) => I.menu.find((m) => m.id === id) || null;
 const projOf = (id) => I.projects.find((p) => p.id === id) || null;
 const conOf = (id) => I.contracts.find((c) => c.id === id) || null;
-const nameOf = (c) => projOf(c?.project_id)?.client_name || '（参加企業が見つからない）';
+const nameOf = (c) => c?.company_name || projOf(c?.project_id)?.client_name || '（参加企業が見つからない）';
+const payOf = (c) => (R.yearlyOf(c) ? `年${R.yen(R.yearlyOf(c))}（税別）` : c.project_id ? '参加企業（無料）' : '無料');
 const delsOf = (cid) => I.dels.filter((d) => d.contract_id === cid).sort((a, b) => a.due_on.localeCompare(b.due_on));
 const logsOf = (cid) => I.logs.filter((l) => l.contract_id === cid).sort((a, b) => b.worked_on.localeCompare(a.worked_on));
-const intelMenus = () => I.menu.filter((m) => m.family === 'インテリジェンス');
+const intelMenus = (keep = '') => I.menu.filter((m) => m.family === 'インテリジェンス' && (m.status !== '停止' || m.id === keep));
 const live = () => I.contracts.filter((c) => c.status !== '取り消し');
 const curCon = () => conOf(I.cid) || live().find((c) => c.status === '契約中') || live()[0] || null;
 const opts = (arr, v) => arr.map((x) => { const [val, lab] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(val)}"${String(val) === String(v ?? '') ? ' selected' : ''}>${esc(lab)}</option>`; }).join('');
@@ -92,7 +93,7 @@ function kpis() {
   const monthH = I.logs.filter((l) => R.ym(l.worked_on) === R.ym(T())).reduce((t, l) => t + Number(l.hours || 0), 0);
   const ex = R.expenses(I.logs);
   const k = (v, l, warn) => `<div class="kpi${warn ? ' warn' : ''}"><b>${v}</b><span>${l}</span></div>`;
-  return `<div class="kpis">${k(`${rv.count}<small>社</small>`, 'インテリジェンス 契約中')}${k(R.yen(rv.monthly), '月額の合計（税別）')}${k(R.yen(rv.yearly), '1年分（税別）')}${k(`${late}<small>件</small>`, '期限を過ぎた納品', late > 0)}${k(hrs(Math.round(monthH * 10) / 10), '今月の有事対応')}${k(R.yen(ex.unbilled), '未請求の実費（税別）', ex.unbilled > 0)}</div>`;
+  return `<div class="kpis">${k(`${rv.count}<small>社</small>`, 'インテリジェンス 契約中')}${k(`${rv.free}<small>社</small>`, 'うち参加企業（無料）')}${k(R.yen(rv.yearly), '1年分の売上（税別）')}${k(`${late}<small>件</small>`, '期限を過ぎた納品', late > 0)}${k(hrs(Math.round(monthH * 10) / 10), '今月の有事対応')}${k(R.yen(ex.unbilled), '未請求の実費（税別）', ex.unbilled > 0)}</div>`;
 }
 
 function menuView() {
@@ -106,14 +107,14 @@ function menuView() {
   ];
   return `<section class="insec">
     <h2 class="sech">メニュー表（すべて税別）</h2>
-    <p class="note">まるごと海外事業部で売っているものの一覧。インテリジェンスは<b>2×2海外調査に参加した企業の上位メニュー</b>で、単独では売らない（年間契約）。${W() ? '値段や中身を変えたら、ここで直す（契約済みの企業の金額は変わらない）。' : '直すのは SandBoxConnections。'}</p>
+    <p class="note">まるごと海外事業部で売っているものの一覧。インテリジェンスは<b>参加企業は無料、参加企業以外は年間30万円</b>。${W() ? '値段や中身を変えたら、ここで直す（契約済みの企業の金額は変わらない）。' : '直すのは SandBoxConnections。'}</p>
     <div class="tscroll"><table class="intab"><thead><tr><th>種類</th><th>メニュー</th><th>値段</th><th>単位</th><th>1年分</th><th>中身</th><th>状態</th>${W() ? '<th></th>' : ''}</tr></thead><tbody>
     ${rows.map((m) => `<tr class="${m.status === '停止' ? 'off' : ''}"><td>${esc(m.family)}</td><th scope="row">${esc(m.name)}</th><td class="num">${R.yen(m.price_yen)}</td><td>${esc(m.unit)}${m.min_months ? `<small>（${m.min_months}か月）</small>` : ''}</td><td class="num">${m.unit === '一式' ? '' : R.yen(R.annualYen(m))}</td>
       <td>${esc(m.summary)}${(m.items || []).length ? `<ul class="initems">${m.items.map((i) => `<li>${esc(i.label)}：${esc(R.itemTimes(i))}${i.cost_yen ? `<small>（原価 ${R.yen(i.cost_yen)}）</small>` : ''}</li>`).join('')}${m.crisis_hours ? `<li>有事対応：月${m.crisis_hours}時間まで（実費は別に請求）</li>` : ''}</ul>` : ''}${m.note ? `<p class="note">${esc(m.note)}</p>` : ''}</td>
       <td><span class="instat ${m.status === '販売中' ? 'ok' : m.status === '準備中' ? 'wait' : 'end'}">${esc(m.status)}</span></td>${W() ? `<td><button class="btn sm" data-inmenu="${esc(m.id)}">直す</button></td>` : ''}</tr>`).join('')}
     </tbody></table></div>
     ${W() ? '<p><button class="btn" data-inmenu="">＋ メニューを足す</button></p>' : ''}
-    ${im.length ? `<h3>インテリジェンスの3段階（くらべる）</h3>
+    ${im.length > 1 ? `<h3>インテリジェンスのメニュー（比較）</h3>
     <div class="tscroll"><table class="intab tiers"><thead><tr><th></th>${im.map((m) => `<th>${esc(m.name.replace('インテリジェンス ', ''))}</th>`).join('')}</tr></thead><tbody>
     ${tierRows.map(([lab, f, cls]) => `<tr><th scope="row">${esc(lab)}</th>${im.map((m) => `<td class="${cls}">${f(m)}</td>`).join('')}</tr>`).join('')}
     </tbody></table></div>
@@ -125,7 +126,7 @@ function contractCard(c) {
   const m = menuOf(c.menu_id); const ds = delsOf(c.id); const pg = R.progress(ds);
   return `<article class="incard" data-incid="${esc(c.id)}">
     <div class="inhead"><h3>${esc(nameOf(c))}</h3><span class="instat ${stCls(c.status)}">${esc(c.status)}</span></div>
-    <p class="inmeta">${esc(m?.name || c.menu_id)}｜月${R.yen(c.monthly_yen)}（税別・1年 ${R.yen(c.monthly_yen * 12)}）｜${esc(c.starts_on)} 〜 ${esc(c.ends_on)}${c.signed_on ? `｜締結 ${esc(c.signed_on)}` : '｜<b>未締結</b>'}</p>
+    <p class="inmeta">${esc(m?.name || c.menu_id)}｜${esc(payOf(c))}｜${esc(c.starts_on)} 〜 ${esc(c.ends_on)}${c.signed_on ? `｜締結 ${esc(c.signed_on)}` : R.yearlyOf(c) ? '｜<b>未締結</b>' : ''}</p>
     <p class="inmeta">見ておく国：${esc((c.countries || []).join('・') || '未設定')}｜品目・仕入先：${esc(c.watch_items || '未設定')}</p>
     <div class="inprog" role="img" aria-label="納品 ${pg.done}／${pg.total}件"><i style="width:${(pg.rate * 100).toFixed(0)}%"></i></div>
     <p class="inmeta">納品 <b>${pg.done}／${pg.total}件</b>${pg.late.length ? `｜<span class="inlate">期限切れ ${pg.late.length}件</span>` : ''}${pg.soon.length ? `｜30日以内 ${pg.soon.length}件` : ''}${pg.next ? `｜次：${esc(pg.next.due_on)} ${esc(pg.next.label)}` : ''}</p>
@@ -145,7 +146,7 @@ function contractsView() {
   const cs = [...I.contracts].sort((a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || b.starts_on.localeCompare(a.starts_on));
   const order = ['契約中', '準備中', '終了', '取り消し'];
   return `<section class="insec"><h2 class="sech">契約と納品の予定</h2>
-    <p class="note">参加企業ごとに1年の契約。契約書を締結した日を入れてから「契約中」にする。予定はメニューの中身から作り、済んだら日付を入れる。${W() ? '' : '直すのは SandBoxConnections。'}</p>
+    <p class="note"><b>参加企業は無料</b>、<b>参加企業以外は年間30万円（税別）</b>。期間は1年。有料の契約は、契約書を締結した日を入れてから「契約中」にする。予定はメニューの中身から作り、済んだら日付を入れる。${W() ? '' : '直すのは SandBoxConnections。'}</p>
     ${W() ? `<p><button class="btn primary" data-inedit="">＋ 契約を作る</button></p>` : ''}
     ${cs.length ? order.filter((s) => cs.some((c) => c.status === s)).map((s) => `<h3>${esc(s)}</h3><div class="ingrid">${cs.filter((c) => c.status === s).map(contractCard).join('')}</div>`).join('') : '<p class="note">まだ契約がない。</p>'}
   </section>`;
@@ -200,7 +201,7 @@ function reportView() {
     ${reps.length ? `<div class="tscroll"><table class="intab"><thead><tr><th>報告</th><th>期間</th><th>期限</th><th>下書き</th>${W() ? '<th></th>' : ''}</tr></thead><tbody>
     ${reps.map((d) => { const [f, t] = R.reportPeriod(c, ds, d); const r = rs.find((x) => x.deliverable_id === d.id); return `<tr><td>${esc(d.label)}</td><td class="num">${esc(f)} 〜 ${esc(t)}</td><td class="num">${esc(d.due_on)}${d.done_on ? `<small>（済み ${esc(d.done_on)}）</small>` : ''}</td><td>${r ? `<button class="btn sm" data-inrep="${esc(r.id)}">${esc(r.status)}を開く</button>` : '—'}</td>${W() ? `<td><button class="btn sm${r ? ' ghost' : ''}" data-indraft="${esc(d.id)}">${r ? '作り直す' : '下書きを作る'}</button></td>` : ''}</tr>`; }).join('')}
     </tbody></table></div>` : '<p class="note">報告の予定がまだない（「契約と納品の予定」で予定を作る）。</p>'}
-    ${W() ? `<p class="row"><button class="btn sm" data-inbrief="${esc(c.id)}">AIで国の概況を下調べ（出典つき・確認してから使う）</button></p>` : ''}
+    ${W() && c.project_id ? `<p class="row"><button class="btn sm" data-inbrief="${esc(c.id)}">AIで国の概況を下調べ（出典つき・確認してから使う）</button></p>` : ''}
     ${cur ? `<div class="inrep"><div class="inrepbar"><b>${esc(cur.title)}</b>${W() ? `<select id="inRepSt" aria-label="状態">${opts(['下書き', '確認済み', '納品済み'], cur.status)}</select><button class="btn sm primary" data-inrepsave="${esc(cur.id)}">保存</button>` : `<span class="instat">${esc(cur.status)}</span>`}<button class="btn sm" data-inprint="${esc(cur.id)}">印刷・PDFにする</button><button class="btn sm" data-incopy="${esc(cur.id)}">文をコピー</button><button class="btn sm" data-inmd="${esc(cur.id)}">Markdownで保存</button></div>
       ${W() ? '<div id="inChk" class="inchk" aria-live="polite"></div>' : ''}
       <div class="inrepcols">${W() ? `<textarea id="inRepBody" rows="24" maxlength="20000" aria-label="報告の本文（Markdown）">${esc(cur.body)}</textarea>` : ''}<iframe class="inpaper" id="inPrev" title="概況報告の見本（紙の見た目）" sandbox="allow-same-origin"></iframe></div></div>` : ''}
@@ -271,15 +272,17 @@ function openMenu(id) {
   };
 }
 function openContract(id) {
-  const im = intelMenus(); if (!im.length) { flash('インテリジェンスのメニューがない（メニュー表で足す）'); return; }
-  const c = id ? conOf(id) : { id: '', project_id: '', menu_id: im[0].id, monthly_yen: im[0].price_yen || 0, starts_on: T(), status: '準備中', signed_on: null, countries: [], watch_items: '', crisis_cap_hours: im[0].crisis_hours || 0, crisis_cap_mode: '月ごと', note: '' };
+  const im = intelMenus(id ? conOf(id)?.menu_id : ''); if (!im.length) { flash('インテリジェンスのメニューがない（料金表で足す）'); return; }
+  const c = id ? conOf(id) : { id: '', project_id: '', company_name: '', menu_id: im[0].id, yearly_yen: 0, starts_on: T(), status: '準備中', signed_on: null, countries: [], watch_items: '', crisis_cap_hours: im[0].crisis_hours || 0, crisis_cap_mode: '月ごと', note: '' };
   const d = dlg('dInCon', 'インテリジェンスの契約');
   d.innerHTML = `<form id="inConForm" method="dialog"><div class="dhead"><h2>${id ? '契約を直す' : '契約を作る'}</h2><button class="btn" type="button" data-inclose aria-label="閉じる">×</button></div>
-    <p class="note">インテリジェンスは2×2海外調査の上位メニュー。参加企業から選ぶ。期間は開始日から1年（終了日は自動）。契約書を締結した日を入れてから「契約中」にする。</p>
+    <p class="note">参加企業は無料、参加企業以外は年間30万円（税別）。期間は開始日から1年（終了日は自動）。有料のときは、契約書を締結した日を入れてから「契約中」にする。</p>
     <div class="form">
-      <div class="wide"><label class="f" for="cPjCo">参加企業（年度と国は右で選ぶ）</label>${pickerHtml({ id: 'cPj', projects: I.projects, companies: I.companies, value: c.project_id, required: true })}</div>
+      <div class="wide"><span class="f">どちらの企業か</span><div class="opts"><label class="chk"><input type="radio" name="cWho" value="in"${c.company_name ? '' : ' checked'}> 参加企業（無料）</label> <label class="chk"><input type="radio" name="cWho" value="out"${c.company_name ? ' checked' : ''}> 参加企業以外（年間契約）</label></div></div>
+      <div class="wide" data-who="in"><label class="f" for="cPjCo">参加企業（年度と国は右で選ぶ）</label>${pickerHtml({ id: 'cPj', projects: I.projects, companies: I.companies, value: c.project_id || '' })}</div>
+      <div class="wide" data-who="out"><label class="f" for="cCo">企業名（個人の名前は書かない）</label><input id="cCo" maxlength="60" value="${esc(c.company_name || '')}"></div>
       <div><label class="f" for="cMenu">メニュー</label><select id="cMenu">${opts(im.map((m) => [m.id, m.name]), c.menu_id)}</select></div>
-      <div><label class="f" for="cYen">月額（税別・円）</label><input id="cYen" type="number" min="0" step="10000" required value="${esc(c.monthly_yen)}"><small id="cYenY"></small></div>
+      <div><label class="f" for="cYen">年額（税別・円。無料は0）</label><input id="cYen" type="number" min="0" step="10000" required value="${esc(R.yearlyOf(c))}"><small id="cYenY"></small></div>
       <div><label class="f" for="cFrom">開始日</label><input id="cFrom" type="date" required value="${esc(c.starts_on)}"><small id="cTo"></small></div>
       <div><label class="f" for="cSigned">契約書を締結した日</label><input id="cSigned" type="date" value="${esc(c.signed_on || '')}"></div>
       <div><label class="f" for="cSt">状態</label><select id="cSt">${opts(STATUSES, c.status)}</select></div>
@@ -292,13 +295,16 @@ function openContract(id) {
     ${id ? '' : '<label class="chk"><input type="checkbox" id="cGen" checked> メニューの中身から1年分の納品の予定を作る</label>'}
     <p class="row"><button class="btn primary" type="submit">保存</button>${id && W() ? `<button class="btn ghost" type="button" data-incondel="${esc(id)}">取り消しにする</button>` : ''}<span class="note" id="cMsg" role="status"></span></p></form>`;
   d.showModal();
+  const outside = () => $('input[name="cWho"]:checked', d).value === 'out';
   const sync = (fromMenu) => {
     const m = menuOf($('#cMenu', d).value);
-    if (fromMenu && m) { $('#cYen', d).value = m.price_yen ?? 0; $('#cCap', d).value = m.crisis_hours ?? 0; }
-    $('#cYenY', d).textContent = `1年 ${R.yen(Number($('#cYen', d).value || 0) * 12)}（税込の目安 ${R.yen(Math.round(Number($('#cYen', d).value || 0) * 12 * 1.1))}）`;
+    d.querySelectorAll('[data-who]').forEach((x) => { x.hidden = (x.dataset.who === 'out') !== outside(); });
+    if (fromMenu && m) { $('#cYen', d).value = outside() ? R.annualYen(m) ?? 0 : 0; $('#cCap', d).value = m.crisis_hours ?? 0; }
+    $('#cYenY', d).textContent = Number($('#cYen', d).value || 0) ? `税込の目安 ${R.yen(Math.round(Number($('#cYen', d).value) * 1.1))}` : '無料';
     $('#cTo', d).textContent = `終了 ${R.oneYear($('#cFrom', d).value || T())}`;
   };
   sync(false);
+  d.querySelectorAll('input[name="cWho"]').forEach((x) => { x.onchange = () => sync(true); });
   $('#cMenu', d).onchange = () => sync(true); $('#cYen', d).oninput = () => sync(false); $('#cFrom', d).onchange = () => sync(false);
   d.onclick = async (e) => {
     if (e.target.closest('[data-inclose]')) d.close();
@@ -307,9 +313,9 @@ function openContract(id) {
   $('#inConForm', d).onsubmit = async (e) => {
     e.preventDefault();
     const countries = $('#cCty', d).value.split(/[・,、，\s]+/).map((x) => x.trim()).filter(Boolean).slice(0, 10);
-    const doc = { project_id: $('#cPj', d).value, menu_id: $('#cMenu', d).value, monthly_yen: Number($('#cYen', d).value || 0), starts_on: $('#cFrom', d).value, signed_on: $('#cSigned', d).value || null, status: $('#cSt', d).value, countries, watch_items: $('#cItems', d).value.trim(), crisis_cap_hours: Number($('#cCap', d).value || 0), crisis_cap_mode: $('#cMode', d).value, note: $('#cNote', d).value.trim() };
-    if (!doc.project_id) { $('#cMsg', d).textContent = '参加企業を選んでください'; return; }
-    if (doc.status === '契約中' && !doc.signed_on) { $('#cMsg', d).textContent = '契約書を締結した日を入れてから「契約中」にしてください'; return; }
+    const doc = { project_id: outside() ? null : $('#cPj', d).value || null, company_name: outside() ? $('#cCo', d).value.trim() : '', menu_id: $('#cMenu', d).value, yearly_yen: Number($('#cYen', d).value || 0), starts_on: $('#cFrom', d).value, signed_on: $('#cSigned', d).value || null, status: $('#cSt', d).value, countries, watch_items: $('#cItems', d).value.trim(), crisis_cap_hours: Number($('#cCap', d).value || 0), crisis_cap_mode: $('#cMode', d).value, note: $('#cNote', d).value.trim() };
+    if (!doc.project_id && !doc.company_name) { $('#cMsg', d).textContent = outside() ? '企業名を入力してください' : '参加企業を選んでください'; return; }
+    if (doc.status === '契約中' && !doc.signed_on && doc.yearly_yen > 0) { $('#cMsg', d).textContent = '契約書を締結した日を入れてから「契約中」にしてください'; return; }
     doc.ends_on = R.oneYear(doc.starts_on);
     if (id) doc.id = id; else doc.created_by = I.ctx.email();
     try {
@@ -361,8 +367,10 @@ function printReport(r) {
 }
 async function materials(c) {
   const p = projOf(c.project_id); const cs = c.countries?.length ? c.countries : [p?.country].filter(Boolean);
-  if (I.ctx.demo) return { records: I.records.filter((r) => r.project_id === c.project_id), overviews: I.overviews.filter((o) => cs.includes(o.country)), obs: I.obs.filter((o) => o.project_id === c.project_id), briefs: [] };
+  if (I.ctx.demo) return { records: I.records.filter((r) => r.project_id === c.project_id), overviews: I.overviews.filter((o) => cs.includes(o.country) && (c.project_id || o.level === '国の産業概況')), obs: I.obs.filter((o) => o.project_id === c.project_id), briefs: [] };
   const sb = I.ctx.sb;
+  // 参加企業以外には、調査の記録・値札・下調べが無い。業界の概況だけで下書きを作る
+  if (!c.project_id) { const o = cs.length ? await sb.from('market_overviews').select('country,industry,market,body,source,level,project_id').in('country', cs).limit(200) : { data: [] }; return { records: [], overviews: (o.data || []).filter((x) => x.level === '国の産業概況'), obs: [], briefs: [] }; }
   const [r, o, b, ob] = await Promise.all([
     sb.from('research_records').select('country,city,place,findings,status,recorded_on,created_at').eq('project_id', c.project_id).order('recorded_on', { ascending: false }).limit(200),
     cs.length ? sb.from('market_overviews').select('country,industry,market,body,source,level,project_id').in('country', cs).limit(200) : Promise.resolve({ data: [] }),
@@ -380,7 +388,7 @@ async function makeDraft(delId) {
     const mt = await materials(c);
     // 前の報告（この契約で、期限が1つ前のもの）の見立てを「前回からの変化」に入れる
     const before = ds.filter((d) => d.kind === '報告' && d.due_on < del.due_on).sort((a, b) => b.due_on.localeCompare(a.due_on)).map((d) => I.reports.find((r) => r.deliverable_id === d.id)).find(Boolean);
-    const body = O.overviewDraft({ prev: before?.body || '', today: T(), contract: c, project: projOf(c.project_id), menu: menuOf(c.menu_id), period: R.reportPeriod(c, ds, del), del, dels: ds, logs: I.logs, ...mt });
+    const body = O.overviewDraft({ prev: before?.body || '', today: T(), contract: c, project: projOf(c.project_id) || { client_name: nameOf(c) }, menu: menuOf(c.menu_id), period: R.reportPeriod(c, ds, del), del, dels: ds, logs: I.logs, ...mt });
     const old = I.reports.find((r) => r.deliverable_id === delId);
     const saved = await save('intel_reports', 'reports', { ...(old ? { id: old.id } : {}), contract_id: c.id, deliverable_id: delId, title: `${nameOf(c)}｜${del.label}`.slice(0, 80), body, status: '下書き', updated_by: I.ctx.email(), updated_at: new Date().toISOString() });
     I.rid = saved.id; render();
@@ -458,7 +466,7 @@ export async function summary(ctx) {
   I.ctx = ctx; await load(); if (!I.ready) return null;
   const on = live().filter((c) => c.status === '契約中'), ds = on.flatMap((c) => delsOf(c.id)).filter((d) => !d.done_on), t = T();
   const next = ds.filter((d) => d.due_on >= t).map((d) => d.due_on).sort()[0];
-  return { on: on.length, late: on.flatMap((c) => R.progress(delsOf(c.id)).late).length, days: next ? Math.round((Date.parse(next) - Date.parse(t)) / 864e5) : null, byProject: new Map(live().map((c) => [c.project_id, c.status])) };
+  return { on: on.length, late: on.flatMap((c) => R.progress(delsOf(c.id)).late).length, days: next ? Math.round((Date.parse(next) - Date.parse(t)) / 864e5) : null, byProject: new Map(live().filter((c) => c.project_id).map((c) => [c.project_id, c.status])) };
 }
 export async function show(ctx, tab = 'intel') {
   I.ctx = ctx; I.tab = tab; I.msg = ''; wire();

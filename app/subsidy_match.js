@@ -68,7 +68,7 @@ export const money = (x) => [x.max_yen ? `最大${yen(x.max_yen)}` : '上限は�
 const web = (x) => (/^https?:\/\//.test(x.url || '') ? x.url : ''); const TAG = { open: ['受付中', ' ok'], yet: ['これから', ''], next: ['次の回', ''], ask: ['要確認', ''], late: ['間に合わないかも', ' money'] };
 export const PAID = '補助金が決まる前に払った費用は、対象にならないことが多い。出展の申込や支払いの前に、補助金の申込を考える。';
 export function subsHtml(list, c, { total = 0, goal = null, canCopy = true, out = [] } = {}) {
-  const all = '<button type="button" class="btn ghost" data-suball>「補助金をさがす」で全部見る</button>'; const no = c.pref ? '' : '<p class="note">所在地がまだ分からないので、全国の制度だけを見ている。企業概要に所在地を入れると、県や市の制度も出る。</p>';
+  const all = '<button type="button" class="btn ghost" data-suball>「補助金を探す」で全部見る</button>'; const no = c.pref ? '' : '<p class="note">所在地がまだ分からないので、全国の制度だけを見ている。企業概要に所在地を入れると、県や市の制度も出る。</p>';
   if (!list.length) return `${no}<p class="note">${total ? `登録している補助金 ${total}件の中に、この企業に合うものはまだ無い。` : '補助金がまだ登録されていない。'}国のデータを読むと増える。</p>${outHtml(out)}<div class="row">${all}</div>`;
   return `<p class="note">${PAID}${goal ? `時期は「${esc(goal.name)}」の申込（${ymJa(goal.apply)}）に合わせてある。` : '目標の展示会を決めると、時期もそれに合わせる。'}</p>${no}<ul class="fmls">${list.map(({ x, when, tp, check, local }) => `<li><b>${esc(x.title)}</b><span class="tag${TAG[when.state][1]}">${TAG[when.state][0]}</span>
     <p><b>${esc(money(x))}</b></p><p>${esc(when.text)}</p><p class="fmw">選んだ理由：${esc([...tp, local ? `${c.pref}の制度` : (x.areas || []).includes('全国') ? '全国' : c.pref && (x.areas || []).length ? `${c.pref}をふくむ` : ''].filter(Boolean).join('・'))}</p>

@@ -111,7 +111,7 @@ function render() {
   $('#iFields').innerHTML = chipsHtml(['すべて', ...new Set(I.list.map((m) => m.category).filter(Boolean))], 'ifield', I.field);
   if (I.sel && !list.some((x) => (x.m.city || x.m.country) === I.sel)) I.sel = null;
   const nC = new Set(list.map((x) => x.m.country)).size;
-  $('#iSum').innerHTML = I.only ? '「さがす」で選んだインポーターだけを出している。<button type="button" class="btn sm" data-ionly>全部のインポーターに戻す</button>' : w.any ? (list.length ? `合いそうな企業は<b>${list.length}社</b>（${nC}か国）。いちばん合うのは<b>${esc(list[0].m.name)}</b>（${esc(list[0].m.country)}）。` : '登録済みの企業には見つからなかった。下の「外部で探す」を使ってほしい。')
+  $('#iSum').innerHTML = I.only ? '検索で選んだインポーターだけを出している。<button type="button" class="btn sm" data-ionly>全部のインポーターに戻す</button>' : w.any ? (list.length ? `合いそうな企業は<b>${list.length}社</b>（${nC}か国）。いちばん合うのは<b>${esc(list[0].m.name)}</b>（${esc(list[0].m.country)}）。` : '登録済みの企業には見つからなかった。下の「外部で探す」を使ってほしい。')
     : `登録済みのインポーターは<b>${I.list.length}社</b>。この条件では${list.length}社（${nC}か国）。品目を入れると、関心の高い順に並べ替える。`;
   drawMap(list); cards(list); links();
   $('#iClear').hidden = !I.sel;

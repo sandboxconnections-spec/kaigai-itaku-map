@@ -4,6 +4,7 @@
 //   - AIの下書き。人が出典を開いて確かめ、「確認済み」にしてから資料に使う
 //   - 見られるのはメンバーだけ。学生には見えない（学生の机上調査の代わりにはしない）
 //   - 送るのは、この画面の欄に入れた文だけ。学生の情報は送らない
+import { stName } from './st_words.js';
 import { esc } from './worldmap.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -74,7 +75,7 @@ const demoBrief = (p, f) => ({
     blocks: [
       { text: '## 要点（3行）\n- これはデモ用の架空のまとめです。本番では、AIがWebとニュースを調べ、文ごとに出典を付けます', cites: [1] },
       { text: '\n- 出典の番号を押すと、下の「出典」に移ります。必ず元のページを開いて確かめてください', cites: [2] },
-      { text: '\n- 確かめたら「確認済み」にします。誤りがあれば「差し戻し」と理由を残します', cites: [] },
+      { text: '\n- 確かめたら「確認済み」にします。誤りがあれば「再提出」と理由を残します', cites: [] },
       { text: '\n## 市場と需要\n- （デモ）日本の調味料は都市部の中間層で伸びている、という形で数字と年が入ります', cites: [1] },
       { text: '\n## 規制・手続き（輸入・表示・認証・関税）\n- （デモ）食品の輸入には、輸入者の登録と現地語の表示が要る、という形で入ります', cites: [2] },
       { text: '\n## 競合と流通\n- （デモ）日系スーパーと現地の大手スーパーの2つの流れがある、という形で入ります', cites: [3] },
@@ -118,7 +119,7 @@ const store = {
 };
 
 // ---- 画面 ----
-const tagOf = (s) => `<span class="tag ${s === '確認済み' ? 'ok' : s === '差し戻し' ? 'ng' : ''}">${esc(s || '未確認')}</span>`;
+const tagOf = (s) => `<span class="tag ${s === '確認済み' ? 'ok' : s === '差し戻し' ? 'ng' : ''}">${esc(stName(s || '未確認'))}</span>`;
 function listHtml() {
   if (!B.list.length) return '<p class="note">まだ無い。上で題を決めて「調べてまとめる」を押す。</p>';
   return `<ul class="bflist">${B.list.map((b) => `<li><button type="button" class="bfitem${B.cur?.id === b.id ? ' cur' : ''}" data-bfopen="${esc(b.id)}">${tagOf(b.status)} ${esc(briefTitle(b))}<span class="note">　${esc((b.created_at || '').slice(0, 10))}・出典${(b.body?.sources || []).length}件</span></button></li>`).join('')}</ul>`;
@@ -135,14 +136,14 @@ function viewHtml(b) {
     <div class="org">${tagOf(b.status)} <b>${esc(briefTitle(b))}</b>｜${esc((b.created_at || '').slice(0, 16).replace('T', ' '))}・${esc(b.created_by || '')}</div>
     ${b.focus ? `<p class="note">知りたいこと：${esc(b.focus)}</p>` : ''}
     ${b.body?.truncated ? '<p class="bfwarn">文の長さの上限で、まとめが途中で切れている。必要なら題をしぼって作り直す。</p>' : ''}
-    <p class="bfwarn">AIの下書き。数字・制度・日付は、必ず出典を開いて確かめてから使う。${b.status === '差し戻し' && b.review_note ? `<br>差し戻しの理由：${esc(b.review_note)}` : ''}</p>
+    <p class="bfwarn">AIの下書き。数字・制度・日付は、必ず出典を開いて確かめてから使う。${b.status === '差し戻し' && b.review_note ? `<br>再提出を依頼した理由：${esc(b.review_note)}` : ''}</p>
     <div class="bfbody">${renderBody(b.body)}</div>
     <h3>出典</h3><ol class="bfsrc">${src}</ol>
     ${(b.body?.internal_used || []).length ? `<p class="note">社内の過去の調査（業界の概況）を${b.body.internal_used.length}件読んだうえで、Webで足りないところを調べた。</p>` : ''}
     <details><summary>調べた言葉・費用の目安</summary><p class="note">検索 ${b.searches || 0}回｜文章 入力${(b.input_tokens || 0).toLocaleString()}・出力${(b.output_tokens || 0).toLocaleString()}トークン｜約${costYen(b)}円（目安・要確認）｜${esc(b.model || '')}${errs}</p><ul>${(b.queries || []).map((q) => `<li>${esc(q)}</li>`).join('')}</ul></details>
     <div class="row dact">
-      <select id="bfSt" aria-label="確認の状況">${REVIEW.map((v) => `<option${v === (b.status || '未確認') ? ' selected' : ''}>${v}</option>`).join('')}</select>
-      <input id="bfNote" value="${esc(b.review_note || '')}" maxlength="300" placeholder="差し戻しの理由（差し戻すときは必須）" aria-label="差し戻しの理由">
+      <select id="bfSt" aria-label="確認の状況">${REVIEW.map((v) => `<option value="${v}"${v === (b.status || '未確認') ? ' selected' : ''}>${stName(v)}</option>`).join('')}</select>
+      <input id="bfNote" value="${esc(b.review_note || '')}" maxlength="300" placeholder="再提出を依頼する理由（依頼するときは必須）" aria-label="再提出を依頼する理由">
       <button type="button" class="btn" id="bfSave">確認の状況を保存</button>
       <button type="button" class="btn" id="bfCopy">文をコピー（出典つき）</button>
     </div>
@@ -203,7 +204,7 @@ export async function openBriefs(ctx, project, countries) {
     const a = e.target.closest('.bfref a'); if (a) { e.preventDefault(); const t = d.querySelector(a.getAttribute('href')); t?.scrollIntoView({ block: 'center' }); t?.classList.add('hit'); setTimeout(() => t?.classList.remove('hit'), 1200); return; }
     if (e.target.id === 'bfSave' && B.cur) {
       const st = $('#bfSt').value, note = $('#bfNote').value.trim();
-      if (st === '差し戻し' && !note) { $('#bfNote').focus(); $('#bfNote').placeholder = '差し戻すときは理由を書いてほしい'; return; }
+      if (st === '差し戻し' && !note) { $('#bfNote').focus(); $('#bfNote').placeholder = '再提出を依頼するときは、理由を入力する'; return; }
       try { const b = await store.review(B.cur.id, st, note); Object.assign(B.cur, b); paint(); } catch (err) { $('#bfMsg').textContent = '保存できなかった：' + err.message; }
       return;
     }

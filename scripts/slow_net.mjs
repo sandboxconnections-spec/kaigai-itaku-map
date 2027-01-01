@@ -42,7 +42,7 @@ const bad = []; const open = async (path, w = 1280, keep = {}) => {
 {
   const page = await open("/index.html", 1280, { "sb-stub-auth-token": "{}", "itaku:role": '"admin"' });
   const at = (f, a) => page.waitForFunction(f, a, { timeout: 30000 }).then(() => page.evaluate(() => Math.round(performance.now())));
-  const first = await at(() => /締切が近い自治体案件/.test(document.querySelector("#homeRoot")?.innerText || "")); const done = await at(() => /今日の確認はありません|今日すすめる|まず確かめる/.test(document.querySelector("#homeRoot")?.innerText || "") && !/読み込み中/.test(document.querySelector("#homeRoot").innerText));
+  const first = await at(() => /締切が近い自治体案件/.test(document.querySelector("#homeRoot")?.innerText || "")); const done = await at(() => /今日の確認はありません|今日対応する|優先して確認する/.test(document.querySelector("#homeRoot")?.innerText || "") && !/読み込み中/.test(document.querySelector("#homeRoot").innerText));
   const net = await page.evaluate(() => window.__net); const steps = []; for (const [, s, e] of [...net.log].sort((a, b) => a[1] - b[1])) if (!steps.length || s >= steps.at(-1) - 5) steps.push(e);
   console.log(`社内ツールのホーム：最初に見える ${first}ms・今日やることがそろう ${done}ms・通信 ${net.n}回（順番待ち ${steps.length}段）`);
   // ログインした端末には印が付き、その端末の調査アプリは、番号を入れるまでパスワードの欄を出さない（受付表 No.67）

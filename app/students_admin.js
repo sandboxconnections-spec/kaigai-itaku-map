@@ -1,5 +1,6 @@
 // 学生（CrossBorder 調査アプリ の運営）— SandBoxConnections（admin）だけが見るタブ
 // 指示書 v1.1 段階3：S-2 ログイン番号の発行・初期化／C-1 毎朝の活動報告（録音は運営だけが聞ける）／C-2 帰国日と締切・遅れ／C-3 調査課題の確認／C-4 出張申請の承認・差し戻し／C-6 学習キット／C-7 学生の記録（録音・写真・位置の地図）
+import { stName } from './st_words.js';
 import { typeOf } from './mkt_types.js';
 import { esc } from './worldmap.js';
 import { mountNotices } from './notices_admin.js';
@@ -359,8 +360,8 @@ function render() {
    ${ST.subs.length ? ST.subs.map((x) => { const s = stu(x.student_id) || {}; return `<article class="case subm" data-subid="${esc(x.id)}">
      <div class="org">${esc(s.display_name || '')}（${esc(s.login_no || '')}）｜${esc(x.country || '国なし')}｜${esc((x.created_at || '').slice(0, 10))}${x.masked ? '｜<span class="tag money">連絡先らしい文字を伏せた</span>' : ''}${x.audio_path ? '｜録音あり' : ''}</div>
      <p class="subbody">${esc(x.body)}</p>
-     <div class="row"><select class="subSt" aria-label="確認の状況">${REVIEW.map((v) => `<option${v === x.status ? ' selected' : ''}>${v}</option>`).join('')}</select>
-      <input class="subNote" value="${esc(x.review_note || '')}" maxlength="1000" placeholder="差し戻しの理由（差し戻すときは必須）" aria-label="差し戻しの理由">
+     <div class="row"><select class="subSt" aria-label="確認の状況">${REVIEW.map((v) => `<option value=\"${v}\"${v === x.status ? ' selected' : ''}>${stName(v)}</option>`).join('')}</select>
+      <input class="subNote" value="${esc(x.review_note || '')}" maxlength="1000" placeholder="再提出を依頼する理由（依頼するときは必須）" aria-label="再提出を依頼する理由">
       <button type="button" class="btn sm" data-subsave>保存</button></div></article>`; }).join('') : '<p class="empty">まだ提出は無い。</p>'}
   </section>
   </div>
@@ -458,7 +459,7 @@ function monthHtml() {
   return `${pick}
    <div class="mnhead"><h3>${esc(m.s.display_name || m.s.login_no)}　${md(m.from)}〜${md(m.to)}</h3><button type="button" class="btn sm primary" data-mncopy>面談のメモに貼る文をコピー</button></div>
    <div class="mntiles">${tile(`${m.rep + m.off}<i>／${m.due}日</i>`, '報告した日', m.due ? `うち休み ${m.off}日` : 'この期間は対象の日がない')}${tile(`${m.miss}<i>日</i>`, '報告がない日', m.gaps.length ? m.gaps.slice(-3).map((g) => (g.n > 1 ? `${md(g.from)}〜${md(g.to)}` : md(g.from))).join('・') : 'なし', m.miss >= 2)}${tile(`${m.total}<i>件</i>`, '調査の記録', kinds || 'この期間はなし', m.rep >= 5 && !m.field)}${tile(m.left == null ? '—' : m.left < 0 ? '帰国済み' : `${m.left}<i>日</i>`, '帰国まで', m.next ? `次の締切 ${md(m.next.due_on)} ${esc(m.next.title)}` : '次の締切なし', m.left != null && m.left >= 0 && m.left <= 30)}</div>
-   ${m.wait || m.back || m.loose ? `<p class="note">確認を待っている記録 ${m.wait}件・差し戻し ${m.back}件・課題が付いていない記録 ${m.loose}件</p>` : ''}
+   ${m.wait || m.back || m.loose ? `<p class="note">確認を待っている記録 ${m.wait}件・再提出 ${m.back}件・課題が付いていない記録 ${m.loose}件</p>` : ''}
    <div class="mncols"><section><h4>聞くこと</h4><ul class="mnask">${ask.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
      ${m.worry.length ? `<h4>気になる言葉がある報告</h4><ul class="mnw">${m.worry.map((w) => `<li><b>${md(w.day)}</b>${esc(w.text)}</li>`).join('')}</ul><p class="note">言葉で拾っただけなので、前後は「一覧」で読む。</p>` : ''}</section>
     <section><h4>${form ? '面談の型' : '面談の進め方（30分・型が決まるまでの案）'}</h4><ol class="mnflow">${(form ? form.map((x) => [x.h, x.q]) : FLOW).map(([a, b]) => `<li><b>${esc(a)}</b>${esc(b)}</li>`).join('')}</ol></section></div>
@@ -517,7 +518,7 @@ function tasksSec() {
    <h2>調査課題と記録</h2>
    ${late.length ? `<p class="late"><b>遅れ ${late.length}人：</b>${late.map((x) => `${esc(name(x.student_id))}（締切まで${x.days_left}日・残り${x.remaining}件）`).join('、')}<br><span class="note">締切までの日数が、残りの課題1つあたり3日を切ったら「遅れ」にする。</span></p>` : ''}
    ${ST.progress.length ? `<div class="tscroll"><table class="sttable"><thead><tr><th>学生</th><th>確認済み／残り</th><th>いまの課題</th><th>次の締切</th><th></th></tr></thead><tbody>
-    ${ST.progress.map((x) => `<tr${x.student_id === ST.taskSid ? ' class="sel"' : ''}><td>${esc(name(x.student_id))}${x.late ? ' <span class="tag warn">遅れ</span>' : ''}</td><td>${x.done}／${x.remaining}</td><td>${esc(x.current_kind || '—')}${x.current_status ? `（${esc(x.current_status)}）` : ''}</td><td>${x.next_due ? `${md(x.next_due)}（あと${x.days_left}日）` : '<span class="note">未登録</span>'}</td><td><button type="button" class="btn sm" data-taskstu="${esc(x.student_id)}">課題と記録を見る</button></td></tr>`).join('')}
+    ${ST.progress.map((x) => `<tr${x.student_id === ST.taskSid ? ' class="sel"' : ''}><td>${esc(name(x.student_id))}${x.late ? ' <span class="tag warn">遅れ</span>' : ''}</td><td>${x.done}／${x.remaining}</td><td>${esc(x.current_kind || '—')}${x.current_status ? `（${esc(stName(x.current_status))}）` : ''}</td><td>${x.next_due ? `${md(x.next_due)}（あと${x.days_left}日）` : '<span class="note">未登録</span>'}</td><td><button type="button" class="btn sm" data-taskstu="${esc(x.student_id)}">課題と記録を見る</button></td></tr>`).join('')}
    </tbody></table></div>` : '<p class="empty">学生がいない。</p>'}
    ${D ? detailHtml(D, name(D.sid)) : ''}
   </section>`;
@@ -533,23 +534,23 @@ function detailHtml(D, who) {
   if (!ST.mapDay || !days.includes(ST.mapDay)) ST.mapDay = days[0] || '';
   return `<div class="tdetail">
    <h3>${esc(who)}の調査課題</h3>
-   <ol class="tlist">${D.tasks.map((t) => `<li class="${t.is_current ? 'cur' : ''}" data-tkey="${esc(t.task_key)}"><span class="tag ${t.status === '確認済み' ? 'ok' : t.status === '差し戻し' ? 'ng' : t.status === '提出済み' ? 'money' : ''}">${esc(t.status)}</span> <b>${esc(t.kind)}</b>${t.target ? `（${esc(t.target)}）` : ''}${t.client_name ? `｜${esc(t.client_name)}` : ''} <span class="note">記録 ${t.record_count}／目標 ${t.goal}</span>
-     ${t.status === '提出済み' && t.task_key !== 'learning' ? `<div class="row"><button type="button" class="btn primary sm" data-tok>確認済みにする（次の課題を開く）</button><input class="tNote" maxlength="1000" placeholder="差し戻しの理由（差し戻すときは必須）" aria-label="差し戻しの理由"><button type="button" class="btn sm" data-tng>差し戻す</button></div>` : ''}
+   <ol class="tlist">${D.tasks.map((t) => `<li class="${t.is_current ? 'cur' : ''}" data-tkey="${esc(t.task_key)}"><span class="tag ${t.status === '確認済み' ? 'ok' : t.status === '差し戻し' ? 'ng' : t.status === '提出済み' ? 'money' : ''}">${esc(stName(t.status))}</span> <b>${esc(t.kind)}</b>${t.target ? `（${esc(t.target)}）` : ''}${t.client_name ? `｜${esc(t.client_name)}` : ''} <span class="note">記録 ${t.record_count}／目標 ${t.goal}</span>
+     ${t.status === '提出済み' && t.task_key !== 'learning' ? `<div class="row"><button type="button" class="btn primary sm" data-tok>確認済みにする（次の課題を開く）</button><input class="tNote" maxlength="1000" placeholder="再提出を依頼する理由（依頼するときは必須）" aria-label="再提出を依頼する理由"><button type="button" class="btn sm" data-tng>再提出を依頼する</button></div>` : ''}
      ${t.status === '提出済み' && t.task_key === 'learning' ? '<span class="note">（下の「要点の提出（確認）」で確認する）</span>' : ''}</li>`).join('')}</ol>
    <h3>位置の地図（記録した時点の位置。運営だけ）</h3>
    ${days.length ? `<div class="repfil"><label class="f" for="mapDay">日付</label><select id="mapDay">${days.map((d) => `<option${d === ST.mapDay ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select><span class="note">${D.priv.filter((p) => p.local_date === ST.mapDay && p.lat != null).length}件</span></div><div id="stMap" class="stmap" role="img" aria-label="記録した位置の地図"></div>` : '<p class="empty">位置の付いた記録はまだ無い。</p>'}
    <h3>記録（${items.length}件）</h3>
    ${items.length ? items.map((x) => x.t === 'r' ? `<article class="case rec" data-recid="${esc(x.r.id)}">
-      <div class="org"><span class="tag ${x.r.status === '確認済み' ? 'ok' : x.r.status === '差し戻し' ? 'ng' : ''}">${esc(x.r.status)}</span> <b>${esc(x.r.kind)}${String(x.r.findings || '').startsWith(MARK) ? '・資料・見本の写真' : ''}</b>｜${esc(fmtTime(x.at))}${taskName(x.r.plan_item_id) ? `｜課題：${esc(taskName(x.r.plan_item_id))}` : ''}${x.r.respondent ? `｜相手：${esc(x.r.respondent)}` : ''} ${loc(x.p)}</div>
+      <div class="org"><span class="tag ${x.r.status === '確認済み' ? 'ok' : x.r.status === '差し戻し' ? 'ng' : ''}">${esc(stName(x.r.status))}</span> <b>${esc(x.r.kind)}${String(x.r.findings || '').startsWith(MARK) ? '・資料・見本の写真' : ''}</b>｜${esc(fmtTime(x.at))}${taskName(x.r.plan_item_id) ? `｜課題：${esc(taskName(x.r.plan_item_id))}` : ''}${x.r.respondent ? `｜相手：${esc(x.r.respondent)}` : ''} ${loc(x.p)}</div>
       ${x.r.quotes ? `<p class="subbody"><span class="note">発言：</span>${esc(x.r.quotes)}</p>` : ''}${String(x.r.findings || '').replace(MARK, '').trim() ? `<p class="subbody">${esc(String(x.r.findings).replace(MARK, '').trim())}</p>` : ''}
       ${x.p?.audio_path ? `<div class="repplay"><button type="button" class="btn sm" data-aud="${esc(x.p.audio_path)}">録音を聞く</button></div>` : ''}
       ${x.p?.photo_paths?.length ? `<div class="photos"><button type="button" class="btn sm" data-pho="${esc(x.p.photo_paths.join('|'))}">写真を見る（${x.p.photo_paths.length}枚）</button></div>` : ''}
-      <div class="row"><select class="rSt" aria-label="確認の状況">${REVIEW.map((v) => `<option${v === x.r.status ? ' selected' : ''}>${v}</option>`).join('')}</select><input class="rNote" value="${esc(x.r.review_note || '')}" maxlength="1000" placeholder="差し戻しの理由（差し戻すときは必須）" aria-label="差し戻しの理由"><button type="button" class="btn sm" data-rsave>保存</button></div>
+      <div class="row"><select class="rSt" aria-label="確認の状況">${REVIEW.map((v) => `<option value=\"${v}\"${v === x.r.status ? ' selected' : ''}>${stName(v)}</option>`).join('')}</select><input class="rNote" value="${esc(x.r.review_note || '')}" maxlength="1000" placeholder="再提出を依頼する理由（依頼するときは必須）" aria-label="再提出を依頼する理由"><button type="button" class="btn sm" data-rsave>保存</button></div>
      </article>` : `<article class="case rec" data-obsid="${esc(x.o.id)}">
-      <div class="org"><span class="tag ${(x.o.review_status || '未確認') === '確認済み' ? 'ok' : x.o.review_status === '差し戻し' ? 'ng' : ''}">${esc(x.o.review_status || '未確認')}</span> <b>現地の写真</b>｜${esc(fmtTime(x.at))}${taskName(x.o.plan_item_id) ? `｜課題：${esc(taskName(x.o.plan_item_id))}` : ''} ${loc(x.p)}</div>
+      <div class="org"><span class="tag ${(x.o.review_status || '未確認') === '確認済み' ? 'ok' : x.o.review_status === '差し戻し' ? 'ng' : ''}">${esc(stName(x.o.review_status || '未確認'))}</span> <b>現地の写真</b>｜${esc(fmtTime(x.at))}${taskName(x.o.plan_item_id) ? `｜課題：${esc(taskName(x.o.plan_item_id))}` : ''} ${loc(x.p)}</div>
       <p class="subbody">${esc([x.o.product_name, x.o.brand, x.o.price != null ? `${x.o.price} ${x.o.currency || ''}` : '', x.o.importer_name ? `輸入者：${x.o.importer_name}` : '', x.o.note].filter(Boolean).join('｜') || '（読み取りなし）')}</p>
       ${x.p?.photo_paths?.length ? `<div class="photos"><button type="button" class="btn sm" data-pho="${esc(x.p.photo_paths.join('|'))}">写真を見る（${x.p.photo_paths.length}枚）</button></div>` : ''}
-      ${ST.photoReview === false ? '' : `<div class="row"><select class="pSt" aria-label="確認の状況">${REVIEW.map((v) => `<option${v === (x.o.review_status || '未確認') ? ' selected' : ''}>${v}</option>`).join('')}</select><input class="pNote" value="${esc(x.o.review_note || '')}" maxlength="1000" placeholder="差し戻しの理由（差し戻すときは必須）" aria-label="差し戻しの理由"><button type="button" class="btn sm" data-psave>保存</button></div>`}
+      ${ST.photoReview === false ? '' : `<div class="row"><select class="pSt" aria-label="確認の状況">${REVIEW.map((v) => `<option value=\"${v}\"${v === (x.o.review_status || '未確認') ? ' selected' : ''}>${stName(v)}</option>`).join('')}</select><input class="pNote" value="${esc(x.o.review_note || '')}" maxlength="1000" placeholder="再提出を依頼する理由（依頼するときは必須）" aria-label="再提出を依頼する理由"><button type="button" class="btn sm" data-psave>保存</button></div>`}
      </article>`).join('') : '<p class="empty">まだ記録は無い。</p>'}
   </div>`;
 }
@@ -565,12 +566,12 @@ function tripsSec() {
    <h2>出張申請${pending ? ` <span class="tag warn">確認待ち ${pending}件</span>` : ''}</h2>
    <p class="note">学生が朝の報告で話した内容から作った申請。承認すると、出張の日に学生が入れた記録がこの申請に付く。行き先・日付は学生の位置にあたるので、運営だけが見る。書式は仮（正式な書式が届いたら差し替える）。</p>
    ${list.length ? list.map((t) => `<article class="case trip" data-tripid="${esc(t.id)}">
-     <div class="org"><span class="tag ${t.status === '承認' ? 'ok' : t.status === '差し戻し' ? 'ng' : 'money'}">${esc(t.status)}</span> ${esc(name(t.student_id))}｜申請 ${esc((t.created_at || '').slice(0, 10))}${t.status === '承認' ? `｜付いた記録 ${ST.tripLinks[t.id] || 0}件` : ''}</div>
+     <div class="org"><span class="tag ${t.status === '承認' ? 'ok' : t.status === '差し戻し' ? 'ng' : 'money'}">${esc(stName(t.status))}</span> ${esc(name(t.student_id))}｜申請 ${esc((t.created_at || '').slice(0, 10))}${t.status === '承認' ? `｜付いた記録 ${ST.tripLinks[t.id] || 0}件` : ''}</div>
      <dl class="tripdl"><dt>行き先</dt><dd>${esc(t.destination)}</dd><dt>日付</dt><dd>${esc(t.trip_date)}${t.trip_date_end && t.trip_date_end !== t.trip_date ? `〜${esc(t.trip_date_end)}` : ''}</dd>
       <dt>費用</dt><dd>${(t.costs || []).map((c) => `${esc(c.item)} ${esc(money(c.amount, t.currency))}`).join('、') || '（内訳なし）'}／合計 <b>${esc(money(t.total, t.currency))}</b></dd>
       <dt>目的</dt><dd>${esc(t.purpose)}</dd><dt>進む課題</dt><dd>${esc(t.task_label || '—')}</dd></dl>
-     ${t.status === '差し戻し' && t.review_note ? `<p class="note">差し戻しの理由：${esc(t.review_note)}</p>` : ''}
-     ${t.status === '申請中' ? `<div class="row"><button type="button" class="btn primary sm" data-tripok>承認する</button><input class="tripNote" maxlength="1000" placeholder="差し戻しの理由（差し戻すときは必須）" aria-label="差し戻しの理由"><button type="button" class="btn sm" data-tripng>差し戻す</button></div>` : ''}
+     ${t.status === '差し戻し' && t.review_note ? `<p class="note">再提出を依頼した理由：${esc(t.review_note)}</p>` : ''}
+     ${t.status === '申請中' ? `<div class="row"><button type="button" class="btn primary sm" data-tripok>承認する</button><input class="tripNote" maxlength="1000" placeholder="再提出を依頼する理由（依頼するときは必須）" aria-label="再提出を依頼する理由"><button type="button" class="btn sm" data-tripng>再提出を依頼する</button></div>` : ''}
     </article>`).join('') : '<p class="empty">まだ申請は無い。</p>'}
   </section>`;
 }
@@ -657,7 +658,7 @@ async function onClick(e) {
     const ta = t.closest('[data-tripid]');
     if (ta && (t.hasAttribute('data-tripok') || t.hasAttribute('data-tripng'))) {
       const ok = t.hasAttribute('data-tripok'); const note = ta.querySelector('.tripNote').value.trim();
-      if (!ok && !note) { const n = ta.querySelector('.tripNote'); n.focus(); n.placeholder = '差し戻しの理由（必須）'; return; }
+      if (!ok && !note) { const n = ta.querySelector('.tripNote'); n.focus(); n.placeholder = '再提出を依頼する理由（必須）'; return; }
       const doc = { status: ok ? '承認' : '差し戻し', review_note: ok ? '' : note, reviewed_by: ST.ctx.email(), reviewed_at: new Date().toISOString() };
       const row = await db.write('trip_requests', 'update', doc, { id: ta.dataset.tripid });
       Object.assign(ST.trips.find((x) => x.id === ta.dataset.tripid), doc, ST.ctx.demo ? {} : row); render(); return;
@@ -665,7 +666,7 @@ async function onClick(e) {
     const li = t.closest('li[data-tkey]');
     if (li && (t.hasAttribute('data-tok') || t.hasAttribute('data-tng'))) {
       const ok = t.hasAttribute('data-tok'); const note = li.querySelector('.tNote').value.trim();
-      if (!ok && !note) { li.querySelector('.tNote').focus(); li.querySelector('.tNote').placeholder = '差し戻しの理由（必須）'; return; }
+      if (!ok && !note) { li.querySelector('.tNote').focus(); li.querySelector('.tNote').placeholder = '再提出を依頼する理由（必須）'; return; }
       const doc = { status: ok ? '確認済み' : '差し戻し', review_note: ok ? '' : note, reviewed_by: ST.ctx.email(), reviewed_at: new Date().toISOString() };
       if (ST.ctx.demo) { const x = ST.det.tasks.find((k) => k.task_key === li.dataset.tkey); Object.assign(x, { status: doc.status, is_current: !ok }); if (ok) { const nx = ST.det.tasks.find((k) => k.status === '未開放'); if (nx) Object.assign(nx, { status: '取り組み中', is_current: true }); } }
       else { await db.write('student_task_progress', 'update', doc, { student_id: ST.taskSid, task_key: li.dataset.tkey }); await db.loadDetail(ST.taskSid); await db.loadTasks(); }
@@ -674,7 +675,7 @@ async function onClick(e) {
     const ra = t.closest('[data-recid]');
     if (ra && t.hasAttribute('data-rsave')) {
       const status = ra.querySelector('.rSt').value, note = ra.querySelector('.rNote').value.trim();
-      if (status === '差し戻し' && !note) { ra.querySelector('.rNote').focus(); ra.querySelector('.rNote').placeholder = '差し戻しの理由（必須）'; return; }
+      if (status === '差し戻し' && !note) { ra.querySelector('.rNote').focus(); ra.querySelector('.rNote').placeholder = '再提出を依頼する理由（必須）'; return; }
       const doc = { status, review_note: note, reviewed_by: ST.ctx.email(), reviewed_at: new Date().toISOString() };
       await db.write('research_records', 'update', doc, { id: ra.dataset.recid });
       Object.assign(ST.det.records.find((r) => r.id === ra.dataset.recid), doc); render(); return;
@@ -683,7 +684,7 @@ async function onClick(e) {
     const pa = t.closest('[data-obsid]');
     if (pa && t.hasAttribute('data-psave')) {
       const review_status = pa.querySelector('.pSt').value, review_note = pa.querySelector('.pNote').value.trim();
-      if (review_status === '差し戻し' && !review_note) { pa.querySelector('.pNote').focus(); pa.querySelector('.pNote').placeholder = '差し戻しの理由（必須）'; return; }
+      if (review_status === '差し戻し' && !review_note) { pa.querySelector('.pNote').focus(); pa.querySelector('.pNote').placeholder = '再提出を依頼する理由（必須）'; return; }
       const doc = { review_status, review_note, reviewed_by: ST.ctx.email(), reviewed_at: new Date().toISOString() };
       try { await db.write('field_observations', 'update', doc, { id: pa.dataset.obsid }); }
       catch (err) { msg(/review_status/.test(err.message) ? '写真の確認の欄がまだ無い。管理者が supabase/v17_record_review.sql を流すと使える。' : '保存できなかった：' + err.message); return; }
@@ -747,7 +748,7 @@ async function onClick(e) {
     if (art && t.hasAttribute('data-subsave')) {
       const x = ST.subs.find((s) => s.id === art.dataset.subid);
       const status = art.querySelector('.subSt').value, note = art.querySelector('.subNote').value.trim();
-      if (status === '差し戻し' && !note) { art.querySelector('.subNote').focus(); msg('差し戻すときは理由を書いてほしい。', '#stMsg'); art.querySelector('.subNote').placeholder = '差し戻しの理由（必須）'; return; }
+      if (status === '差し戻し' && !note) { art.querySelector('.subNote').focus(); msg('再提出を依頼するときは、理由を入力する。', '#stMsg'); art.querySelector('.subNote').placeholder = '再提出を依頼する理由（必須）'; return; }
       const row = await db.write('learning_submissions', 'update', { status, review_note: note, reviewed_by: ST.ctx.email(), reviewed_at: new Date().toISOString() }, { id: x.id });
       Object.assign(x, { status, review_note: note, ...(ST.ctx.demo ? {} : row) }); render();
     }
