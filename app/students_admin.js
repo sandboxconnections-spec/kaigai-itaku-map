@@ -3,6 +3,7 @@
 import { typeOf } from './mkt_types.js';
 import { esc } from './worldmap.js';
 import { mountNotices } from './notices_admin.js';
+import { mountExpenses } from './expenses_admin.js';
 import { curFY, groupByCompany, surveyLabel } from './company_pick.js';
 import { monday, shift, weekDays, weekRows } from './report_week.js';
 import { remindHtml, setupText } from './remind.js';
@@ -300,7 +301,7 @@ function studentRow(s) {
 }
 
 // 長い1ページを4つに分ける。ほかの画面からは preset() で開くところを選ぶ
-const VIEWS = [['day', '毎日の確認'], ['who', '学生と担当'], ['learn', '学習'], ['notice', 'お知らせ']];
+const VIEWS = [['day', '毎日の確認'], ['who', '学生と担当'], ['learn', '学習'], ['exp', '立替経費'], ['notice', 'お知らせ']];
 // 切り替えでは描き直さない（打ちかけの文字を消さない）
 function showView(v) {
   ST.view = v; msg('');
@@ -363,9 +364,11 @@ function render() {
       <button type="button" class="btn sm" data-subsave>保存</button></div></article>`; }).join('') : '<p class="empty">まだ提出は無い。</p>'}
   </section>
   </div>
+  <div data-stv="exp"${off('exp')}><section class="stsec" id="exSec"></section></div>
   <div data-stv="notice"${off('notice')}><section class="stsec" id="ntSec"></section></div>`;
   if (ST.view === 'day' && ST.det && ST.det.sid === ST.taskSid) drawMap(); // 描き直すと地図の箱も作り直されるため
   if (ST.view === 'day') wkScroll();
+  mountExpenses($('#exSec'), ST.ctx, { students: ST.students, projects: ST.projects });   // 立替経費（v53）
   mountNotices(ST.ctx, ST.projects, ST.companies);   // 企業からのお知らせ（v26）
 }
 

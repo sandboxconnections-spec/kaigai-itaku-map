@@ -923,7 +923,11 @@ function goOv(v) {
   P.country = COUNTRIES.includes(c) ? c : ''; const sel = $('#pjCountryF'); if (sel) sel.value = P.country;
   render(); document.querySelector('.pviews')?.scrollIntoView({ block: 'start' });
 }
-const costsOf = (pid) => P.costs.filter((c) => c.project_id === pid);
+// 立替（v53）は、費用を見る画面を開いたときに読む（1分は読み直さない）。読めたら描き直す
+let autoAt = 0;
+function pullAuto(done) { if (!P.ctx.internal() || Date.now() - autoAt < 60000) return; autoAt = Date.now(); import('./expenses_admin.js').then((m) => m.costRows(P.ctx)).then((r) => { P.autoCosts = r; if (r.length) done(); }).catch(() => { autoAt = 0; }); }
+// 手で入れた費用と、学生の立替のうち SBC が持つ分（v53・自動で入る。直すのは「学生 › 立替経費」）
+const costsOf = (pid) => [...P.costs, ...(P.autoCosts || [])].filter((c) => c.project_id === pid);
 // 1社の数字：売上・原価・粗利・記録1件あたりの原価・期間・外部委託との差
 function metricsOf(p) {
   const cs = costsOf(p.id);
@@ -940,6 +944,7 @@ function metricsOf(p) {
 }
 function costView() {
   if (!P.ctx.internal()) return '<div class="empty">この表示はSandBoxConnectionsのメンバーだけが見られる。</div>';
+  pullAuto(() => { if (P.view === 'cost') render(); });
   if (!P.cready) return '<div class="empty">データベースの準備がまだ。管理者が Supabase で <code>supabase/v9_costs.sql</code> を実行すると使えるようになる。</div>';
   const base = P.projects.filter((p) => [...RUN, '契約', '納品完了'].includes(p.stage) && (P.costYr === 'すべて' || String(p.fiscal_year) === P.costYr) && visible().includes(p));
   const years = [...new Set(P.projects.filter((p) => costsOf(p.id).length || RUN.includes(p.stage)).map((p) => p.fiscal_year).filter(Boolean))].sort((a, b) => b - a).map(String);
@@ -981,15 +986,16 @@ function costView() {
 }
 function paintCosts(pid) {
   const box = $('#pjCosts'); if (!box) return;
-  const cs = costsOf(pid);
-  const total = cs.reduce((a, c) => a + (+c.amount_yen || 0), 0);
-  box.innerHTML = cs.length ? `<table class="stack pcosts"><thead><tr><th>費目</th><th>金額（円）</th><th>社内の時間</th><th>日付</th><th>メモ</th><th></th></tr></thead><tbody>${cs.map((c) => `<tr data-pc="${esc(c.id)}">
+  pullAuto(() => { if (!box.contains(document.activeElement)) paintCosts(pid); });
+  const all = costsOf(pid), cs = all.filter((c) => !c.auto), auto = all.filter((c) => c.auto), sum = (l) => l.reduce((a, c) => a + (+c.amount_yen || 0), 0);
+  const total = sum(all);
+  box.innerHTML = (auto.length ? `<p class="note">学生の立替（SBCが持つ分）<b>${auto.length}件・${sum(auto).toLocaleString('ja-JP')}円</b>は、「学生 › 立替経費」から自動で入る。ここに同じものを入れない。</p>` : '') + (cs.length ? `<table class="stack pcosts"><thead><tr><th>費目</th><th>金額（円）</th><th>社内の時間</th><th>日付</th><th>メモ</th><th></th></tr></thead><tbody>${cs.map((c) => `<tr data-pc="${esc(c.id)}">
     <td><select data-k="category" aria-label="費目">${opts(COST_CATS, c.category)}</select></td>
     <td><input data-k="amount_yen" type="number" min="0" step="1" value="${esc(c.amount_yen)}" aria-label="金額"></td>
     <td><input data-k="hours" type="number" min="0" step="0.5" value="${esc(c.hours ?? '')}" aria-label="社内の作業時間" placeholder="時間"></td>
     <td><input data-k="spent_on" type="date" value="${esc(c.spent_on || '')}" aria-label="日付"></td>
     <td><input data-k="note" maxlength="200" value="${esc(c.note || '')}" aria-label="メモ"></td>
-    <td><button type="button" class="chip" data-pcdel="${esc(c.id)}">削除</button></td></tr>`).join('')}</tbody></table><p class="note">原価の合計 <b>${man(total)}</b></p>` : '<p class="note">費用はまだない。「費用を追加」で1行ずつ入れる。</p>';
+    <td><button type="button" class="chip" data-pcdel="${esc(c.id)}">削除</button></td></tr>`).join('')}</tbody></table><p class="note">原価の合計 <b>${man(total)}</b></p>` : '<p class="note">費用はまだない。「費用を追加」で1行ずつ入れる。</p>');
 }
 function readCosts() {
   return [...document.querySelectorAll('#pjCosts tr[data-pc]')].map((tr) => {
