@@ -502,7 +502,7 @@ if (cfg.supabaseUrl && !new URLSearchParams(location.search).has('demo')) { pre(
    <input id="lOrg" maxlength="60" autocomplete="organization">
    <label class="f" for="lNote">ひとこと（だれの紹介か など・任意）</label>
    <input id="lNote" maxlength="200">
-   <p class="note">登録のあと、運営（SandBoxConnections）が確かめて承認するまでは、中身は見えません。</p>
+   <p class="note">登録のあと、SandBoxConnectionsが登録内容を確認し、承認します。承認されるまで、企業の情報などは表示されません。</p>
   </div>
   <p class="note" id="lMsg" role="status"></p>
   <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn primary" id="lSend" value="send">ログイン</button><button class="btn" value="cancel" formnovalidate id="lCancel">閉じる</button></div>

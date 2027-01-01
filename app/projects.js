@@ -356,7 +356,7 @@ function leadCard(p) {
   const late = p.next_action_date && p.next_action_date < today();
   const i = LEAD.indexOf(p.stage);
   return `<article class="case pj" data-open="${esc(p.id)}" tabindex="0">
-    <div class="org">${esc(p.country || '国未定')}｜${esc(p.plan)}${p.amount_man != null ? `｜<b>${esc(p.amount_man)}万円</b>` : ''}</div>
+    <div class="org">${esc(p.country || '国未定')}｜${esc(p.plan)}${p.amount_man != null ? `｜<b>${esc(p.amount_man)}万円（税別）</b>` : ''}</div>
     <h4>${esc(p.client_name)}</h4>
     ${p.product_name ? `<p>${esc(p.product_name)}</p>` : ''}
     <p class="who">${esc(p.sales_org === '日本エージェンシー' ? '日本エージェンシー' : 'SBC')}${p.sales_owner ? '・' + esc(p.sales_owner) : ''}${p.referral ? `｜紹介：${esc(p.referral)}` : ''}</p>

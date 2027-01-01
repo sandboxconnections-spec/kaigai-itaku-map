@@ -462,7 +462,7 @@ function monthHtml() {
    ${m.wait || m.back || m.loose ? `<p class="note">確認を待っている記録 ${m.wait}件・再提出 ${m.back}件・課題が付いていない記録 ${m.loose}件</p>` : ''}
    <div class="mncols"><section><h4>聞くこと</h4><ul class="mnask">${ask.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
      ${m.worry.length ? `<h4>気になる言葉がある報告</h4><ul class="mnw">${m.worry.map((w) => `<li><b>${md(w.day)}</b>${esc(w.text)}</li>`).join('')}</ul><p class="note">言葉で拾っただけなので、前後は「一覧」で読む。</p>` : ''}</section>
-    <section><h4>${form ? '面談の型' : '面談の進め方（30分・型が決まるまでの案）'}</h4><ol class="mnflow">${(form ? form.map((x) => [x.h, x.q]) : FLOW).map(([a, b]) => `<li><b>${esc(a)}</b>${esc(b)}</li>`).join('')}</ol></section></div>
+    <section><h4>${form ? '面談の型' : '面談の進め方（30分の目安）'}</h4><ol class="mnflow">${(form ? form.map((x) => [x.h, x.q]) : FLOW).map(([a, b]) => `<li><b>${esc(a)}</b>${esc(b)}</li>`).join('')}</ol></section></div>
    ${mtSec()}
    <h4>報告の抜き出し（1日1文・新しい週から）</h4>
    <div class="mnweeks">${m.weeks.map((w, i) => `<details${i < 2 ? ' open' : ''}><summary>${md(w.from)}〜${md(w.to)}<small>報告 ${w.rep}・休み ${w.off}・なし ${w.miss}</small></summary>${w.lines.length ? `<ul>${w.lines.map((l) => `<li><b>${md(l.day)}</b>${esc(l.text)}</li>`).join('')}</ul>` : '<p class="note">この週の報告はない。</p>'}</details>`).join('')}</div>`;
