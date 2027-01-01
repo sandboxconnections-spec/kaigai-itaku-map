@@ -1,4 +1,5 @@
 // 参加企業：見込み客 → 契約 → STEP1〜5 → 納品完了 を、SandBoxConnections と日本エージェンシーで一緒に見る
+import { consentLabel } from './consent.js';
 import { PLAN_NAMES, planPriceMan, planLabel, loadMenu } from './menu_store.js';
 import { esc, loadWorld, drawWorld, wirePins } from './worldmap.js';
 import { isNetErr, NET_MSG } from './net.js';
@@ -1417,7 +1418,7 @@ function openRecord(id, pid, preset = {}) {
     <div><label class="f" for="rcCountry">国</label><input id="rcCountry" maxlength="40" value="${esc(r.country || '')}"${r.id ? '' : ` data-auto="${esc(r.country || '')}"`}></div>
     <div><label class="f" for="rcCity">都市</label><input id="rcCity" maxlength="40" value="${esc(r.city || '')}"${r.id ? '' : ` data-auto="${esc(r.city || '')}"`}></div>
     <div data-show="インタビュー 店頭調査 打ち合わせ"><label class="f" for="rcPlace">店舗・機関・会場の名前</label><input id="rcPlace" maxlength="120" value="${esc(r.place || '')}" placeholder="例：Tops スクンビット店"></div>
-    <div class="wide" data-show="インタビュー"><label class="f" for="rcResp">相手の属性</label><input id="rcResp" maxlength="120" value="${esc(r.respondent || '')}" placeholder="例：30代女性・会社員・週3回自炊"></div>
+    <div class="wide" data-show="インタビュー"><label class="f" for="rcResp">相手の属性</label><input id="rcResp" maxlength="120" value="${esc(r.respondent || '')}" placeholder="例：30代女性・会社員・週3回自炊">${consentLabel(r) ? `<p class="note">相手：${consentLabel(r)}</p>` : ''}</div>
     <div data-show="店頭調査"><label class="f" for="rcProduct">商品・ブランド</label><input id="rcProduct" maxlength="120" value="${esc(r.product || '')}"></div>
     <div data-show="店頭調査"><label class="f" for="rcPrice">価格</label><input id="rcPrice" type="number" min="0" step="0.01" value="${esc(r.price ?? '')}"></div>
     <div data-show="店頭調査"><label class="f" for="rcCur">通貨</label><select id="rcCur">${opts(['', 'THB', 'VND', 'INR', 'JPY', 'USD'], r.currency || '')}</select></div>
