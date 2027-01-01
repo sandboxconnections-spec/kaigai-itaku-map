@@ -445,8 +445,8 @@ for (const role of ["admin", "partner"]) {
       if (!/まだ保存していない/.test(await r.locator("#rkMsg").innerText())) problems.push("④ admin › 報告書：まだ保存していないと出ない");
       // 取引先の候補：選ぶ → 理由と順番が残る → 保存して開き直しても残る
       const t0 = await r.locator("h2").innerText(); const names = await r.locator(".rkbs b").allInnerTexts();
-      if (names.length < 2) problems.push(`④ admin › 報告書：合いそうな会社が ${names.length} 社`);
-      else { await r.locator("[data-rkbadd]").first().click(); await settle(page, 200); await r.locator(".rkb .rkbw").first().fill("試食ができる"); await r.locator("[data-rkbadd]").first().click(); await settle(page, 200);
+      if (!names.length) problems.push("④ admin › 報告書：合いそうな会社が出ない");
+      else { await r.locator("[data-rkbadd]").first().click(); await settle(page, 200); await r.locator(".rkb .rkbw").first().fill("試食ができる"); const o2 = r.locator("#rkbSel option").nth(1); names[1] = await o2.innerText(); await r.locator("#rkbSel").selectOption(await o2.getAttribute("value")); await settle(page, 200);
         await r.locator('[data-rkbup="1"]').click(); await settle(page, 200); await r.locator("[data-rksave]").click(); await settle(page, 300);
         await r.locator("[data-rkclose]").click(); await settle(page, 200); await page.click('[data-monpid="pjs1"] [data-open]'); await settle(page, 400); await page.click("#dDetail [data-dreport]"); await settle(page, 600);
         const got = await r.locator(".rkb .rkbn").allInnerTexts(); const why = await r.locator(".rkb .rkbw").nth(1).inputValue();
