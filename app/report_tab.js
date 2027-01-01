@@ -12,12 +12,25 @@ import { pptxBlob } from './zip_clean.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const LSK = 'kaigai-demo-report-drafts';
-const R = { ctx: null, project: null, data: null, draft: null, uses: [], ready: true, model: null };
-const blankDraft = () => ({ status: '下書き', content: { pages: {}, hypotheses: [{}, {}, {}], checks: [{}, {}, {}, {}], todo: [{}, {}, {}] } });
+const MAX_BUYERS = 6; // 報告書の表に入る数
+const R = { ctx: null, project: null, data: null, draft: null, uses: [], importers: [], impErr: false, ready: true, model: null };
+// 枚数：本編10・扉1・A1〜A8 と、足した3枚（材料があるものだけ）
+const sheetsOf = (m) => 19 + [m.overview, m.buyers, m.evidence].filter((x) => x?.ok).length;
+const blankDraft = () => ({ status: '下書き', content: { pages: {}, hypotheses: [{}, {}, {}], checks: [{}, {}, {}, {}], todo: [{}, {}, {}], buyers: [] } });
 const canEdit = () => !!(R.ctx.internal && R.ctx.internal());
 
+// 海外インポーター：この企業の国の会社だけ。読めなくても報告書は開ける（画面に書く）
+async function loadImporters() {
+  R.importers = []; R.impErr = false; const country = R.project.country; if (!country) return;
+  try {
+    if (R.ctx.demo) { const d = await fetch('data/importers.json').then((r) => r.json()); let own = []; try { own = JSON.parse(localStorage.getItem('imp:added')) || []; } catch { /* なし */ } R.importers = [...d.importers, ...own].filter((m) => m.country === country); return; }
+    const { data, error } = await R.ctx.sb.from('importers').select('id,name,country,city,buyer_types,interests,detail,url,source').eq('country', country).order('name');
+    if (error) throw error; R.importers = data || [];
+  } catch { R.impErr = true; }
+}
 async function load() {
   const pid = R.project.id;
+  await loadImporters();
   if (R.ctx.demo) {
     let all = {}; try { all = JSON.parse(localStorage.getItem(LSK)) || {}; } catch { /* なし */ }
     R.draft = all[pid] || null;
@@ -37,8 +50,24 @@ function normalize(dr) {
   for (const [k, n] of [['hypotheses', 3], ['checks', 4], ['todo', 3]]) { c[k] = [...(c[k] || [])]; while (c[k].length < n) c[k].push({}); }
   return { ...b, ...(dr || {}), content: c };
 }
-function rebuild() { R.model = buildReport({ ...R.data, project: R.project, photoUses: R.uses, draft: R.draft }); }
+function rebuild() { R.model = buildReport({ ...R.data, project: R.project, photoUses: R.uses, importers: R.importers, draft: R.draft }); }
 
+// 取引先の候補：運営が選んだ会社と、合いそうな会社の案。選ぶまで報告書には出ない
+function buyersHtml(ro) {
+  const c = R.draft.content; const b = R.model.buyers; const has = new Set(c.buyers.map((x) => x.id));
+  const nameOf = (id) => R.importers.find((m) => m.id === id);
+  const rest = R.importers.filter((m) => !has.has(m.id)); const sug = b.suggested.filter((x) => !has.has(x.id)).slice(0, 5); const full = c.buyers.length >= MAX_BUYERS;
+  const chosen = c.buyers.map((x, i) => { const m = nameOf(x.id); return `<div class="row rkb" data-bi="${i}" data-id="${esc(x.id)}"><b class="rkbn">${i + 1}. ${esc(m ? m.name : '（一覧から消えた会社。外してください）')}</b><input class="rkbw" maxlength="60" aria-label="選んだ理由" placeholder="選んだ理由（空なら：${esc(b.list.find((y) => y.id === x.id)?.why || '関心の品目')}）" value="${esc(x.why || '')}"${ro}><button type="button" class="btn sm" data-rkbup="${i}"${i ? '' : ' disabled'}>上へ</button><button type="button" class="btn sm" data-rkbdel="${i}">外す</button></div>`; }).join('');
+  return `<h3 class="dsec">3. 取引先の候補を選ぶ</h3>
+    <p class="note">${esc(R.project.country || '（国が未定）')}の海外インポーターから、報告書に載せる会社を${MAX_BUYERS}社まで選ぶ。<b>選ぶまで、このページは報告書に出ない。</b>載せる前に、会社のウェブサイトで今の様子を確かめる。</p>
+    ${R.impErr ? '<p class="note ng">海外インポーターを読み込めなかった。通信を確かめて「読み直す」を押す。</p>' : ''}
+    ${chosen || '<p class="note">まだ選んでいない。</p>'}
+    ${c.buyers.length ? `<div class="rkp" data-pg="BY"><label class="f">取引先の候補の、題の下の1文（空なら自動で入る）<input class="rkc" maxlength="60" value="${esc(c.pages.BY?.conclusion || '')}"${ro}></label></div>` : ''}
+    ${full ? `<p class="note">${MAX_BUYERS}社選んだ。替えるときは、先に「外す」。</p>` : `
+    ${sug.length ? `<h4>合いそうな会社（関心の品目が合う順・全部で${b.found}社）</h4>${sug.map((x) => `<div class="row rkbs"><span><b>${esc(x.name)}</b><br><small>${esc(x.types)}｜${esc(x.why)}${x.url ? `｜<a href="${esc(x.url)}" target="_blank" rel="noopener">ウェブサイト</a>` : ''}</small></span><button type="button" class="btn sm" data-rkbadd="${esc(x.id)}">載せる</button></div>`).join('')}`
+    : R.impErr || has.size ? '' : `<p class="note">商品名「${esc(R.project.product_name || '（未定）')}」に合う会社は見つからなかった。下から選ぶか、「海外インポーター」で会社を足す。</p>`}
+    ${rest.length ? `<label class="f">ほかの会社から選ぶ（${rest.length}社）<select id="rkbSel"><option value="">選ぶ</option>${rest.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select></label>` : ''}`}`;
+}
 function paint(msg = '') {
   const d = $('#dReportKu'); const m = R.model; const c = R.draft.content; const ro = canEdit() ? '' : ' disabled';
   const pages = m.pages;
@@ -49,17 +78,19 @@ function paint(msg = '') {
     return `<div class="rkp" data-pg="${p.id}"><b>${esc(p.name)}</b>
       <label class="f">${p.id === 'P1' ? '表紙の副題（～ ～ の中）' : '題の「～結論」の1文'}<input class="rkc" maxlength="60" value="${esc(v.conclusion || '')}"${ro}></label>
       ${p.id === 'P1' ? '' : `<label class="f">■ の要点（1行に1つ・2つまで）${p.id === 'P2' ? '　1行目＝結論、2行目＝条件' : ''}<textarea class="rkpt" rows="2" maxlength="300"${ro}>${esc((v.points || []).join('\n'))}</textarea></label>`}</div>`; };
-  d.innerHTML = `<div class="dhead"><h2>報告書（新しい型・19枚）</h2><button class="btn" data-rkclose aria-label="閉じる">×</button></div>
+  d.innerHTML = `<div class="dhead"><h2>報告書（新しい型・${sheetsOf(m)}枚）</h2><button class="btn" data-rkclose aria-label="閉じる">×</button></div>
     <p class="dmeta">${esc(R.project.client_name)}｜${esc([R.project.fiscal_year ? R.project.fiscal_year + '年度' : '', R.project.country].filter(Boolean).join('・'))}｜<b>${esc(m.status)}</b>${R.draft.updated_at ? `｜保存 ${esc(R.draft.updated_at.slice(0, 16).replace('T', ' '))}` : ''}</p>
     ${!R.ready ? '<p class="note">データベースの準備がまだ（<code>supabase/v33_report_materials.sql</code>）。</p>' : ''}
     ${canEdit() ? '' : '<p class="note">見るだけです。文を直す・書き出すのは運営（SBC）が行います。</p>'}
     <h3 class="dsec">1. 材料の確認</h3>
     <p class="note">確認済みの記録だけを使う。材料のないページは赤。足りないときは「調査の記録」から学生に課題を出す。</p>
     <table class="stack rk-tbl"><thead><tr><th>No.</th><th>ページ</th><th>材料</th><th>結論の1文</th></tr></thead><tbody>${pages.map(row).join('')}</tbody></table>
-    <p class="note">Appendix（A1〜A7）は、上と同じ材料から表で出す。${m.missing.length ? `<b class="ng">足りないもの ${m.missing.length}か所</b>` : '<b>足りないものはない</b>'}</p>
+    <p class="note">ほかに3枚：<b>調査の概要</b>（自動・「まだ分からないこと」も数から出る）／<b>取引先の候補</b>（${c.buyers.length ? `${c.buyers.length}社` : 'まだ選んでいない'}）／<b>証拠の一覧</b>（写真${m.evidence.photos.length}枚・声${m.evidence.voicesAll}件・資料${m.evidence.sourcesAll}件）。${m.evidence.noSource ? `<b class="ng">出典のリンクがない資料が${m.evidence.noSource}件ある。</b>机上調査の記録に、資料のリンクを足す。` : ''}</p>
+    <p class="note">Appendix（A1〜A9）は、上と同じ材料から表で出す。${m.missing.length ? `<b class="ng">足りないもの ${m.missing.length}か所</b>` : '<b>足りないものはない</b>'}</p>
     <h3 class="dsec">2. 写真を選ぶ</h3>
-    <p class="note">報告書に使う写真：<b>${photos}</b>枚（店頭の競合商品のページに3枚まで入る）。${canEdit() ? '<button type="button" class="chip" data-rkphoto>写真を選ぶ</button> 選んだあとは「読み直す」。' : ''}</p>
-    <h3 class="dsec">3. 文を直す</h3>
+    <p class="note">報告書に使う写真：<b>${photos}</b>枚（店頭の競合商品に3枚、証拠の一覧に6枚まで入る）。${canEdit() ? '<button type="button" class="chip" data-rkphoto>写真を選ぶ</button> 選んだあとは「読み直す」。' : ''}</p>
+    ${canEdit() ? buyersHtml(ro) : ''}
+    <h3 class="dsec">${canEdit() ? 4 : 3}. 文を直す</h3>
     ${typeOf(R.project) ? `<p class="mktend"><b>${esc(typeOf(R.project).id)}の結論の書き方</b>${esc(typeOf(R.project).end)}<br><small>サマリーの1行目に書く。聞いた結果を並べず、分かった課題 → 根拠の数字 → 次にやること、の順にする。</small></p>` : ''}
     ${canEdit() ? `<p><button type="button" class="btn" data-rkfill>数字から下書きを入れる</button> <span class="note">空いている所だけに、数えた数字${R.data.goal ? 'と、決めておいた線の判定' : ''}から文を入れる。AI は使わない。読んで直してから保存する。${R.data.goal ? '' : '「成果の目標」を決めておくと、結論と◯△×の下書きも入る。'}</span></p>` : ''}
     <div class="rkgrid">${pages.map(pageEd).join('')}</div>
@@ -69,7 +100,7 @@ function paint(msg = '') {
     ${c.checks.slice(0, 4).map((x, i) => `<div class="row rkk" data-ki="${i}"><input class="rkki" maxlength="40" placeholder="${esc(typeOf(R.project)?.checks[i] ? `例：${typeOf(R.project).checks[i]}` : '要素（例：ねらう人）')}" value="${esc(x.item || '')}"${ro}><select class="rkkm"${ro}>${MARKS.map((k) => `<option${k === (x.mark || '△') ? ' selected' : ''}>${k}</option>`).join('')}</select><input class="rkkb" maxlength="80" placeholder="根拠（数字）" value="${esc(x.basis || '')}"${ro}></div>`).join('')}
     <h4>確認事項（次のステップに入る。打ち合わせの「次の一歩」は自動で入る）</h4>
     ${c.todo.slice(0, 3).map((x, i) => `<div class="row rkt" data-ti="${i}"><input class="rktw" maxlength="40" placeholder="だれが" value="${esc(x.who || '')}"${ro}><input class="rkta" maxlength="120" placeholder="何を" value="${esc(x.what || '')}"${ro}><input class="rktd" type="date" value="${esc(x.due || '')}"${ro}></div>`).join('')}
-    ${canEdit() ? `<h3 class="dsec">4. 書き出す</h3>
+    ${canEdit() ? `<h3 class="dsec">5. 書き出す</h3>
     <p class="note">下書きのまま書き出すと、各ページに「下書き」の印が入る。「確認済みにする」は、足りないものがなくなってから。ファイル名：${esc(fileNameOf(R.project))}</p>
     <div class="row dfoot"><button class="btn" data-rksave>下書きを保存</button><button class="btn" data-rkok${m.missing.length ? ' disabled title="足りないものがある"' : ''}>確認済みにする</button><button class="btn primary" data-rkpptx>PowerPoint を書き出す</button><button class="btn ghost" data-rkreload>読み直す</button></div>` : ''}
     <p class="note" id="rkMsg" role="status">${esc(msg)}</p>`;
@@ -84,12 +115,13 @@ function readForm() {
   c.hypotheses = [...document.querySelectorAll('#dReportKu .rkh')].map((el, i) => ({ text: el.querySelector('.rkht').value.trim(), chosen: String(i) === chosen }));
   c.checks = [...document.querySelectorAll('#dReportKu .rkk')].map((el) => ({ item: el.querySelector('.rkki').value.trim(), mark: el.querySelector('.rkkm').value, basis: el.querySelector('.rkkb').value.trim() }));
   c.todo = [...document.querySelectorAll('#dReportKu .rkt')].map((el) => ({ who: el.querySelector('.rktw').value.trim(), what: el.querySelector('.rkta').value.trim(), due: el.querySelector('.rktd').value }));
+  const bs = document.querySelectorAll('#dReportKu .rkb'); if (bs.length) c.buyers = [...bs].map((el) => ({ id: el.dataset.id, why: el.querySelector('.rkbw').value.trim() }));
 }
 async function save(status) {
   const want = status || R.draft.status;
   readForm(); rebuild();
   const c = R.draft.content;
-  const texts = [...Object.values(c.pages).flatMap((p) => [p.conclusion, ...(p.points || [])]), ...c.hypotheses.map((h) => h.text), ...c.checks.flatMap((x) => [x.item, x.basis]), ...c.todo.flatMap((x) => [x.who, x.what])];
+  const texts = [...Object.values(c.pages).flatMap((p) => [p.conclusion, ...(p.points || [])]), ...c.hypotheses.map((h) => h.text), ...c.checks.flatMap((x) => [x.item, x.basis]), ...c.todo.flatMap((x) => [x.who, x.what]), ...c.buyers.map((x) => x.why)];
   if (texts.some((t) => hasContact(t || ''))) throw new Error('メールアドレスか電話番号のようなものが入っている。人の連絡先は報告書に入れない。');
   const row = { project_id: R.project.id, content: c, status: statusOf(want, R.model.missing) }; // 足りないものがあれば「下書き」に戻る
   if (R.ctx.demo) {
@@ -103,6 +135,10 @@ async function save(status) {
   R.draft = normalize(data);
 }
 
+function changeBuyers(fn) {
+  readForm(); const l = [...R.draft.content.buyers]; fn(l); R.draft.content.buyers = l.slice(0, MAX_BUYERS);
+  const d = $('#dReportKu'); const top = d.scrollTop; rebuild(); paint('候補を変えた（まだ保存していない）。'); d.scrollTop = top;
+}
 let pptxLib = null;
 function loadPptx() {
   if (window.PptxGenJS) return Promise.resolve(window.PptxGenJS);
@@ -123,8 +159,7 @@ async function photoData(paths) {
 async function exportPptx() {
   readForm(); rebuild();
   const Lib = await loadPptx();
-  const p8 = R.model.pages.find((p) => p.id === 'P8');
-  const images = await photoData((p8.photos || []).map((x) => x.path));
+  const images = await photoData(R.model.evidence.photos.map((x) => x.path)); // 店頭のページの3枚は、この6枚にふくまれる
   const pres = renderReport(Lib, R.model, { draftMark: R.model.status !== '確認済み', images });
   // 名前を確実に付けるため、自分でダウンロードする（営業資料と同じ）
   const blob = await pptxBlob(pres); // 共同編集（OneDrive など）でも開けるよう、フォルダの項目を外す
@@ -139,6 +174,7 @@ export async function openReportKu(ctx, project, data) {
   d.innerHTML = '<p class="note">読み込んでいます…</p>'; d.showModal();
   await load(); R.draft = normalize(R.draft); rebuild(); paint();
   if (d.dataset.wired) return; d.dataset.wired = '1';
+  d.addEventListener('change', (e) => { if (e.target.id === 'rkbSel' && e.target.value && canEdit()) { const id = e.target.value; changeBuyers((l) => l.push({ id, why: '' })); } });
   d.addEventListener('click', async (e) => {
     const msg = (t) => { const m = $('#rkMsg'); if (m) m.textContent = t; };
     if (e.target.closest('[data-rkclose]')) { d.close(); return; }
@@ -151,6 +187,9 @@ export async function openReportKu(ctx, project, data) {
       const ev = R.data.goal ? evaluate(R.data.goal, { project: R.project, ...R.data }, { today: day, steps: R.data.steps || [] }) : null;
       const f = fillReport({ model: R.model, e: ev, content: R.draft.content }); R.draft.content = normalize({ content: f.content }).content; rebuild();
       paint(f.n ? `${f.n}か所に下書きを入れた（まだ保存していない）。読んで直してから「下書きを保存」を押す。` : '入れられる所がない。数字がまだか、もう文が入っている。'); $('#dReportKu .rkgrid')?.scrollIntoView({ block: 'start' }); return; }
+    // 取引先の候補：載せる・上へ・外す（入れた文は残す。保存は「下書きを保存」）
+    const bt = e.target.closest('[data-rkbadd],[data-rkbup],[data-rkbdel]');
+    if (bt) { const { rkbadd, rkbup, rkbdel } = bt.dataset; changeBuyers((l) => { if (rkbadd) l.push({ id: rkbadd, why: '' }); else if (rkbup) { const i = Number(rkbup); [l[i - 1], l[i]] = [l[i], l[i - 1]]; } else l.splice(Number(rkbdel), 1); }); return; }
     if (e.target.closest('[data-rksave]')) { const was = R.draft.status; try { await save(); rebuild(); paint(was === '確認済み' && R.model.status !== '確認済み' ? '保存した。足りないものがあるので「下書き」に戻した。' : was === '確認済み' ? '保存した（確認済みのまま）。' : '下書きを保存した。'); } catch (err) { msg('保存できなかった：' + (err.message || '')); } return; }
     if (e.target.closest('[data-rkok]')) {
       readForm(); rebuild();

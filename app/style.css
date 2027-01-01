@@ -642,6 +642,9 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; margin-right: 1
 .rkp { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
 .rkp input, .rkp textarea { width: 100%; box-sizing: border-box; }
 .rkh, .rkk, .rkt { gap: 6px; margin: 4px 0; flex-wrap: wrap; }
+.rkb, .rkbs { gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; align-items: center; }
+.rkb .rkbn, .rkbs > span { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.rkb .rkbw { flex: 1 1 260px; min-width: 0; }
 .rkh .rkht, .rkt .rkta, .rkk .rkkb { flex: 1 1 260px; }
 .rkk .rkki, .rkt .rktw { flex: 0 1 180px; }
 /* 営業資料（新しい型・21枚）：段取り4 */
