@@ -683,6 +683,7 @@ export function preset(k, pid) {
   else if (k === 'noitem') { P.view = 'rec'; P.recPid = ''; P.recKind = 'すべて'; P.recSt = 'すべて'; P.recNoItem = true; P.recLack = false; }
   else if (k === 'late') P.view = 'tasks';
   else if (k === 'dlv') P.view = 'month';
+  else if (k === 'lead' || k === 'cost') P.view = k;
   else { P.view = 'steps'; P.yr = '進行中'; if (['mlate', 'msoon', 'nofinal', 'road'].includes(k) && pid) P.pend = pid; }
 }
 // 概況の小さなカード（要点を先に、本文は開いたときだけ）
