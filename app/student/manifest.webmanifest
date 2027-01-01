@@ -1,6 +1,6 @@
 {
- "name": "CrossBorder for Student",
- "short_name": "CB Student",
+ "name": "CrossBorder 調査アプリ",
+ "short_name": "調査アプリ",
  "description": "海外での調査を記録する学生向けのアプリ",
  "lang": "ja",
  "start_url": "./",
@@ -9,7 +9,7 @@
  "background_color": "#ffffff",
  "theme_color": "#F4F6F7",
  "icons": [
-  { "src": "../img/icon-192.png", "sizes": "192x192", "type": "image/png" },
-  { "src": "../img/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  { "src": "../img/student-192.png", "sizes": "192x192", "type": "image/png" },
+  { "src": "../img/student-512.png", "sizes": "512x512", "type": "image/png" }
  ]
 }

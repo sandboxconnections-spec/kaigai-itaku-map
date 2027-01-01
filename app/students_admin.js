@@ -1,4 +1,4 @@
-// 学生（CrossBorder for Student の運営）— SandBoxConnections（admin）だけが見るタブ
+// 学生（CrossBorder 調査アプリ の運営）— SandBoxConnections（admin）だけが見るタブ
 // 指示書 v1.1 段階3：S-2 ログイン番号の発行・初期化／C-1 毎朝の活動報告（録音は運営だけが聞ける）／C-2 帰国日と締切・遅れ／C-3 調査課題の確認／C-4 出張申請の承認・差し戻し／C-6 学習キット／C-7 学生の記録（録音・写真・位置の地図）
 import { typeOf } from './mkt_types.js';
 import { esc } from './worldmap.js';
@@ -617,7 +617,7 @@ function showCredentials(r) {
   if (!d) { d = document.createElement('dialog'); d.id = 'dStCred'; d.setAttribute('aria-label', '初回用のパスワード'); document.body.appendChild(d); }
   d.innerHTML = `<form method="dialog"><h2 style="font-size:20px">学生に渡す内容</h2>
    <p class="note warn">この画面を閉じると、パスワードはもう表示されない。学生に渡したら閉じる。</p>
-   <dl class="cred"><dt>アプリ</dt><dd>CrossBorder for Student<br><span class="note">${esc(studentApp())}</span></dd><dt>ログイン番号</dt><dd><b>${esc(r.login_no)}</b></dd><dt>初回用のパスワード</dt><dd><b class="pw">${esc(r.temp_password)}</b></dd></dl>
+   <dl class="cred"><dt>アプリ</dt><dd>CrossBorder 調査アプリ<br><span class="note">${esc(studentApp())}</span></dd><dt>ログイン番号</dt><dd><b>${esc(r.login_no)}</b></dd><dt>初回用のパスワード</dt><dd><b class="pw">${esc(r.temp_password)}</b></dd></dl>
    <p class="note">学生は最初に入ったとき、自分のパスワードを決める（決めるまで先へ進めない）。</p>
    <div class="row"><button class="btn primary" value="ok">閉じる</button></div></form>`;
   d.showModal();

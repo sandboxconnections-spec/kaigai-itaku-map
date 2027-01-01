@@ -1,4 +1,4 @@
-/* CrossBorder for Student — スマホ前提。白いカード・淡い背景・角丸・やわらかい影・下のタブで迷わない画面
+/* CrossBorder 調査アプリ — スマホ前提。白いカード・淡い背景・角丸・やわらかい影・下のタブで迷わない画面
    色（2026-12-27 に落ち着かせた）：社内ツールと同じ系統。地は明るいグレー、面は白。主色は青緑、完了は緑、締切は黄土、差し戻し・録音は赤。色はここの変数だけで決める */
 :root{color-scheme:light;
 --bg:#F4F6F7;--card:#FFFFFF;--ink:#27313A;--sub:#55616B;--line:#DBE1E5;--soft:#ECEFF1;
@@ -16,7 +16,7 @@ a{color:var(--pri)}
 .bar{background:rgba(255,255,255,.92);backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20;padding-top:env(safe-area-inset-top)}
 .bar .in{display:flex;align-items:center;gap:10px;min-height:52px}
 .name{margin:0;font-weight:700;font-size:19px;letter-spacing:.01em;display:flex;align-items:center;gap:8px}
-.name::before{content:"";width:26px;height:26px;border-radius:8px;background:var(--pri);box-shadow:var(--shadow)}
+.name::before{content:"";width:26px;height:26px;border-radius:8px;background:url(../img/student-192.png) center/cover;box-shadow:var(--shadow)}
 .name span{font-weight:700;font-size:15px;color:var(--sub)}
 .who{margin:0 0 0 auto;font-size:15px;color:var(--sub)}
 .link{background:none;border:0;color:var(--sub);text-decoration:underline;font:inherit;font-size:15px;cursor:pointer;padding:10px 0}

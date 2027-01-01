@@ -1,4 +1,4 @@
-// CrossBorder for Student（調査アプリ）— 学生専用。社内ツールとは別のURL・別のログイン
+// CrossBorder 調査アプリ — 学生専用。社内ツールとは別のURL・別のログイン
 // 指示書 v1.1 付録A：S-2 ログイン番号とパスワード（初回に自分で決める）／C-1 毎朝の活動報告／C-2 予定表／C-3 調査課題／C-4 出張の申請／C-5 書式の一覧／C-6 前提知識の学習キットと要点の提出／C-7 記録する
 // 学生の操作を増やさない。画面の言葉は業務の丁寧な言い方にする（「！」は使わない）。
 import { quality } from '../quality.js';
@@ -1036,7 +1036,7 @@ async function onPush(kind, btn) {
   if (kind === 'install') {
     btn.disabled = true;
     const r = await promptInstall();
-    if (r === 'accepted') toast('ホーム画面に追加しました。次からはホーム画面の CB Student から開いてください。');
+    if (r === 'accepted') toast('ホーム画面に追加しました。次からはホーム画面の調査アプリから開いてください。');
     else if (r == null) btn.disabled = false;
     viewHome(); return;
   }
@@ -1081,15 +1081,15 @@ function setupHtml() {
   const next = setupNext({ homeDone, pushTodo });
   const step1 = !mobile ? '<li class="done"><b>ホーム画面に追加</b>：パソコンでは不要です（ふだん使うスマホでも、この設定をしてください）</li>'
     : isStandalone() ? '<li class="done"><b>ホーム画面に追加</b>：できています</li>'
-    : homeDone ? '<li class="done"><b>ホーム画面に追加</b>：追加しました。次からはホーム画面の <b>CB Student</b> から開いてください</li>'
+    : homeDone ? '<li class="done"><b>ホーム画面に追加</b>：追加しました。次からはホーム画面の <b>調査アプリ</b> から開いてください</li>'
     : isIOS() ? `<li><b>ホーム画面に追加</b>（iPhone は必須。追加しないと通知が届きません）
-        <ol><li>Safari で開く（このページ）</li><li>下の <b>共有ボタン</b>（四角から上向きの矢印）を押す</li><li><b>「ホーム画面に追加」</b>→ 右上の <b>「追加」</b></li><li>ホーム画面の <b>CB Student</b> のアイコンから開き、<b>もう一度ログイン</b>する</li></ol></li>`
+        <ol><li>Safari で開く（このページ）</li><li>下の <b>共有ボタン</b>（四角から上向きの矢印）を押す</li><li><b>「ホーム画面に追加」</b>→ 右上の <b>「追加」</b></li><li>ホーム画面の <b>調査アプリ</b> のアイコンから開き、<b>もう一度ログイン</b>する</li></ol></li>`
     : installEv ? '<li><b>ホーム画面に追加</b>：下のボタンで追加できます</li>'
-    : '<li><b>ホーム画面に追加</b><ol><li>Chrome の右上の <b>︙</b> を押す</li><li><b>「ホーム画面に追加」</b>（または「アプリをインストール」）を押す</li><li>ホーム画面の <b>CB Student</b> のアイコンから開く</li></ol></li>';
+    : '<li><b>ホーム画面に追加</b><ol><li>Chrome の右上の <b>︙</b> を押す</li><li><b>「ホーム画面に追加」</b>（または「アプリをインストール」）を押す</li><li>ホーム画面の <b>調査アプリ</b> のアイコンから開く</li></ol></li>';
   const step2 = !pushOn ? '' : S.push === 'on' ? '<li class="done"><b>通知</b>：オンです</li>'
-    : S.push === 'denied' ? `<li><b>通知が「許可しない」になっています</b>。${isIOS() ? 'iPhone の <b>設定 → 通知 → CB Student</b> で「通知を許可」をオンにしてください。' : 'Chrome の <b>︙ → 設定 → サイトの設定 → 通知</b>（またはアプリ情報の「通知」）で許可にしてください。'}</li>`
+    : S.push === 'denied' ? `<li><b>通知が「許可しない」になっています</b>。${isIOS() ? 'iPhone の <b>設定 → 通知 → 調査アプリ</b> で「通知を許可」をオンにしてください。' : 'Chrome の <b>︙ → 設定 → サイトの設定 → 通知</b>（またはアプリ情報の「通知」）で許可にしてください。'}</li>`
     : isIOS() && !isStandalone() ? '<li><b>通知を許可</b>：1 が終わると、ここに「通知を許可する」が表示されます</li>'
-    : S.push === 'unsupported' ? '<li><b>通知</b>：このブラウザは通知に対応していません。Chrome（Android）か、ホーム画面に追加した CB Student（iPhone）で開いてください。</li>'
+    : S.push === 'unsupported' ? '<li><b>通知</b>：このブラウザは通知に対応していません。Chrome（Android）か、ホーム画面に追加した調査アプリ（iPhone）で開いてください。</li>'
     : '<li><b>通知を許可</b>：下のボタンで許可できます</li>';
   const go = next ? `<div class="setup-go"><button type="button" class="btn primary" data-push="${next.kind}">${next.label}</button><p class="note">${next.hint}</p></div>` : '';
   return `<section class="card setup" id="setupCard" aria-label="初めの設定"><h2>初めの設定（必ず）</h2>

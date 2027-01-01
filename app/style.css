@@ -407,7 +407,7 @@ table.plan tr.ok td{background:rgba(115,209,245,.18)}
 label.chk{display:flex;gap:8px;align-items:center;font-size:16px;cursor:pointer}
 label.chk input[type=checkbox]{width:18px;height:18px;flex:none;margin:0}
 
-/* 学生（CrossBorder for Student の運営） */
+/* 学生（CrossBorder 調査アプリ の運営） */
 .stsec{margin:22px 0}
 .stsec h2{font-size:20px;margin:0 0 8px}
 .tscroll{overflow-x:auto}

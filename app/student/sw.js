@@ -14,10 +14,10 @@ const kindOf = (data) => { try { return KINDS[data.json().k] || KINDS.task; } ca
 
 self.addEventListener('push', (e) => {
   const k = e.data ? kindOf(e.data) : KINDS.task;
-  e.waitUntil(self.registration.showNotification('CrossBorder for Student', {
+  e.waitUntil(self.registration.showNotification('CrossBorder 調査アプリ', {
     body: k.body,
-    icon: '../img/icon-192.png',
-    badge: '../img/icon-192.png',
+    icon: '../img/student-192.png',
+    badge: '../img/student-192.png',
     tag: k.tag,   // 続けて届いても1つにまとめる
     renotify: true,
     data: { url: k.url },
