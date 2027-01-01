@@ -83,6 +83,17 @@ export function renderReport(PptxGen, model, { draftMark = true, images = {} } =
     rect(s, MX, yb, CW, 6.3 - yb, C.soft); rect(s, MX, yb, 0.07, 6.3 - yb, C.main);
     T(s, p.points.length ? p.points.map((x, i) => (i === 0 ? `**結論**　${x}` : `**条件**　${x}`)) : ['**結論**　（運営が書く）', '**条件**　（運営が書く）'], { x: MX + 0.3, y: yb, w: CW - 0.6, h: 6.3 - yb, size: 14, gap: 8, valign: 'middle', color: p.points.length ? C.text : RED });
   }
+  // 調査の概要：何を決めるための調査か・どれだけ調べたか・どこまで言えるか（くわしい方法は P4）
+  if (model.overview?.ok) {
+    const o = model.overview; const s = head({ name: '調査の概要', conclusion: o.auto, points: [] }, { src: '（注）件数は、事務局が内容を確かめた記録だけを数えた。調べ方の詳細は「仮説と調査の方法」、数字の出し方は Appendix A8', notes: 'どれだけ調べたかと、分からないことを先に言う。分からないことは、次の調査や試し売りで確かめる。' });
+    const y = s.y0; const lw = 4.9; const rx = MX + lw + 0.35; const rw = CW - lw - 0.35;
+    table(s, o.rows, { x: MX, y, w: lw, colW: [1.15, lw - 1.15], rowH: [1.35, 0.6, 0.6, 0.75, 1.1], header: false, firstBold: true, size: 12 });
+    const kw = (rw - 0.45) / 4;
+    o.counts.forEach((k, i) => kpi(s, { x: rx + i * (kw + 0.15), y, w: kw, h: 1.25, value: k.big, label: k.label, size: 26 }));
+    const yb = y + 1.5; const cw = (rw - 0.25) / 2; const h = 6.28 - yb;
+    card(s, { x: rx, y: yb, w: cw, h, title: 'この調査で分かること', titleColor: C.main, body: o.can, bullet: true, size: 12 });
+    card(s, { x: rx + cw + 0.25, y: yb, w: cw, h, top: C.mark, title: 'まだ分からないこと', body: o.cannot, bullet: true, size: 12 });
+  }
   // P3 事前調査
   { const p = P.P3; const s = head(p, { src: p.src, notes: '報告①。表は5項目まで。仮説3案の比べは Appendix A2。' });
     const y = s.y0;
@@ -186,6 +197,17 @@ export function renderReport(PptxGen, model, { draftMark = true, images = {} } =
       if (p.quote) quote(s, { x: MX, y: 5.35, w: CW, h: 0.9, size: 14, text: `「${p.quote.text}」`, who: p.quote.who });
     }
   }
+  // 取引先の候補：運営が選んだ会社だけ（自動で選んだまま企業に渡さない）
+  if (model.buyers?.ok) {
+    const b = model.buyers; const s = head({ name: '取引先の候補（報告④）', conclusion: b.conclusion || `${P.P1.country}の輸入・販売会社から、品目の合う${b.list.length}社を選んだ`, points: [] }, { src: `（出所）${[...new Set(b.list.map((x) => x.source))].slice(0, 2).join('／')}　（注）公開の一覧から選んだ候補で、取引を約束するものではない`, notes: '上から順に連絡する。会社が取引を約束したわけではないことを、はじめに伝える。' });
+    const y = s.y0;
+    table(s, [['順', '会社', '場所・業種', '関心の品目（上から順）', '選んだ理由'], ...b.list.map((x, i) => [String(i + 1), x.name, `${x.place}　${x.types}`, x.interests.join('、'), x.why])], { x: MX, y, w: CW, colW: [0.5, 2.75, 2.45, 3.1, CW - 8.8], rowH: b.list.length > 5 ? 0.46 : 0.52, size: 10.5, align: ['c', 'l', 'l', 'l', 'l'] });
+    const yb = 5.1; if (b.prepare.length) {
+      label(s, '連絡の前にそろえるもの（小売店が出した条件から）', MX, yb - 0.02, 8);
+      const cw = (CW - 0.2 * (b.prepare.length - 1)) / b.prepare.length;
+      b.prepare.forEach((c, i) => { const x = MX + i * (cw + 0.2); rect(s, x, yb + 0.34, cw, 0.82, C.soft); rect(s, x, yb + 0.34, 0.06, 0.82, C.main); T(s, [`{{${c.label}}}`, c.text], { x: x + 0.18, y: yb + 0.34, w: cw - 0.28, h: 0.82, size: 11, gap: 2, valign: 'middle' }); });
+    }
+  }
   // P10 次のステップ
   { const p = P.P10; const s = head(p, { notes: '報告⑤。次の一歩（だれが・何を・いつまで）。' });
     const y = s.y0;
@@ -197,7 +219,7 @@ export function renderReport(PptxGen, model, { draftMark = true, images = {} } =
     rect(s, 0, 0, 4.6, 7.5, C.main);
     T(s, 'Appendix', { x: 0.6, y: 2.6, w: 3.6, h: 0.9, size: 34, bold: true, color: C.onMain });
     T(s, '本編の数字の元になった表', { x: 0.6, y: 3.5, w: 3.6, h: 0.5, size: 14, color: C.onMain });
-    T(s, ['A1　調査の全体の日程', 'A2　仮説3案の比べ', 'A3　調査計画', 'A4　質問票と回答者', 'A5　店ごとの声', 'A6　取り扱う条件のまとめ', 'A7　営業資料の構成と元になる情報', 'A8　数字の出し方（分析の方法）'], { x: 5.4, y: 1.3, w: 7.3, h: 5.0, size: 16, gap: 12, valign: 'middle' });
+    T(s, ['A1　調査の全体の日程', 'A2　仮説3案の比べ', 'A3　調査計画', 'A4　質問票と回答者', 'A5　店ごとの声', 'A6　取り扱う条件のまとめ', 'A7　営業資料の構成と元になる情報', 'A8　数字の出し方（分析の方法）', ...(model.evidence?.ok ? ['A9　証拠の一覧（写真・声・出典）'] : [])], { x: 5.4, y: 1.3, w: 7.3, h: 5.0, size: 16, gap: 12, valign: 'middle' });
     draftTag(s);
     T(s, String(page), { x: W - MX - 1, y: 6.98, w: 1, h: 0.28, size: 10, color: C.sub, align: 'right', valign: 'middle' });
   }
@@ -246,6 +268,19 @@ export function renderReport(PptxGen, model, { draftMark = true, images = {} } =
     ];
     rect(s, MX, yb, CW, 6.3 - yb, C.soft); rect(s, MX, yb, 0.07, 6.3 - yb, C.main);
     T(s, note, { x: MX + 0.3, y: yb + 0.1, w: CW - 0.6, h: 6.3 - yb - 0.2, size: 11.5, gap: 8, valign: 'middle' });
+  }
+  if (model.evidence?.ok) { const s = ah('A9　証拠の一覧（写真・声・出典）'); const e = model.evidence;
+    label(s, `現地の写真（${e.photos.length}枚）`, MX, 1.25, 5);
+    if (e.photos.length) e.photos.forEach((p, i) => photo(s, p, MX + (i % 3) * 1.85, 1.6 + Math.floor(i / 3) * 1.85, 1.75, 1.4));
+    else empty(s, '顔が写っておらず、店の了解がある写真', 1.6, 3.4);
+    const x = MX + 5.85, w = CW - 5.85;
+    label(s, `聞き取りの声（${e.voicesAll}件${e.voicesAll > e.voices.length ? `のうち${e.voices.length}件` : ''}）`, x, 1.25, w);
+    if (e.voices.length) table(s, [['だれ', '声（要約）', '時期'], ...e.voices.map((v) => [v.who, `「${v.text}」`, v.on])], { x, y: 1.55, w, colW: [1.7, w - 2.6, 0.9], rowH: [0.34, ...e.voices.map(() => 0.42)], size: 10 });
+    const ys = 1.55 + 0.34 + 0.42 * e.voices.length + 0.18;
+    label(s, `資料の出典（${e.sourcesAll}件${e.sourcesAll > e.sources.length ? `のうち${e.sources.length}件` : ''}）`, x, ys, w);
+    if (e.sources.length) table(s, [['調べたこと', '出典', '時期'], ...e.sources.map((v) => [v.text, v.host || '（出典の記録なし）', v.on])], { x, y: ys + 0.3, w, colW: [w - 2.9, 2.0, 0.9], rowH: [0.34, ...e.sources.map(() => 0.42)], size: 10 });
+    rect(s, MX, 5.98, CW, 0.84, C.soft); rect(s, MX, 5.98, 0.07, 0.84, C.mark);
+    T(s, e.note, { x: MX + 0.3, y: 5.98, w: CW - 0.5, h: 0.84, size: 10.5, bullet: true, gap: 1, valign: 'middle' });
   }
   return pres;
 }
