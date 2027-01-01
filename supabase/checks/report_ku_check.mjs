@@ -62,6 +62,7 @@ ok(!e0.buyers.ok && e0.buyers.suggested.map((x) => x.id).join() === 'b,a', '候�
 ok(e0.buyers.suggested[0].url === '', '候補：https でないリンクは出さない');
 const e1 = buildReport({ ...base, importers: imp, draft: { content: { buyers: [{ id: 'a', why: '試食ができる' }, { id: 'zz' }, { id: 'b' }] } } });
 ok(e1.buyers.list.map((x) => x.id).join() === 'a,b' && e1.buyers.list[0].why === '試食ができる' && /関心の1番目が「調味料など」/.test(e1.buyers.list[1].why), '候補：運営の順のまま・理由が空なら関心の順位・消えた会社は出さない');
+ok(buildReport({ ...base, importers: imp, draft: { content: { buyers: [{ id: 'c' }] } } }).buyers.list[0].why === '（選んだ理由がまだ）', '候補：品目が合わない会社は、理由がまだだと分かる');
 ok(e0.overview.counts.map((x) => x.big).join() === '2件,3店,12名,2件', '調査の概要：件数は確認済みだけ（' + e0.overview.counts.map((x) => x.big).join() + '）');
 const ng = e0.overview.cannot.join('／');
 ok(/30名未満/.test(ng) && /バンコク以外/.test(ng) && /50代・60代/.test(ng) && /試し売り/.test(ng), 'まだ分からないこと：数・街・年代・売れる数：' + ng);

@@ -41,7 +41,7 @@ export function buyersOf({ project, importers = [], picks = [], conds = [] }) {
   const all = matchBuyers(importers, { product: project.product_name, country: project.country });
   const hitOf = (id) => all.find((x) => x.m.id === id)?.hits || [];
   const row = (m, why) => ({ id: m.id, name: m.name, place: [m.country, m.city].filter(Boolean).join('・'), types: (m.buyer_types || []).join('・'), interests: (m.interests || []).slice(0, 3).map(shortCat), detail: m.detail || '',
-    why: why || reasonOf(hitOf(m.id)), url: /^https?:\/\//.test(m.url || '') ? m.url : '', source: m.source || '社内で追加' });
+    why: why || reasonOf(hitOf(m.id)) || '（選んだ理由がまだ）', url: /^https?:\/\//.test(m.url || '') ? m.url : '', source: m.source || '社内で追加' });
   const chosen = picks.map((p) => { const m = importers.find((x) => x.id === p.id); return m && row(m, one(p.why, 60)); }).filter(Boolean).slice(0, 6);
   return { list: chosen, suggested: all.slice(0, 10).map((x) => row(x.m, '')), prepare: conds.map((c) => ({ label: c.label, text: one(c.items[0], 40) })).slice(0, 4), found: all.length, ok: chosen.length > 0 };
 }
