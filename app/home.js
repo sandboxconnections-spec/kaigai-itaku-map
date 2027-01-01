@@ -39,11 +39,13 @@ async function gather() {
     for (const x of await p.todayItems(ctx)) out.push({ ...x, k: x.k || x.nd, go: x.tab || 'projects', where: x.tab === 'students' ? '学生' : '参加企業' });
   } catch (e) { if (isNetErr(e)) throw e; /* 参加企業の表がまだのとき */ }
   if (ctx.internal()) {
+    const mf = import('./mfa.js').then((m) => m.wantNudge(ctx)).catch(() => false);
     await ctx.badge();   // 承認待ちの人数は app.js が読む
     const mb = $('#mbN'); const pend = mb && !mb.hidden ? +mb.textContent || 0 : 0;
     if (pend) out.push({ k: 'members', go: 'members', n: pend, unit: '人', label: '承認待ちのメンバー', where: 'ほか › メンバー' });
     const nNew = ctx.inboxNew();
     if (nNew) out.push({ k: 'inbox', go: 'inbox', n: nNew, unit: '件', label: '新着候補（募集中・これから確かめる公募）', where: '自治体・補助金 › 新着候補' });
+    if (await mf) out.push({ k: 'mfa', go: 'me', n: 1, unit: '件', label: '自分の二段階認証がまだ（1〜2分で終わる）', where: 'ログインの設定' });
     { const x = await ex;
       if (x?.wait) out.push({ k: 'expense', go: 'students', pre: 'exp', n: x.wait, unit: '件', label: '確認待ちの立替経費', where: '学生 › 立替経費' });
       if (x?.dueN) out.push({ k: 'expdue', go: 'students', pre: 'exp', n: x.dueN, unit: '件', label: `まだ学生に返していない立替（${x.due.toLocaleString('ja-JP')}円）`, where: '学生 › 立替経費' });
@@ -125,6 +127,7 @@ export async function show(ctx) {
       }
       const hc = e.target.closest('[data-hco]'); if (hc) { (await import('./projects.js')).pick(hc.dataset.hco); H.ctx.go('projects'); return; }
       const b = e.target.closest('[data-hgo]'); if (!b) return;
+      if (b.dataset.hgo === 'me') { H.ctx.openMe(); return; }
       if (b.dataset.hnd) (await import('./projects.js')).preset(b.dataset.hnd, b.dataset.hpid);
       const pre = b.dataset.hpre; if (pre) (await import(b.dataset.hgo === 'students' ? './students_admin.js' : './projects.js')).preset(pre);
       if (b.dataset.hgo === 'students' && !pre && b.classList.contains('hcard')) (await import('./students_admin.js')).preset('day');   // 報告・出張申請・課題は「毎日の確認」
