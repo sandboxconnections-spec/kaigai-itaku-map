@@ -147,13 +147,21 @@ for (const role of ["admin", "partner"]) {
   const hc = page.locator("#homeRoot .hcard[data-hgo]").first();
   if (await hc.count()) { const to = await hc.getAttribute("data-hgo"); await hc.click(); await settle(page); if (!(await page.locator(`#view${to === "map" ? "Map" : to === "inbox" ? "Inbox" : to[0].toUpperCase() + to.slice(1)}:not([hidden])`).count())) problems.push(`④ ${role}：ホームのカードから ${to} が開かない`); }
   const goTab = async (g, t) => { await page.click(`.nav [data-group="${g}"]`); await settle(page, 300); const b = page.locator(`.nav [data-tab="${t}"]:visible`); if (await b.count()) await b.first().click(); await settle(page); };
+  // インテリジェンスの契約（v54）：参加企業は無料・参加企業以外は年30万円。有料だけ締結日が要る
+  await goTab("intel", "intel"); page.here = `④ ${role} › インテリジェンスの契約`; await page.click('#inRoot [data-inview="contracts"]'); await settle(page, 300);
+  { const T = () => page.innerText("#inRoot"); if (!/参加企業（無料）/.test(await T()) || !/年300,000円/.test(await T())) problems.push(`${page.here}：無料と年額が出ない`); if (/月100,000円|月300,000円/.test(await T())) problems.push(`${page.here}：前の月額が出ている`);
+    if (role === "admin") { await page.click('#inRoot [data-inedit=""]'); await settle(page, 200); const d = page.locator("#dInCon"); if (await d.locator("#cCo").isVisible() || (await d.locator("#cYen").inputValue()) !== "0") problems.push(`${page.here}：はじめは参加企業（0円）のはず`);
+      await d.locator('input[name="cWho"][value="out"]').check(); if ((await d.locator("#cYen").inputValue()) !== "300000" || await d.locator("#cPjCo").isVisible()) problems.push(`${page.here}：参加企業以外にしても30万円にならない`); if ((await d.locator("#cMenu option").count()) !== 1) problems.push(`${page.here}：停止したメニューが選べる`);
+      await d.locator("#cCo").fill("試験の会社（架空）"); await d.locator("#cSt").selectOption("契約中"); await d.locator('button[type="submit"]').click(); await settle(page, 200); if (!/締結した日/.test(await d.locator("#cMsg").innerText())) problems.push(`${page.here}：締結日なしで契約中にできる`); if (process.env.SHOT_DIR) await d.screenshot({ path: join(process.env.SHOT_DIR, "intel-contract.png") });
+      await d.locator("#cSt").selectOption("準備中"); await d.locator('button[type="submit"]').click(); await settle(page, 300); if (!/試験の会社（架空）/.test(await T())) problems.push(`${page.here}：参加企業以外の契約が作れない`); }
+    if (process.env.SHOT_DIR) await page.locator("#inRoot").screenshot({ path: join(process.env.SHOT_DIR, `intel-contracts-${role}.png`) }); }
   // 概況報告：下書き → 紙の見本 → 残っている所 → 書き残しがあれば「確認済み」にしない → 作り直しは2回押す
-  await goTab("intel", "intel"); page.here = `④ ${role} › 概況報告`; await page.click('#inRoot [data-inview="report"]'); await settle(page, 300);
+  await goTab("intel", "intel"); page.here = `④ ${role} › 概況報告`; await page.click('#inRoot [data-inview="report"]'); await settle(page, 300); await page.selectOption("#inPick", "icD1"); await settle(page, 300);
   if (role !== "admin") { if (await page.locator("[data-indraft]").count()) problems.push(`④ ${role} › 概況報告：下書きのボタンが出ている`); }
   else {
     const chk = () => page.innerText("#inChk"); const paper = () => page.frameLocator("#inPrev").locator("main");
     await page.locator("[data-indraft]").first().click(); await page.waitForSelector("#inChk summary", { timeout: 5000 }); await settle(page, 300);
-    if (!/まだ書いていない所 \d+つ/.test(await chk()) || !/長さ：約\dページ（契約は5ページ/.test(await chk())) problems.push(`④ 概況報告：残っている所か長さが出ない「${(await chk()).slice(0, 60)}」`);
+    if (!/まだ書いていない所 \d+つ/.test(await chk()) || !/長さ：約\dページ（契約は2ページ/.test(await chk())) problems.push(`④ 概況報告：残っている所か長さが出ない「${(await chk()).slice(0, 60)}」`);
     if (!/タイの概況/.test(await paper().innerText()) || !/店頭の価格/.test(await paper().innerText())) problems.push("④ 概況報告：紙の見本に概況か値札が出ない");
     if (!/未確認の記録・値札 \d+件は入れていない/.test(await page.innerText("#inMsg"))) problems.push("④ 概況報告：未確認の件数を知らせない");
     await page.click("#inChk summary"); await page.locator("[data-injump]").first().click(); const sel = await page.$eval("#inRepBody", (b) => b.value.slice(b.selectionStart, b.selectionEnd)); if (!/^［書く：.*］$/.test(sel)) problems.push(`④ 概況報告：押しても、書く所が選ばれない「${sel}」`);
@@ -227,26 +235,26 @@ for (const role of ["admin", "partner"]) {
     page.here = "④ admin › 調査の型";
     await goTab("survey", "projects");
     if ((await page.locator(".mkt3 .mktc").count()) !== 3) problems.push("④ admin › 参加企業：調査の型が3つ出ない");
-    if (!/調査の型がまだ/.test(await page.textContent("#viewProjects"))) problems.push("④ admin › 参加企業：型が未定の企業のお知らせが出ない");
+    if (!/調査の目的が未選択/.test(await page.textContent("#viewProjects"))) problems.push("④ admin › 参加企業：型が未定の企業のお知らせが出ない");
     await page.evaluate(() => { document.querySelector(".mkt3").open = true; }); await shot(page, "types");
     const openEd = async () => { await page.locator('[data-plan="pjs2"]').first().click(); await settle(page, 400); };
     await page.click('.pviews [data-pview="steps"]'); await settle(page, 300); await openEd();
     const gate = (k, v) => page.check(`#pjTypeBox input[name="gt_${k}"][value="${v}"]`);
     await gate("product", "no"); await gate("go", "yes"); await gate("fit", "yes");
-    if (!/まだ型に入れない/.test(await page.innerText("#pjTypeHint")) || (await page.locator("[data-tyuse]").count())) problems.push("④ 調査の型：商品が未定なのに型をすすめている");
+    if (!/まだ受けられない/.test(await page.innerText("#pjTypeHint")) || (await page.locator("[data-tyuse]").count())) problems.push("④ 調査の型：商品が未定なのに型をすすめている");
     await gate("product", "yes"); await gate("go", "no"); await gate("rule", "no"); await gate("owner", "yes");
-    if (!/すすめる型：見極め型/.test(await page.innerText("#pjTypeHint"))) problems.push("④ 調査の型：行くか未定なのに見極め型をすすめない");
+    if (!/合う目的：進出するかを決める/.test(await page.innerText("#pjTypeHint"))) problems.push("④ 調査の型：行くか未定なのに見極め型をすすめない");
     await page.click("[data-tytask]"); await settle(page, 300);
     if (!/確認事項に入っている/.test(await page.innerText("#pjTypeHint"))) problems.push("④ 調査の型：確認事項に入らない");
     await page.click("[data-tyuse]"); await shot(page, "type-editor");
-    if ((await page.innerText("#pjStdPlan")) !== "見極め型の計画を入れる") problems.push("④ 調査の型：計画のボタンが型の名前にならない");
+    if ((await page.innerText("#pjStdPlan")) !== "「進出するかを決める」の計画を入れる") problems.push("④ 調査の型：計画のボタンが型の名前にならない");
     await page.click("#pjStdPlan"); await settle(page, 400);
     const nPlan = await page.locator("#pjRPlan tr[data-pi]").count(); if (nPlan !== 6) problems.push(`④ 調査の型：見極め型の計画が ${nPlan} 行（6 のはず）`);
     await page.click("#pjSave"); await settle(page, 500);
     await page.locator('[data-recpid="pjs2"]').first().click(); await settle(page, 500); await openEd();
     if ((await page.inputValue("#pjType")) !== "見極め型" || !(await page.isChecked('#pjTypeBox input[name="gt_go"][value="no"]'))) problems.push("④ 調査の型：保存して開きなおすと消えている");
     await page.locator("#dProject .dhead button").click(); await settle(page, 300); await shot(page, "type-records");
-    if (!/見極め型で要るもの/.test(await page.innerText(".rmeter")) || (await page.locator(".rmeter > .rmgrid .rmi").count()) !== 7 || (await page.locator(".rmrest .rmi").count()) !== 8) problems.push("④ 調査の型：報告書の項目が、型で要る7つと後回し8つに分かれない");
+    if (!/「進出するかを決める」で要るもの/.test(await page.innerText(".rmeter")) || (await page.locator(".rmeter > .rmgrid .rmi").count()) !== 7 || (await page.locator(".rmrest .rmi").count()) !== 8) problems.push("④ 調査の型：報告書の項目が、型で要る7つと後回し8つに分かれない");
     await page.click('[data-svnew="pjs2"]'); await settle(page, 300); await page.click("[data-qtpl]"); await settle(page, 300);
     if (!/最近1年で/.test(await page.inputValue("#dSurvey .qJa >> nth=0"))) problems.push("④ 調査の型：聞き取り票のひな形が型のものにならない");
     await page.locator("#dSurvey [data-svclose]").first().click(); await settle(page, 200); opened += 4;
@@ -379,7 +387,7 @@ for (const role of ["admin", "partner"]) {
   { const h = page.here; page.here = `${h} 受け入れシート`; await page.click('.pviews [data-pview="steps"]'); await settle(page, 200);
     const row = page.locator('.colist tr[data-open="pjs2"]'); if (!/担当者・時期を決める/.test(await row.innerText())) problems.push(`④ ${role} › 受け入れシート：次にやることに、足りないものが出ない`);
     await row.locator('[data-intake="pjs2"]').click(); await settle(page, 300); const d = page.locator("#dIntake");
-    if (!/見極めから始める/.test(await d.locator("#itkNow").innerText())) problems.push(`④ ${role} › 受け入れシート：時期がまだの売り込みに、すすめが出ない`);
+    if (!/「進出するかを決める」から始める/.test(await d.locator("#itkNow").innerText())) problems.push(`④ ${role} › 受け入れシート：時期がまだの売り込みに、すすめが出ない`);
     await d.locator('input[name="owner_state"][value="いる"]').check(); await d.locator("#it_owner_role").fill("営業 090-1234-5678"); await d.locator('input[name="when_state"][value="進出する日"]').check(); await d.locator("#it_when_on").fill("2027-10-01");
     if (process.env.SHOT_DIR) await d.screenshot({ path: join(process.env.SHOT_DIR, `intake-${role}.png`) });
     await d.locator(".btn.primary").click(); await settle(page, 200); if (!/連絡先は書かない/.test(await d.innerText())) problems.push(`④ ${role} › 受け入れシート：電話番号が入ったまま保存できる`);
@@ -398,7 +406,7 @@ for (const role of ["admin", "partner"]) {
     else { await page.click("[data-rreview]"); await settle(page, 300); await shot(page, "review");
       if (!(await page.locator("#rvPlan").count())) problems.push(`${page.here}：課題を選ぶ欄が無い`);
       await page.click("#dReview [data-rvback]"); await page.fill("#rvNote", ""); await page.click('#dReview [data-rvsave="差し戻し"]'); await settle(page, 200);
-      if (!/直してほしい点を書いて/.test(await page.innerText("#rvMsg"))) problems.push(`${page.here}：理由なしで差し戻せてしまう`);
+      if (!/修正が必要な点/.test(await page.innerText("#rvMsg"))) problems.push(`${page.here}：理由なしで差し戻せてしまう`);
       const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 300); await shot(page, "review-sp");
       const over = await page.evaluate(() => { const d = document.querySelector("#dReview"); return d.scrollWidth - d.clientWidth; }); if (over > 1) problems.push(`${page.here}：スマホの幅で横にはみ出す ${over}px`);
       await page.setViewportSize(vp); await settle(page, 200);
@@ -675,9 +683,9 @@ for (const role of ["admin", "partner"]) {
   { const S = D.locator("#sbHost"); await S.locator("li").first().waitFor({ timeout: 8000 }).catch(() => bad("使えそうな補助金が出ない")); const x = await S.innerText(); if (/北の食品|店づくり/.test(x) || /石川県の制度/.test(x) !== inn || !/対象になるかは、公募ページで確かめる/.test(x)) bad("使えそうな補助金の中身がちがう"); // 人数の条件に合わないもの（見本は60名・20名以下が条件）は並べず、「外したもの」に理由を出す
     if (inn) { if (/小さな会社/.test((await S.locator("li:visible").allInnerTexts()).join())) bad("人数の合わない補助金が並んでいる"); await S.locator("details summary").click(); await settle(page, 150); if (!/20名以下が条件。この企業は60名/.test(await S.locator("details").innerText())) bad("外した補助金の理由が出ない"); }
     else if (/小さな会社/.test(x) && !/従業員の人数（20名以下が条件）/.test(x)) bad("人数の分からない企業に、人数の条件が出ない"); if (process.env.SHOT_DIR) await S.screenshot({ path: join(process.env.SHOT_DIR, `subs-${role}.png`) }); }
-  // 出展までの逆算の予定（v50）：目標を選ぶと5つの期限が出る。済みにする・回を変える・紙・やめる
+  // 出展までの逆算の予定（v50）：目標を選ぶと3つの期限が出る。完了にする・回を変える・紙・やめる
   if (!/目標の展示会を決めると/.test(await D.locator("#rdHost").innerText())) bad("目標が無いときの案内が出ない"); await D.locator('[data-rd="set"]').first().click(); await D.locator(".rds li").first().waitFor({ timeout: 5000 }).catch(() => bad("目標にしても予定が出ない"));
-  { const R = D.locator("#rdHost"); if ((await R.locator(".rds li").count()) !== 5 || !/THAIFEX/.test(await R.innerText()) || !/どの回に出るか/.test(await R.innerText())) bad("出展までの予定の中身がちがう"); if (!/目標にしている/.test(await D.locator("#fmHost").innerText())) bad("目標の印が出ない"); await R.locator('[data-rd="done"]').first().click(); await settle(page, 250); if (!/済み/.test(await R.locator(".rds li").first().innerText())) bad("済みにできない"); if (process.env.SHOT_DIR) await R.screenshot({ path: join(process.env.SHOT_DIR, `road-${role}.png`) });
+  { const R = D.locator("#rdHost"); if ((await R.locator(".rds li").count()) !== 3 || !/THAIFEX/.test(await R.innerText()) || !/どの回に出るか/.test(await R.innerText())) bad("出展までの予定の中身がちがう"); if (!/目標にしている/.test(await D.locator("#fmHost").innerText())) bad("目標の印が出ない"); await R.locator('[data-rd="done"]').first().click(); await settle(page, 250); if (!/済み/.test(await R.locator(".rds li").first().innerText())) bad("済みにできない"); if (process.env.SHOT_DIR) await R.screenshot({ path: join(process.env.SHOT_DIR, `road-${role}.png`) });
     await R.locator('.rds input[type="date"]').nth(1).fill("2027-01-02"); await R.locator('.rds input[type="date"]').nth(1).dispatchEvent("change"); await settle(page, 250); if (!/期限を直した/.test(await D.locator("#rdMsg").innerText())) bad("期限を直せない"); await R.locator('[data-rd="round"][aria-pressed="false"]').first().click(); await settle(page, 250); if (!/計算し直した/.test(await D.locator("#rdMsg").innerText())) bad("回を変えられない");
     await page.evaluate(() => { window.__o = window.open; window.open = (...a) => { const w = window.__o(...a); w.print = () => { w.printed = true; }; return w; }; }); const [w] = await Promise.all([page.context().waitForEvent("page"), R.locator('[data-rd="print"]').click()]); await w.waitForFunction(() => window.printed, null, { timeout: 5000 }); const pdf = await w.pdf({ preferCSSPageSize: true, printBackground: true }); const nP = (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) || []).length; if (nP !== 1) bad(`予定の紙が${nP}ページになる`); if (process.env.SHOT_DIR) writeFileSync(join(process.env.SHOT_DIR, "road.pdf"), pdf); await w.close();
     if (!/の申込（\d{4}年\d+月）に合わせてある/.test(await D.locator('#sbHost').innerText())) bad('補助金の時期が、目標の展示会に合っていない');
@@ -685,7 +693,7 @@ for (const role of ["admin", "partner"]) {
     await R.locator('[data-rd="stop"]').click(); await R.locator('[data-rd="stop"]').click(); await settle(page, 250); if (!/目標の展示会を決めると/.test(await R.innerText())) bad("目標をやめられない"); }
   if (process.env.SHOT_DIR) await D.screenshot({ path: join(process.env.SHOT_DIR, `lead-${role}.png`) });
   await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 250); const o = await D.evaluate((e) => e.scrollWidth - e.clientWidth); if (o > 1) bad(`スマホで横にはみ出す ${o}px`); if (process.env.SHOT_DIR) await D.screenshot({ path: join(process.env.SHOT_DIR, `lead-sp-${role}.png`) });
-  await D.locator("[data-intake]").click(); await settle(page, 200); { const I = page.locator("#dIntake"); await I.locator('input[name="exp"][value="はじめて"]').check(); await I.locator('input[name="years"][value="3年"]').check(); await I.locator('input[name="fair_wish"][value="出たい"]').check(); if (!/見に行く/.test(await I.locator("#itkNow").innerText())) bad("出たい企業に、2年目からのすすめが出ない"); await I.locator('[name="road_fair"]').selectOption("2年目"); if (/見に行く/.test(await I.locator("#itkNow").innerText())) bad("2年目を選んだのに、すすめが残る"); const w = await I.evaluate((e) => e.scrollWidth - e.clientWidth); if (w > 1) bad(`受け入れシート：スマホで横にはみ出す ${w}px`); if (process.env.SHOT_DIR) await I.locator(".itks", { hasText: "計画と経験" }).screenshot({ path: join(process.env.SHOT_DIR, `intake-plan-${role}.png`) }); await I.locator(".btn.primary").click(); await settle(page, 300); }
+  await D.locator("[data-intake]").click(); await settle(page, 200); { const I = page.locator("#dIntake"); await I.locator('input[name="exp"][value="はじめて"]').check(); await I.locator('input[name="years"][value="3年"]').check(); await I.locator('input[name="fair_wish"][value="出たい"]').check(); if (!/目標の展示会を決める/.test(await I.locator("#itkNow").innerText())) bad("出たい企業に、2年目からのすすめが出ない"); await I.locator('[name="road_fair"]').selectOption("2年目"); if (/目標の展示会を決める/.test(await I.locator("#itkNow").innerText())) bad("2年目を選んだのに、すすめが残る"); const w = await I.evaluate((e) => e.scrollWidth - e.clientWidth); if (w > 1) bad(`受け入れシート：スマホで横にはみ出す ${w}px`); if (process.env.SHOT_DIR) await I.locator(".itks", { hasText: "計画と経験" }).screenshot({ path: join(process.env.SHOT_DIR, `intake-plan-${role}.png`) }); await I.locator(".btn.primary").click(); await settle(page, 300); }
   await page.locator('[data-open="pjs4"] h4').click(); await settle(page, 400); if (!/3年の計画｜経験：はじめて/.test(await D.locator(".itk").innerText())) bad("計画と経験が、企業の画面に出ない"); await D.locator(".dnav [data-dedit]").click(); await settle(page, 300); if (!(await page.locator("#dProject[open] #pjForm").count())) bad("「商談を編集する」で編集の画面が開かない"); 
   // 「全部見る」で、補助金をさがす画面が開き、地域が企業の県になる
   { await page.setViewportSize({ width: 1280, height: 900 }); await page.reload({ waitUntil: "networkidle" }); await page.click('.pviews [data-pview="lead"]'); await settle(page, 300); await page.locator('[data-open="pjs4"] h4').click(); }

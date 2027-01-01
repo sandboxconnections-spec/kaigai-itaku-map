@@ -101,7 +101,7 @@ function listHtml() {
   const mi = missing();
   return `${tilesHtml()}
     ${mi.length ? `<div class="esMiss"><b>EC に載せていて、在庫がまだ無い商品 ${mi.length}つ</b><div>${mi.map((pid) => `<button type="button" class="btn sm" data-es="add" data-pid="${esc(pid)}">＋ ${esc(prod(pid).name_ja || prod(pid).name_en)}</button>`).join('')}</div></div>` : ''}
-    <div class="esBar"><div class="grow"><label class="f" for="esQ">さがす（商品名・品番・バーコード・会社）</label><input id="esQ" type="search" value="${esc(K.q)}" placeholder="例：まな板"></div>
+    <div class="esBar"><div class="grow"><label class="f" for="esQ">検索（商品名・品番・バーコード・会社）</label><input id="esQ" type="search" value="${esc(K.q)}" placeholder="例：まな板"></div>
       <div><label class="f" for="esCat">カテゴリー</label><select id="esCat"><option value="">すべて</option>${cats.map((c) => `<option${K.cat === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
       <div><label class="f" for="esShow">在庫</label><select id="esShow">${[['', '数えている商品'], ['low', '少ない・在庫切れ'], ['out', '在庫切れだけ'], ['off', '数えない商品']].map(([k, t]) => `<option value="${k}"${K.show === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
       <button type="button" class="btn" data-es="add">＋ 在庫に足す</button></div>

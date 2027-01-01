@@ -17,7 +17,7 @@ export const USES = ['商品ページ', 'SNS', 'バイヤーへのメール', '�
 export const CHANNELS = { lazada: 'Lazada', shopee: 'Shopee', alibaba: 'Alibaba.com' };
 export const FILL_KEYS = [['title', '商品名'], ['category', 'カテゴリ'], ['brand', 'ブランド'], ['material', '素材'], ['size', '大きさ'], ['weight', '重さ'], ['origin', '原産地'], ['price', '値段'], ['stock', '在庫'], ['care', 'お手入れ'], ['ship_days', '発送までの日数'], ['hs_code', 'HSコード'], ['description', '説明']];
 // アリババは会社どうしの取引なので、最低の注文数・出荷までの日数・こん包などが要る（v52。Edge Function の EC_ALI_KEYS と同じ順）
-export const ALI_KEYS = [['title', '商品名'], ['keywords', 'さがす言葉（3つまで）'], ['category', 'カテゴリ'], ['brand', 'ブランド'], ['material', '素材'], ['size', '大きさ'], ['weight', '重さ'], ['origin', '原産地'], ['price', '値段（目安）'], ['moq', '最低の注文数'], ['lead_time', '出荷までの日数'], ['packaging', 'こん包・入り数'], ['supply', '月に作れる数'], ['sample', '見本の条件'], ['certs', '認証'], ['care', 'お手入れ'], ['hs_code', 'HSコード'], ['description', '説明']];
+export const ALI_KEYS = [['title', '商品名'], ['keywords', '検索キーワード（3つまで）'], ['category', 'カテゴリ'], ['brand', 'ブランド'], ['material', '素材'], ['size', '大きさ'], ['weight', '重さ'], ['origin', '原産地'], ['price', '値段（目安）'], ['moq', '最低の注文数'], ['lead_time', '出荷までの日数'], ['packaging', 'こん包・入り数'], ['supply', '月に作れる数'], ['sample', '見本の条件'], ['certs', '認証'], ['care', 'お手入れ'], ['hs_code', 'HSコード'], ['description', '説明']];
 export const keysOf = (channel) => (channel === 'alibaba' ? ALI_KEYS : FILL_KEYS);
 const STATE_TAG = { 'AI': '', '推測': 'warn', '空欄': 'ng', '確認済み': 'ok' };
 const when = (t) => (t ? new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');

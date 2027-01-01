@@ -1,0 +1,27 @@
+-- v54 の確かめ（NG が1つでもあれば失敗）。最後に全部もどす
+begin;
+create temp table out(n serial, k text, v boolean); grant all on out to authenticated; grant usage on sequence out_n_seq to authenticated;
+insert into out(k,v) select '展示会は200万円', price_yen = 2000000 from public.service_menu where id = 'fair';
+insert into out(k,v) select 'インテリジェンスは年額30万円の1つだけ売っている', count(*) = 1 and min(price_yen) = 300000 and min(unit) = '年額' from public.service_menu where family = 'インテリジェンス' and status <> '停止';
+insert into out(k,v) select 'お知らせの説明が30社', summary like '%30社まで%' from public.service_menu where id = 'notice';
+insert into public.members (email, name, org, role) values ('zz-admin@example.invalid','admin試験','SandBoxConnections','admin'), ('zz-partner@example.invalid','partner試験','協力会社','partner');
+insert into public.projects (id, client_name) values ('pjZZ1','試験の参加企業');
+delete from public.notice_contracts;
+set local role authenticated; select set_config('request.jwt.claims','{"email":"zz-admin@example.invalid"}',true);
+do $$ declare i int; begin for i in 1..30 loop insert into public.notice_contracts (company) values ('試験' || i); end loop; insert into out(k,v) values ('お知らせ：30社まで入る', true);
+exception when others then insert into out(k,v) values ('お知らせ：30社まで入る', false); end $$;
+do $$ begin insert into public.notice_contracts (company) values ('31社目'); insert into out(k,v) values ('お知らせ：31社目は断る', false); exception when others then insert into out(k,v) values ('お知らせ：31社目は断る', sqlerrm like '%30社まで%'); end $$;
+do $$ begin insert into public.intel_contracts (id, project_id, menu_id, yearly_yen, status) values ('icZZ1','pjZZ1','intel',0,'契約中'); insert into out(k,v) values ('参加企業は無料で、締結日なしで使える', true); exception when others then insert into out(k,v) values ('参加企業は無料で、締結日なしで使える', false); end $$;
+do $$ begin insert into public.intel_contracts (id, company_name, menu_id, yearly_yen) values ('icZZ2','試験の別の企業','intel',300000); insert into out(k,v) values ('参加企業以外とも契約できる', true); exception when others then insert into out(k,v) values ('参加企業以外とも契約できる', false); end $$;
+do $$ begin update public.intel_contracts set status = '契約中' where id = 'icZZ2'; insert into out(k,v) values ('有料は締結日が要る', false); exception when others then insert into out(k,v) values ('有料は締結日が要る', true); end $$;
+update public.intel_contracts set status = '契約中', signed_on = current_date where id = 'icZZ2';
+insert into out(k,v) select '締結日を入れると契約中・1年', status = '契約中' and ends_on - starts_on between 364 and 365 from public.intel_contracts where id = 'icZZ2';
+do $$ begin insert into public.intel_contracts (menu_id, yearly_yen) values ('intel',300000); insert into out(k,v) values ('企業が無い契約は断る', false); exception when others then insert into out(k,v) values ('企業が無い契約は断る', true); end $$;
+do $$ begin insert into public.intel_contracts (project_id, company_name, menu_id) values ('pjZZ1','両方','intel'); insert into out(k,v) values ('両方入れた契約は断る', false); exception when others then insert into out(k,v) values ('両方入れた契約は断る', true); end $$;
+do $$ begin insert into public.intel_contracts (company_name, menu_id) values ('x','survey'); insert into out(k,v) values ('ほかのメニューでは契約できない', false); exception when others then insert into out(k,v) values ('ほかのメニューでは契約できない', true); end $$;
+select set_config('request.jwt.claims','{"email":"zz-partner@example.invalid"}',true);
+insert into out(k,v) select '協力会社は読める', count(*) = 2 from public.intel_contracts where id like 'icZZ%';
+with u as (update public.intel_contracts set yearly_yen = 1 where id = 'icZZ2' returning 1) insert into out(k,v) select '協力会社は直せない', count(*) = 0 from u;
+reset role;
+select case when v then 'OK ' else 'NG ' end || k from out order by n;
+rollback;

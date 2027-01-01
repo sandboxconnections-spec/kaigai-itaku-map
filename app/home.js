@@ -99,7 +99,7 @@ function frame({ items: all, cos: allCos, biz = null, wait = false, fail = '' })
   const groups = rankItems(items), soon = H.ctx.soonCases();
   if (cos.length && !document.getElementById('csCss')) { const st = document.createElement('style'); st.id = 'csCss'; st.textContent = SHEET_CSS; document.head.appendChild(st); }
   const urgent = groups.find((g) => g.rows[0]?.g === 0)?.rows || [];   // 人の安全と期限切れは、事業のカードより先に知らせる
-  return `${urgent.length ? `<button type="button" class="hurg" data-hurg><b>まず確かめる ${urgent.length}つ</b><span>${esc(urgent[0].label)}${urgent.length > 1 ? ' ほか' : ''}</span></button>` : ''}
+  return `${urgent.length ? `<button type="button" class="hurg" data-hurg><b>優先して確認する ${urgent.length}つ</b><span>${esc(urgent[0].label)}${urgent.length > 1 ? ' ほか' : ''}</span></button>` : ''}
     <section class="hsec" aria-labelledby="hBiz"><h2 id="hBiz">事業ごとに見る</h2>${bizHtml(biz)}</section>
     <section class="hsec" aria-labelledby="hTodo"${wait ? ' aria-busy="true"' : ''}><h2 id="hTodo">今日やること${items.length ? `<span class="hcount">${items.length}</span>` : ''}</h2>
       ${inn ? `<div class="hrole" role="group" aria-label="担当で絞る">${ROLES.map(([k, t]) => `<button type="button" class="chip" data-hrole="${k}" aria-pressed="${k === role}">${t}</button>`).join('')}</div>` : ''}

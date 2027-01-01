@@ -14,7 +14,7 @@ export function nextSteps(f) {
   if (n <= 2) lack();
   if (n === 5 && f.dlv) add('dlv', '納品の前に、そろっているかを確かめる', '納品前の確認');
   if (n >= 2 && n <= 4 && !f.plan) add('plan', '調査計画がまだ無い', '計画を立てる');
-  if (n <= 2 && f.type === false) add('type', '調査の型を決めていない', '型を決める');
+  if (n <= 2 && f.type === false) add('type', '調査の目的を選んでいない', '目的を選ぶ');
   if (f.internal && f.dup) add('dup', `同じことを調べる課題が ${f.dup}組 重なっている`, '重なりをまとめる');
   if (f.field0) add('field0', '現地の調査（店頭・聞き取り）がまだ0件', f.internal ? '学生に頼む' : '計画を見る');
   if (f.unchecked) add('unchecked', `学生の記録 ${f.unchecked}件が確認待ち`, '確認する');
@@ -25,14 +25,14 @@ export function nextSteps(f) {
   return out;
 }
 
-// ホームの並べ方：[まとまり, 順, 押すと何をするか]。0＝まず確かめる（人の安全・期限切れ・待っている人がいる）／1＝今日すすめる／2＝時間のあるとき
-export const GROUP_NAME = ['まず確かめる', '今日すすめる', '時間のあるとき'];
+// ホームの並べ方：[まとまり, 順, 押すと何をするか]。0＝優先して確認する（人の安全・期限切れ・待っている人がいる）／1＝今日対応する／2＝時間のあるとき
+export const GROUP_NAME = ['優先して確認する', '今日対応する', '時間のあるとき'];
 const RULE = {
   gap: [0, 0, '安否を確かめる'], trip: [0, 1, '申請を見る'], aslate: [0, 2, '課題を見る'], late: [0, 3, '確認事項を見る'], mlate: [0, 3.5, '企業を見る'], road: [0, 3.7, '予定を見る'], members: [0, 4, '承認する'],
-  msoon: [1, -1, '議題を確かめる'], field0: [1, 0, '学生に頼む'], unchecked: [1, 1, '確認する'], noitem: [1, 2, '課題を付ける'], back: [1, 3, '差し戻しを見る'], unrep: [1, 4, '報告を見る'], expense: [1, 4.5, '立替を確かめる'], expdue: [1, 8.5, '支払いを見る'], latestu: [1, 5, '学生を見る'], dlv: [1, 6, '納品前の確認へ'], pace: [1, 7, '成果を見る'], quiet: [1, 8, '企業を見る'], low: [1, 9, '在庫を見る'],
+  msoon: [1, -1, '議題を確かめる'], field0: [1, 0, '学生に頼む'], unchecked: [1, 1, '確認する'], noitem: [1, 2, '課題を付ける'], back: [1, 3, '再提出の依頼を確認する'], unrep: [1, 4, '報告を見る'], expense: [1, 4.5, '立替を確かめる'], expdue: [1, 8.5, '支払いを見る'], latestu: [1, 5, '学生を見る'], dlv: [1, 6, '納品前の確認へ'], pace: [1, 7, '成果を見る'], quiet: [1, 8, '企業を見る'], low: [1, 9, '在庫を見る'],
   noplan: [2, 0, '企業を見る'], notype: [2, 1, '企業を見る'], nogoal: [2, 2, '目標を決める'], nofinal: [2, 2.5, '日を決める'], rgap: [2, 3, '報告書を見る'], inbox: [2, 4, '候補を見る'], eccheck: [2, 5, '出品項目を見る'], eclines: [2, 6, '商品を見る'],
 };
-/** items：{k, n, …}。まとまりごとに分けて返す。決まりに無いものは「今日すすめる」の最後（見落とさないため） */
+/** items：{k, n, …}。まとまりごとに分けて返す。決まりに無いものは「今日対応する」の最後（見落とさないため） */
 export function rankItems(items) {
   const rows = items.map((x, i) => { const [g, o, act] = RULE[x.k] || [1, 90 + i, '開く']; return { ...x, g, o, act }; }).sort((a, b) => a.g - b.g || a.o - b.o);
   return GROUP_NAME.map((name, g) => ({ name, rows: rows.filter((x) => x.g === g) })).filter((x) => x.rows.length);

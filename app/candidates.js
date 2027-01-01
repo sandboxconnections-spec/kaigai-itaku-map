@@ -6,8 +6,8 @@ const G = {
   now: ['いま募集中', '締切が書いてあり、まだ過ぎていないもの。'],
   ask: ['締切を確かめる', '締切が題名に無いもの。公募のページで、受付中かどうかを確かめる。'],
   fair: ['展示会の出展募集', 'ジェトロなどの出展の募集。開催の半年ほど前に締め切ることがあるので、募集のページで受付中かどうかを確かめる。'],
-  likely: ['たぶん終わり', '掲載から2か月以上たったもの、開催まで2か月を切った展示会など。日付からの推測なので、気になるものは対象外にする前にページを開く。'],
-  over: ['終わった', '「募集終了」「採択結果」のお知らせと、締切や会期が過ぎたもの。'],
+  likely: ['締切済みの可能性あり', '掲載から2か月以上たったもの、開催まで2か月を切った展示会など。日付からの推測なので、気になるものは対象外にする前にページを開く。'],
+  over: ['締切済み', '「募集終了」「採択結果」のお知らせと、締切や会期が過ぎたもの。'],
 };
 const md = (d) => { const [y, m, n] = d.split('-').map(Number); return `${y}年${m}月${n}日`; };
 const I = { open: {}, arm: '', msg: '', undo: null };
@@ -27,7 +27,7 @@ export function html(b, t, { open = {}, arm = '', pref = () => '' } = {}) {
   const list = (l) => `<ul class="cdl">${l.map((x) => card(x, t, { pref: x.pref && x.pref !== '00' ? pref(x.pref) : '' })).join('')}</ul>`; const n = toLook(b);
   const top = ['now', 'ask', 'fair'].filter((g) => b[g].length).map((g) => `<section><h3 class="cdh">${G[g][0]}<span>${b[g].length}件</span></h3><p class="note">${G[g][1]}</p>${list(b[g])}</section>`).join('');
   const rest = ['likely', 'over'].filter((g) => b[g].length).map((g) => { const ids = b[g].flatMap((x) => x.ids); return `<section class="cdx"><h3 class="cdh">${G[g][0]}<span>${b[g].length}件</span></h3><p class="note">${G[g][1]}</p><div class="row"><button type="button" class="btn${arm === g ? ' primary' : ''}" data-cdall="${g}">${arm === g ? `もう一度押すと、${ids.length}件を対象外にする` : `${b[g].length}件をまとめて対象外にする`}</button><button type="button" class="btn ghost" data-cdopen="${g}" aria-expanded="${!!open[g]}">${open[g] ? '一覧をたたむ' : '一覧を見る'}</button></div>${open[g] ? list(b[g]) : ''}</section>`; }).join('');
-  return `${n ? `<p class="cdsum">見る必要があるのは <b>${n}件</b>。${b.likely.length + b.over.length ? `ほかの${b.likely.length + b.over.length}件は、終わったか、たぶん終わっている。` : ''}</p>` : '<p class="cdsum">見る必要のある候補は無い。</p>'}${top}${rest}`;
+  return `${n ? `<p class="cdsum">見る必要があるのは <b>${n}件</b>。${b.likely.length + b.over.length ? `ほかの${b.likely.length + b.over.length}件は、締切済みか、その可能性がある。` : ''}</p>` : '<p class="cdsum">見る必要のある候補は無い。</p>'}${top}${rest}`;
 }
 /** ctx：rows・fairs・state（いまの区分）・pref(番号)・save(ids, state)・repaint()・openFair(名前) */
 export function show(el, ctx) {

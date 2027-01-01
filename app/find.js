@@ -4,7 +4,7 @@ import { esc } from './worldmap.js';
 
 const PER = 5;   // 種類ごとに、はじめに出す数
 const F = { ctx: null, rows: null, loading: null, fails: [], more: new Set(), timer: 0 };
-const SCREENS = [['projects', '参加企業', '調査 ステップ 見込み客 記録 確認事項'], ['map', '自治体の仕事', '国内自治体案件 委託 公募 地図 カレンダー 締切'], ['subs', '補助金をさがす', '助成金 国 県 市'], ['inbox', '新着候補', '公募'], ['fairs', '海外展示会', '商談会 ジェトロ'],
+const SCREENS = [['projects', '参加企業', '調査 ステップ 見込み客 記録 確認事項'], ['map', '自治体の仕事', '国内自治体案件 委託 公募 地図 カレンダー 締切'], ['subs', '補助金を探す', '助成金 国 県 市'], ['inbox', '新着候補', '公募'], ['fairs', '海外展示会', '商談会 ジェトロ'],
   ['importers', '海外インポーター', 'バイヤー 輸入業者'], ['companies', '関連企業・商品', '現地調査'], ['ec', 'EC', 'Lazada Shopee アリババ 文言 記入代行 出品 送料 資料から入れる'], ['intel', 'インテリジェンス', '契約 納品 有事対応 概況報告 情勢'], ['price', '料金表', 'メニュー 料金 価格 値段'], ['students', '学生', '報告 出張申請 ログイン番号 お知らせ 学習キット'], ['members', 'メンバー', '承認 停止 パスワード']];
 
 /** 照合用：全角・半角、大文字・小文字、ひらがな・カタカナのちがいを無くす */
@@ -49,8 +49,8 @@ export function open(ctx, q = '') {
   F.ctx = ctx; F.more.clear();
   let d = document.querySelector('#dFind');
   if (!d) {
-    d = document.createElement('dialog'); d.id = 'dFind'; d.className = 'wide find'; d.setAttribute('aria-label', 'さがす');
-    d.innerHTML = `<div class="dhead"><label for="fdQ">さがす</label><button type="button" class="btn" data-fdclose aria-label="閉じる">×</button></div>
+    d = document.createElement('dialog'); d.id = 'dFind'; d.className = 'wide find'; d.setAttribute('aria-label', '検索');
+    d.innerHTML = `<div class="dhead"><label for="fdQ">検索</label><button type="button" class="btn" data-fdclose aria-label="閉じる">×</button></div>
       <input id="fdQ" type="search" autocomplete="off" placeholder="例：庭園　タイ"><div id="fdOut" aria-live="polite"></div>`;
     document.body.appendChild(d);
     d.querySelector('#fdQ').addEventListener('input', () => { F.more.clear(); clearTimeout(F.timer); F.timer = setTimeout(paint, 120); });
