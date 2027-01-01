@@ -405,3 +405,7 @@ html[data-fontsize="xl"] .stats4{grid-template-columns:repeat(2,minmax(0,1fr));g
 .exam{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:10px 0 0}.exnew{background:var(--pri-soft)}
 .exsum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.exsum p{margin:0}.exsum .sv{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
 .exkinds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.exkinds .btn{white-space:nowrap;padding-inline:4px;min-width:0}#exForm span.f{display:block;font-weight:700;margin:14px 0 6px}html[data-fontsize="xl"] .exkinds{grid-template-columns:1fr}.exkinds .btn[aria-pressed=true]{border:2px solid var(--pri);background:var(--pri-soft);font-weight:700}.extwo{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:10px}#exForm .btn.wide{margin-top:12px}.exre{display:inline-flex;align-items:center;min-height:44px;width:fit-content}
+/* iPhone のブラウザは、日付・時刻の欄を指定より広く描く。画面が横にずれないよう、欄を枠の幅に収める（2027-01-01） */
+input[type=date],input[type=time],input[type=month]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;box-sizing:border-box}
+input::-webkit-date-and-time-value{text-align:left;margin:0}
+body{overflow-x:clip}dialog{overflow-x:hidden}
