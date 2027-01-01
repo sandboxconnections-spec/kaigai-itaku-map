@@ -288,7 +288,14 @@ function setHeader() {
   if (signed) $('#who').textContent = S.me.nickname || S.me.display_name || S.me.login_no;
 }
 
+// 社内ツールと同じ場所（同じアドレス）にあるので、ブラウザが社内ツールのメールとパスワードをここに自動で入れる（受付表 No.67）。
+// 開いた直後は、入った値をプログラムから見られず消せない。なので、この端末で社内ツールを使ったことがある人には、番号を入れるまでパスワードの欄を出さない（欄が無ければブラウザは何も入れない）。
+// 学生の端末は今までどおり（学生が自分で保存した番号とパスワードは、そのまま使える）
+const toolHere = () => { try { return localStorage.getItem('itaku:staff') === '1' || Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k)); } catch { return false; } };
+const PW_FIELD = '<label class="f" for="lPw">パスワード</label><input id="lPw" type="password" required autocomplete="current-password">';
+
 function viewLogin(message = '') {
+  const late = toolHere();
   S.me = null; S.tab = 'home'; setHeader(); $('#tabbar')?.remove();
   $('#main').innerHTML = `<section class="card login">
    ${borderkunSays('ようこそ！調査の記録、ボクが一緒に手伝うよ。', { size: 64 })}
@@ -296,18 +303,26 @@ function viewLogin(message = '') {
    <p class="note">運営から受け取った番号とパスワードを入力してください。${DEMO ? '（デモ：ログイン番号 2400001・パスワードは何でも可）' : ''}</p>
    <form id="fLogin">
     <label class="f" for="lNo">ログイン番号</label><input id="lNo" required autocomplete="username" inputmode="text" autocapitalize="off" spellcheck="false">
-    <label class="f" for="lPw">パスワード</label><input id="lPw" type="password" required autocomplete="current-password">
+    <div id="lPwBox">${late ? '<p class="note">番号を入力すると、パスワードの欄が表示されます。</p>' : PW_FIELD}</div>
     <p class="msg err" id="lMsg" role="status">${esc(message)}</p>
     <button class="btn primary wide">ログインする</button>
    </form>
    <p class="note">パスワードを忘れたときは、留学アプリのチャットで運営にご連絡ください。</p>
   </section>`;
-  setTimeout(() => { const n = $('#lNo'); if (n?.value.includes('@') && document.activeElement !== n) { n.value = ''; $('#lPw').value = ''; } }, 700);
-  $('#fLogin').addEventListener('submit', async (e) => {
+  const form = $('#fLogin'), no_ = $('#lNo');
+  const showPw = () => { if (!$('#lPw')) $('#lPwBox').innerHTML = PW_FIELD; };
+  if (late) no_.addEventListener('input', () => { if (no_.value.trim() && !no_.value.includes('@')) showPw(); });
+  // 印が無い端末でも、自動で入ったメールは、画面に触れたとき（値が見えるようになったとき）に消す。打った番号がメールの途中に混ざらないように
+  const clean = () => setTimeout(() => { if (no_.matches(':autofill') && no_.value.includes('@')) { no_.value = ''; if ($('#lPw')) $('#lPw').value = ''; } });
+  const watch = new AbortController();
+  for (const ev of ['pointerdown', 'touchstart', 'keydown', 'focusin']) document.addEventListener(ev, () => { if (!form.isConnected) watch.abort(); else clean(); }, { capture: true, passive: true, signal: watch.signal });
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const no = $('#lNo').value.normalize('NFKC').trim(), pw = $('#lPw').value;
+    const no = no_.value.normalize('NFKC').trim();
     $('#lMsg').textContent = '';
     if (no.includes('@')) { $('#lMsg').textContent = 'メールアドレスではなく、運営から受け取ったログイン番号（数字）を入力してください。'; return; }   // 社内ツールと同じ場所にあるので、ブラウザが社内ツールのメールを自動で入れることがある（受付表 No.67）
+    if (!$('#lPw')) { showPw(); $('#lPw').focus(); return; }
+    const pw = $('#lPw').value;
     try { S.user = await api.signIn(no, pw); await route(); } catch (err) { $('#lMsg').textContent = say(err.message); }
   });
 }
