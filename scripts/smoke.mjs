@@ -656,6 +656,9 @@ for (const role of ["admin", "partner"]) {
     const [w] = await Promise.all([page.context().waitForEvent("page"), D.locator('[data-cs="print"]').click()]); await w.waitForFunction(() => window.printed, null, { timeout: 5000 }); const pdf = await w.pdf({ preferCSSPageSize: true, printBackground: true }); const nP = (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) || []).length; if (nP !== 1) bad(`A3の印刷が${nP}ページになる${long ? "（内容が多いとき）" : ""}`); if (process.env.SHOT_DIR) writeFileSync(join(process.env.SHOT_DIR, `sheet-a3${long ? "-long" : ""}.pdf`), pdf); await w.close(); }
   }
   await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 300); for (const [q, nm] of [["#dDetail", "企業の画面"], ["html", "ページ"]]) { const o = await page.evaluate((x) => { const e = document.querySelector(x); return e.scrollWidth - e.clientWidth; }, q); if (o > 1) bad(`${nm}：スマホで横にはみ出す ${o}px`); }
+  // iPhone の癖をまねる：日付・時刻の欄が、もとから広い（2027-01-01 に企業の画面が横にずれた原因。Chrome では起きない）
+  { const r = await page.evaluate(() => { const st = document.createElement("style"); st.textContent = "input[type=date],input[type=time],input[type=month]{min-width:170px}"; document.head.prepend(st); const e = document.querySelector("#dDetail"); e.scrollLeft = 0; const x = { o: e.scrollWidth - e.clientWidth, n: e.querySelectorAll("input[type=time],input[type=date]").length, ox: getComputedStyle(e).overflowX }; st.remove(); return x; });
+    if (!r.n) bad("企業の画面：日付・時刻の欄が無い（試験にならない）"); if (r.o > 1 || r.ox !== "hidden") bad(`企業の画面：iPhone で横にずれる（${r.o}px・${r.ox}）`); }
   await D.locator('[data-cm="run"]').click(); await settle(page, 200); const o2 = await page.evaluate(() => { const e = document.querySelector("#dRun"); return e.scrollWidth - e.clientWidth; }); if (o2 > 1) bad(`打ち合わせ：スマホで横にはみ出す ${o2}px`); await page.context().close();
 }
 

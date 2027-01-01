@@ -1061,3 +1061,8 @@ details.nudge,.guide5{padding:6px 18px}details.nudge[open]>div{padding:4px 0 12p
  .nav .groups .gtab .gl{display:none}.nav .groups .gtab .gs{display:inline}.nav .groups .gtab{font-size:13px}}
 .hurg{font:inherit;display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline;width:100%;text-align:left;margin:0 0 20px;padding:12px 16px;border:1.5px solid var(--mag);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer;min-height:48px}.hurg b{color:var(--mag);font-size:18px}.hurg span{font-size:16px}
 .pback{border:1px solid var(--edge);border-radius:10px;padding:4px 14px;margin:6px 0 14px;background:var(--card)}.pback summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}.pbT{max-width:520px}.pbT td{text-align:right;white-space:nowrap}.pbOut th,.pbOut td{font-weight:700;border-top:2px solid var(--ink)}
+/* iPhone のブラウザは、日付・時刻の欄を指定より広く描く。企業の画面が横にずれた原因（2027-01-01 中村さんの iPhone）。欄を枠の幅に収め、窓は横に動かさない */
+input[type=date],input[type=time],input[type=month],input[type=datetime-local]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;box-sizing:border-box}
+input::-webkit-date-and-time-value{text-align:left;margin:0}
+@media(max-width:760px){dialog,dialog.wide{overflow-x:hidden;overscroll-behavior-x:none}
+ .cmslot{grid-template-columns:repeat(2,minmax(0,1fr))}.cmslot label:nth-of-type(3){grid-column:1/-1}}
