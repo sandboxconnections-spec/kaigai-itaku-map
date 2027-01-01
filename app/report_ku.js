@@ -2,6 +2,7 @@
 // 画面も PowerPoint も持たない部品（試験しやすいように分けている）。書き出しは report_ku_pptx.js
 // 決まり（設計書7章）：確認済みの記録だけを使う／学生の名前・相手の氏名・写真の URL は入れない／数字のあるページには母数と出所
 import { chartOf, optLabelJa, summarize } from './survey_core.js';
+import { buyersOf, evidenceOf, overviewOf } from './report_evidence.js';
 
 export const PAGES = [
   { id: 'P1', name: '表紙', auto: true },
@@ -55,7 +56,7 @@ function pickQuestions(surveys) {
 }
 
 // project・記録などから、報告書の中身（ページごとの数字・表・文・足りないもの）を作る
-export function buildReport({ project, records = [], obs = [], plan = [], surveys = [], sresp = [], photoUses = [], draft = null, today = new Date().toISOString().slice(0, 10) }) {
+export function buildReport({ project, records = [], obs = [], plan = [], surveys = [], sresp = [], photoUses = [], importers = [], draft = null, today = new Date().toISOString().slice(0, 10) }) {
   const c = draft?.content || {};
   const pg = (id) => c.pages?.[id] || {};
   const recs = records.filter((r) => r.project_id === project.id && r.status === '確認済み');
@@ -171,7 +172,13 @@ export function buildReport({ project, records = [], obs = [], plan = [], survey
     },
     smallN: SMALL_N,
   };
-  return { project: pages.P1, pages: out, missing, appendix: app, status: statusOf(draft?.status, missing) };
+  // 足した3枚：調査の概要（サマリーの次）・取引先の候補（小売店の声の次）・A9 証拠の一覧
+  const extra = {
+    overview: overviewOf({ project, recs, fobs, resp, small: SMALL_N, span: span([...recs.map(dayOf), ...fobs.map(dayOf), ...resp.map((r) => r.created_at?.slice(0, 10))]), buy: pages.P5.buy, price: pages.P5.price, median: pages.P8.median, currency: cur }),
+    buyers: { ...buyersOf({ project, importers, picks: c.buyers || [], conds }), conclusion: (pg('BY').conclusion || '').trim() },
+    evidence: evidenceOf({ recs, resp, small: SMALL_N, photos: photoUses.filter((u) => u.project_id === project.id && u.use_report && u.no_faces && u.store_ok).map((u) => ({ path: u.photo_path, caption: u.caption || '' })) }),
+  };
+  return { project: pages.P1, pages: out, ...extra, missing, appendix: app, status: statusOf(draft?.status, missing) };
 }
 // 調べ方ごとに、だれに・どこで・何件・いつ・何を確かめたか（報告書の P4 と営業資料の「調査の方法」で同じ数え方）
 export function researchMethods({ project, recs, fobs, resp }) {

@@ -442,7 +442,19 @@ for (const role of ["admin", "partner"]) {
     if (role === "admin") { await r.locator('[data-pg="P8"] .rkc').fill("人が書いた文"); await r.locator("[data-rkfill]").click(); await settle(page, 400);
       if (!/見立ては/.test(await r.locator('[data-pg="P2"] .rkc').inputValue()) || !/名中/.test(await r.locator('[data-pg="P5"] .rkc').inputValue())) problems.push("④ admin › 報告書：下書きが入らない");
       if (await r.locator('[data-pg="P8"] .rkc').inputValue() !== "人が書いた文") problems.push("④ admin › 報告書：人が書いた文が消えた");
-      if (!/まだ保存していない/.test(await r.locator("#rkMsg").innerText())) problems.push("④ admin › 報告書：まだ保存していないと出ない"); }
+      if (!/まだ保存していない/.test(await r.locator("#rkMsg").innerText())) problems.push("④ admin › 報告書：まだ保存していないと出ない");
+      // 取引先の候補：選ぶ → 理由と順番が残る → 保存して開き直しても残る
+      const t0 = await r.locator("h2").innerText(); const names = await r.locator(".rkbs b").allInnerTexts();
+      if (!names.length) problems.push("④ admin › 報告書：合いそうな会社が出ない");
+      else { await r.locator("[data-rkbadd]").first().click(); await settle(page, 200); await r.locator(".rkb .rkbw").first().fill("試食ができる"); const o2 = r.locator("#rkbSel option").nth(1); names[1] = await o2.innerText(); await r.locator("#rkbSel").selectOption(await o2.getAttribute("value")); await settle(page, 200);
+        await r.locator('[data-rkbup="1"]').click(); await settle(page, 200); await r.locator("[data-rksave]").click(); await settle(page, 300);
+        await r.locator("[data-rkclose]").click(); await settle(page, 200); await page.click('[data-monpid="pjs1"] [data-open]'); await settle(page, 400); await page.click("#dDetail [data-dreport]"); await settle(page, 600);
+        const got = await r.locator(".rkb .rkbn").allInnerTexts(); const why = await r.locator(".rkb .rkbw").nth(1).inputValue();
+        if (got.length !== 2 || !got[0].includes(names[1]) || !got[1].includes(names[0]) || why !== "試食ができる") problems.push(`④ admin › 報告書：候補の順番か理由が残らない（${got.join("・")}・${why}）`);
+        if (t0 === await r.locator("h2").innerText()) problems.push("④ admin › 報告書：候補を選んでも枚数が増えない");
+        if (await r.locator('[data-pg="P8"] .rkc').inputValue() !== "人が書いた文") problems.push("④ admin › 報告書：候補を選ぶと、書いた文が消える");
+        if (process.env.SHOT) { await r.locator(".rkb").first().scrollIntoViewIfNeeded(); await page.screenshot({ path: process.env.SHOT }); } } }
+    else if (await r.locator("[data-rkbadd],[data-rkbdel],#rkbSel").count()) problems.push("④ partner › 報告書：候補を選ぶ欄が出ている");
     await r.locator("[data-rkclose]").click(); await settle(page, 200); }
   opened++;
   // 国内自治体案件：4つの切り替え（追加は admin だけ）。カレンダーの月を押すと一覧に移る
