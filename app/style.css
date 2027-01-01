@@ -972,7 +972,7 @@ details.nudge,.guide5{padding:6px 18px}details.nudge[open]>div{padding:4px 0 12p
 @media(min-width:641px) and (max-width:1180px){.monask{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}.monask label:first-child{grid-column:1/-1}}
 /* ホーム：担当で絞る（運営だけ） */
 .hrole{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.hrole .chip{min-width:84px;min-height:44px;font-weight:700}.hsec a.hrow{text-decoration:none;color:var(--ink)}.hrow .ha{flex:none}
-@media (max-width:640px){.hrole{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.hrole .chip{min-width:0;padding:4px 2px}}
+@media (max-width:640px){.hrole{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.hrole .chip{min-width:0;padding:4px 2px}}
 
 /* ---------- スマホ（760px以下）で使う（2026-12-31） ---------- */
 @media (max-width:760px){

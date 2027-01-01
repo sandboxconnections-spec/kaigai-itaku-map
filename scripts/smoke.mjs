@@ -123,7 +123,7 @@ for (const role of ["admin", "partner"]) {
   if (role !== "admin") { if (await page.locator("[data-hrole]").count()) problems.push(`④ ${role}：ホームに担当の切り替えが出ている`); }
   else {
     const cnt = async () => +((await page.locator("#hTodo .hcount").textContent({ timeout: 1000 }).catch(() => "0")) || 0); const allN = await cnt(); const seenN = {};
-    for (const [k, want, no] of [["stu", /学生の管理画面（渡航手続き）[\s\S]*書類審査/, /参加企業の概要|締切が近い自治体案件/], ["co", /参加企業の概要[\s\S]*/, /締切が近い自治体案件|学生の管理画面/], ["ec", /EC担当が使う画面/, /参加企業の概要|締切が近い自治体案件/]]) {
+    for (const [k, want, no] of [["lead", /全体統括が使う画面[\s\S]*メンバー[\s\S]*情報を消す/, /参加企業の概要|書類審査/], ["stu", /学生の管理画面（渡航手続き）[\s\S]*書類審査[\s\S]*大学の仕事[\s\S]*JASSOリスト/, /参加企業の概要|締切が近い自治体案件/], ["co", /参加企業の概要[\s\S]*/, /締切が近い自治体案件|学生の管理画面/], ["ec", /EC担当が使う画面/, /参加企業の概要|締切が近い自治体案件/]]) {
       await page.click(`.hrole [data-hrole="${k}"]`); await settle(page, 200); opened++; const t = await page.innerText("#homeRoot"); seenN[k] = await cnt();
       if (!want.test(t) || no.test(t)) problems.push(`④ ホームの担当「${k}」：出る画面がちがう`); if (seenN[k] >= allN) problems.push(`④ ホームの担当「${k}」：絞られていない（${seenN[k]}／${allN}）`);
       if (/2日以上 報告がない学生/.test(await page.evaluate(() => { document.querySelector('.hrole [data-hrole="all"]').click(); return document.querySelector("#homeRoot").innerText; }))) { await page.click(`.hrole [data-hrole="${k}"]`); if (!/2日以上 報告がない学生/.test(await page.innerText("#homeRoot"))) problems.push(`④ ホームの担当「${k}」：学生の安否が消える`); }
@@ -133,6 +133,7 @@ for (const role of ["admin", "partner"]) {
     await page.click('.hrole [data-hrole="stu"]'); await page.locator('[data-hpre="who"]').click(); await settle(page, 800); if ((await page.getAttribute('#stRoot [data-stview="who"]', "aria-pressed")) !== "true") problems.push("④ ホームの学生担当：「学生と担当企業」が開かない");
     await page.click('.nav [data-group="home"]'); await settle(page, 800); if ((await page.getAttribute('[data-hrole="stu"]', "aria-pressed")) !== "true") problems.push("④ ホーム：選んだ担当を覚えていない");
     await page.click('.hrole [data-hrole="co"]'); await page.locator('[data-hpre="unchecked"]').click(); await settle(page, 800); if (await page.locator("#viewProjects[hidden]").count()) problems.push("④ ホームの企業担当：「調査の記録」が開かない");
+    for (const [r, pre, re] of [["co", "lead", /申し込みの質問|見込み/], ["lead", "cost", /原価|受注額/]]) { await page.click('.nav [data-group="home"]'); await settle(page, 600); await page.click(`.hrole [data-hrole="${r}"]`); await page.locator(`[data-hpre="${pre}"]`).click(); await settle(page, 800); if (!re.test(await page.innerText("#viewProjects"))) problems.push(`④ ホームの担当「${r}」：「${pre}」の画面が開かない`); }
     await page.click('.nav [data-group="home"]'); await settle(page, 600); await page.click('.hrole [data-hrole="all"]'); await settle(page, 200);
   }
   // 事業のカードと1社ごとの進み（2026-12-31）
