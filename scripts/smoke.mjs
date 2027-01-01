@@ -286,7 +286,20 @@ for (const role of ["admin", "partner"]) {
       await page.click("#dRep [data-rgo]"); await settle(page, 150); await page.click("#dRep [data-rx]"); await page.click('[data-wk="0"]'); await settle(page, 200); if (!(await page.locator('[data-wk="7"][disabled]').count())) problems.push(`${page.here}：今週に戻らない`);
       const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 300); const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 1) problems.push(`${page.here}：スマホの幅で画面が横にはみ出す ${over}px`); await page.click('[data-repmode="week"]'); await settle(page, 300); const seen = await page.evaluate(() => { const b = document.querySelector(".wkwrap").getBoundingClientRect(), t = document.querySelector(".wktable thead th.now").getBoundingClientRect(); return t.left < b.right && t.right <= b.right + 60; }); if (!seen) problems.push(`${page.here}：スマホで今日の列まで動かない`); await page.locator("#stRep .wknav").scrollIntoViewIfNeeded(); if (process.env.SHOT_DIR) await page.locator("#stRep").screenshot({ path: join(process.env.SHOT_DIR, "report-week-sp.png") }); await page.setViewportSize(vp);
       await page.locator("[data-wsid]").first().click(); await settle(page, 200); if (!(await page.locator("#repSid").count())) problems.push(`${page.here}：「一覧で読む」で一覧に替わらない`); await page.selectOption("#repSid", ""); await settle(page, 200); if (!(await page.evaluate(() => [...document.querySelectorAll("[data-repid]")].some((x) => /あとから届いた（\d+\/\d+ \d+:\d+ 日本時間）/.test(x.innerText))))) problems.push(`${page.here}：電波が無い所で書いた報告に「あとから届いた」が出ない`); if (process.env.SHOT_DIR) await page.locator("[data-repid]", { hasText: "あとから届いた" }).first().screenshot({ path: `${process.env.SHOT_DIR}/late.png` }).catch(() => {}); await page.click('[data-repmode="week"]'); await settle(page, 200); opened += 3; page.here = "④ admin › 学生の切り替え"; }
-    for (const v of ["who", "learn", "notice", "day"]) {
+    // 立替経費（v53）：確かめる → 支払い済み → まとめ
+    page.here = "④ admin › 学生 › 立替経費"; await page.click('[data-stview="exp"]'); await settle(page, 400); opened += 3;
+    { const st = async () => (await page.locator("#exSec [role=status]").allInnerTexts()).join(""); const sum = async () => page.$$eval(".extot b", (b) => b.map((x) => +x.textContent.replace(/[^0-9]/g, "")));
+      if (!/確認待ち（2件）/.test(await page.innerText("#exSec"))) problems.push(`${page.here}：確認待ちが2件出ない`);
+      await page.click('[data-exok="SBC"]'); await settle(page, 200); if (!/SBCが持つ/.test(await st())) problems.push(`${page.here}：「SBCが持つ」にならない`);
+      await page.click('[data-exact="ask"]'); await page.click("[data-exback] .primary"); if (!(await page.locator("[data-exback]").count())) problems.push(`${page.here}：理由なしで再提出を頼めてしまう`); await page.click('[data-exact="noask"]');
+      const pays = await page.locator("[data-expay]").count(); await page.click("[data-expay]"); await settle(page, 100); if ((await page.locator("[data-expay]").count()) !== pays) problems.push(`${page.here}：1回押しただけで支払い済みになる`); await page.click("[data-expay]"); await settle(page, 200); if ((await page.locator("[data-expay]").count()) !== pays - 1) problems.push(`${page.here}：支払い済みにならない`);
+      await page.click('[data-extab="sum"]'); await settle(page, 200); const [all, paid, due, wait] = await sum(); if (!all || all !== paid + due + wait) problems.push(`${page.here}：まとめの合計が合わない（${all} と ${paid}＋${due}＋${wait}）`);
+      for (const b of ["student", "project", "kind", "month"]) { await page.click(`[data-exby="${b}"]`); const t = await page.$$eval(".exg .t b", (x) => x.reduce((a, y) => a + +y.textContent.replace(/[^0-9]/g, ""), 0)); if (t !== all) problems.push(`${page.here}：「${b}」で分けた合計が合わない`); }
+      await page.click("[data-exopen]"); await settle(page, 100); await shot(page, "expense-sum"); const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 });
+      for (const tb of ["check", "sum", "rate"]) { await page.click(`[data-extab="${tb}"]`); await settle(page, 200); const o = await page.evaluate(() => { const r = document.querySelector("#exSec").getBoundingClientRect(); return [document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll("#exSec *")].map((x) => Math.round(x.getBoundingClientRect().right - r.right))].reduce((a, b) => Math.max(a, b), 0); }); if (o > 1) problems.push(`${page.here}：スマホで「${tb}」が ${o}px はみ出す`); await shot(page, `expense-${tb}-sp`); }
+      await page.setViewportSize(vp); await settle(page, 200); }
+    page.here = "④ admin › 学生の切り替え";
+    for (const v of ["who", "learn", "exp", "notice", "day"]) {
       await page.click(`[data-stview="${v}"]`); await settle(page, 300); opened++;
       const on = await page.$$eval("#stRoot [data-stv]", (els) => els.filter((e) => !e.hidden).map((e) => e.dataset.stv));
       if (on.join() !== v) problems.push(`④ admin › 学生：「${v}」を押したのに ${on.join("・")} が出ている`);
@@ -781,6 +794,20 @@ for (const role of ["admin", "partner"]) {
   await page.click('[data-rc="save"]'); await settle(page, 1500);
   await login();
   if (await page.locator("#draftNote .draftnote").count()) problems.push("③：送ったあとも下書きの知らせが残る");
+  opened++;
+  // 立替の記録（v53・受付表 No.231）：撮るだけで送れる。読めなかったときだけ金額を入れる
+  page.here = "③ 立替の記録";
+  await page.click('#tabbar [data-tab="home"]'); await settle(page, 400);
+  if (!/再提出の立替が1件/.test(await page.innerText("#main"))) problems.push("③：再提出の立替が、ホームに出ない");
+  await page.click(".expgo"); await settle(page, 400); await shot(page, "student-expense");
+  const png = { name: "r.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64") };
+  await page.setInputFiles("#exPhoto", [png, png]); await settle(page, 2200); await shot(page, "student-expense-sent");
+  if ((await page.locator(".exnew .exrow").count()) !== 2 || (await page.locator(".exnew .exam").count()) !== 1) problems.push("③：レシート2枚が届かない、または金額の欄が1つでない");
+  await page.fill(".exam input", "abc"); await page.click(".exam button"); if (!(await page.locator(".exam").count())) problems.push("③：金額でない文字が送れてしまう");
+  await page.fill(".exam input", "４０"); await page.click(".exam button"); await settle(page, 300); if (await page.locator(".exam").count()) problems.push("③：金額を入れても、入力待ちのまま");
+  await page.click('[data-ex="none"]'); await settle(page, 200); await page.click("#exForm .primary"); await settle(page, 200); if (!/まだ入っていません/.test(await page.innerText("#exForm"))) problems.push("③：空のまま送れてしまう"); await shot(page, "student-expense-form");
+  await page.fill("#exWhy", "券売機"); await page.fill("#exAm", "30"); await page.fill("#exWh", "電車"); await page.click("#exForm .primary"); await settle(page, 300); if (await page.locator("#exForm").count()) problems.push("③：レシートなしの立替が送れない");
+  for (const w of [390, 320]) { await page.setViewportSize({ width: w, height: 800 }); await settle(page, 200); const o = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (o > 0) problems.push(`③ 立替：${w}px で横に ${o}px はみ出す`); } await page.setViewportSize({ width: 390, height: 844 });
   opened++;
   await page.context().close();
 }

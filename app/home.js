@@ -12,9 +12,9 @@ const WD = ['日', '月', '火', '水', '木', '金', '土'];
 // 担当がよく使う画面（岡本さんの表 v5 の「赤字＝今のアプリでできる部分」から）。学生担当は大学担当を兼ね、社内ツール（調査）と学生の管理画面（渡航手続き）の2つを使う。[行き先, 名前, 何をするか, preset]
 const KANRI = 'https://ryugaku-admin-trial.netlify.app', KANRI_DEMO = 'https://ryugaku-admin-demo.netlify.app';   // 管理画面の置き場所が変わったら、ここだけ直す
 const USE = {
-  lead: [['社内ツール', [['intel', '契約と報告', '契約・請求の状況と、企業への報告を見る'], ['projects', 'コストと成果', '1社ごとの原価・受注額・成果を見る', 'cost'], ['members', 'メンバー', '使う人を承認する・止める'], ['inbox', '新着候補', '自治体の公募を確かめる']]],
+  lead: [['社内ツール', [['intel', '契約と報告', '契約・請求の状況と、企業への報告を見る'], ['projects', 'コストと成果', '1社ごとの原価・受注額・成果を見る', 'cost'], ['students', '立替経費', '学生の立替を確かめて、支払い済みにする', 'exp'], ['members', 'メンバー', '使う人を承認する・止める'], ['inbox', '新着候補', '自治体の公募を確かめる']]],
     ['学生の管理画面（渡航手続き）', [['/chat', 'チャット', 'SOS が来たときに状況を見る'], ['/accounts', '登録と職員', '職員を招待する・止める'], ['/purge', '情報を消す', '帰国した学生のパスポートなどを消す']]]],
-  stu: [['社内ツール（調査）', [['students', '毎日の活動報告・出張申請', '毎朝の報告を読む。出張の申請を承認する', 'day'], ['students', '学生と担当企業', '誰がどの企業を調べるかを決める', 'who'], ['students', '渡航前の学習', '提出された要点を確認する', 'learn'], ['projects', '調査の記録', '学生の提出を確認する・再提出を頼む', 'unchecked']]],
+  stu: [['社内ツール（調査）', [['students', '毎日の活動報告・出張申請', '毎朝の報告を読む。出張の申請を承認する', 'day'], ['students', '立替経費', '学生が撮ったレシートを確かめる', 'exp'], ['students', '学生と担当企業', '誰がどの企業を調べるかを決める', 'who'], ['students', '渡航前の学習', '提出された要点を確認する', 'learn'], ['projects', '調査の記録', '学生の提出を確認する・再提出を頼む', 'unchecked']]],
     ['学生の管理画面（渡航手続き）', [['/review', '書類審査', '提出された書類を確認する'], ['/chat', 'チャット', '相談と SOS に返事をする'], ['/stay', '滞在延長', 'ビザと外国人登録の期限を見る'], ['/students', '学生一覧', '書類がどこまで進んだかを見る']]],
     ['大学の仕事（学生の管理画面）', [['/procedures', '派遣大学の手続き', '大学に出す手続きの進みを見る'], ['/drive', 'ドライブ共有', '受入大学と書類をやり取りする'], ['/flights', 'フライト', '航空券と出国・帰国の日を確かめる'], ['/jasso', 'JASSOリスト', '精算に使う一覧を出す']]]],
   co: [['社内ツール', [['projects', '参加企業', '調査計画を入れる。進み具合を見る', 'steps'], ['projects', '調査の記録', '学生の提出を確認する', 'unchecked'], ['fairs', '海外展示会', '次に出る展示会を探す'], ['intel', '契約と報告', '契約の状況と、企業への報告'], ['projects', '見込みの企業', '申し込みを引き継ぎ、受けるかを見極める', 'lead']]]],
@@ -27,12 +27,13 @@ const useHtml = (role) => (USE[role] || []).map(([tool, rows]) => {
     : `<button type="button" class="hrow" data-hgo="${to}"${pre ? ` data-hpre="${pre}"` : ''}><span><b>${esc(name)}</b><small>${esc(sub)}</small></span><span class="ha">開く<i aria-hidden="true">›</i></span></button>`)).join('')}</div>`;
 }).join('');
 const tabOn = (t) => { const b = document.querySelector(`.nav .tab[data-tab="${t}"]`); return !!b && !b.hidden; };
-const card = (x) => `<button class="hcard${x.g === 0 ? ' warn' : ''}" ${x.go ? `data-hgo="${x.go}"` : ''}${x.nd ? ` data-hnd="${x.nd}"` : ''}${x.pid ? ` data-hpid="${esc(x.pid)}"` : ''}${x.title ? ` title="${esc(x.title)}"` : ''}>
+const card = (x) => `<button class="hcard${x.g === 0 ? ' warn' : ''}" ${x.go ? `data-hgo="${x.go}"` : ''}${x.nd ? ` data-hnd="${x.nd}"` : ''}${x.pre ? ` data-hpre="${x.pre}"` : ''}${x.pid ? ` data-hpid="${esc(x.pid)}"` : ''}${x.title ? ` title="${esc(x.title)}"` : ''}>
   <span class="hn"><b>${x.n}</b>${esc(x.unit)}</span><span class="hm"><span class="hl">${esc(x.label)}</span><span class="hw">${esc([x.where, shortNames(x.title)].filter(Boolean).join('｜'))}</span></span><span class="ha">${esc(x.act)}<i aria-hidden="true">›</i></span></button>`;
 
 async function gather() {
   const ctx = H.ctx, out = [];
   const ec = ctx.internal() ? import('./ec.js').then((m) => m.summary(ctx)).catch((e) => (isNetErr(e) ? Promise.reject(e) : null)) : Promise.resolve(null); ec.catch(() => {});   // 参加企業を待たずに始める
+  const ex = ctx.internal() ? import('./expenses_admin.js').then((m) => m.summary(ctx)).catch((e) => (isNetErr(e) ? Promise.reject(e) : null)) : Promise.resolve(null); ex.catch(() => {});
   try {
     const p = await import('./projects.js');
     for (const x of await p.todayItems(ctx)) out.push({ ...x, k: x.k || x.nd, go: x.tab || 'projects', where: x.tab === 'students' ? '学生' : '参加企業' });
@@ -43,6 +44,10 @@ async function gather() {
     if (pend) out.push({ k: 'members', go: 'members', n: pend, unit: '人', label: '承認待ちのメンバー', where: 'ほか › メンバー' });
     const nNew = ctx.inboxNew();
     if (nNew) out.push({ k: 'inbox', go: 'inbox', n: nNew, unit: '件', label: '新着候補（募集中・これから確かめる公募）', where: '自治体・補助金 › 新着候補' });
+    { const x = await ex;
+      if (x?.wait) out.push({ k: 'expense', go: 'students', pre: 'exp', n: x.wait, unit: '件', label: '確認待ちの立替経費', where: '学生 › 立替経費' });
+      if (x?.dueN) out.push({ k: 'expdue', go: 'students', pre: 'exp', n: x.dueN, unit: '件', label: `まだ学生に返していない立替（${x.due.toLocaleString('ja-JP')}円）`, where: '学生 › 立替経費' });
+    }
     { const e = await ec;
       if (e?.low) out.push({ k: 'low', go: 'ec', n: e.low, unit: '種類', label: '在庫が少ない・切れている商品', where: 'EC › 在庫' });
       if (e?.toCheck) out.push({ k: 'eccheck', go: 'ec', n: e.toCheck, unit: '項目', label: '人が確かめていない出品項目', where: 'EC' });
@@ -122,7 +127,7 @@ export async function show(ctx) {
       const b = e.target.closest('[data-hgo]'); if (!b) return;
       if (b.dataset.hnd) (await import('./projects.js')).preset(b.dataset.hnd, b.dataset.hpid);
       const pre = b.dataset.hpre; if (pre) (await import(b.dataset.hgo === 'students' ? './students_admin.js' : './projects.js')).preset(pre);
-      if (b.dataset.hgo === 'students' && b.classList.contains('hcard')) (await import('./students_admin.js')).preset('day');   // 報告・出張申請・課題は「毎日の確認」
+      if (b.dataset.hgo === 'students' && !pre && b.classList.contains('hcard')) (await import('./students_admin.js')).preset('day');   // 報告・出張申請・課題は「毎日の確認」
       H.ctx.go(b.dataset.hgo);
     });
   }

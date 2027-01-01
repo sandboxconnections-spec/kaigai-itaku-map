@@ -374,7 +374,7 @@ html[data-fontsize="l"] body{zoom:1.12}html[data-fontsize="xl"] body{zoom:1.25}
 .purpose{border-left:5px solid var(--pri);padding:6px 0 6px 12px;margin:10px 0;line-height:1.6}.purpose b{display:block;font-size:15px;color:var(--pri)}.purpose small{display:block;color:var(--sub);font-size:14.5px;margin-top:2px}
 .qual{border:1.5px solid var(--amber-line);background:var(--amber-soft);border-radius:12px;padding:10px 14px;margin:0 0 12px;font-size:16px}.qual.ok{border-color:#BFDCCB;background:var(--ok-soft)}
 .qual ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:5px}.qual li{line-height:1.5;padding-left:1.6em;position:relative}.qual li>span[aria-hidden]{position:absolute;left:0;font-weight:700}.qual li.on{color:var(--sub)}.qual li small{display:block;color:var(--sub)}
-.qual .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.qual .sr,.exam .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
 #rTask{width:100%;min-height:48px;font-size:17px;margin-bottom:8px}.recguide{margin:0 0 10px}.recguide .howto{margin-left:4px}.locked li.can{display:block;color:var(--ink);padding:12px 0}.locked li.can::before{display:none}.locked li.can small{display:block;color:var(--sub)}.locked li.can p{margin:4px 0 8px;line-height:1.6}
 .week ul{list-style:none;margin:8px 0;padding:0}.week li{display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.week li small{display:block;color:var(--sub);font-size:15px}.week .wk{text-align:right}.week .wk>b{font-size:26px;margin:0 2px}.week li.on .wk>b{font-size:17px;color:var(--ok)}@media(max-width:360px){.week li{grid-template-columns:1fr auto}.week li .btn{grid-column:1/-1}}
@@ -395,3 +395,13 @@ html[data-fontsize="xl"] .stats4{grid-template-columns:repeat(2,minmax(0,1fr));g
 .offhelp summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;font-weight:700;color:var(--pri);list-style:none}.offhelp summary::-webkit-details-marker{display:none}
 .offhelp summary::before{content:"";width:8px;height:8px;border-right:2px solid;border-bottom:2px solid;transform:rotate(-45deg);transition:transform .15s}.offhelp[open] summary::before{transform:rotate(45deg)}
 .offhelp ul{margin:0 0 8px;padding-left:1.2em}.offhelp li{margin:0 0 6px}.offhelp .note.ok{color:var(--ink);font-weight:700}#repCard .offhelp{margin-top:8px}
+
+/* 立替の記録（v53） */
+.excam{display:grid;place-items:center;gap:4px;min-height:132px;padding:16px;border-radius:18px;background:var(--pri);color:#fff;cursor:pointer;text-align:center;margin:0 0 12px}.excam svg{width:44px;height:44px}.excam b{font-size:22px}.excam small{font-size:15px}.excam.busy{background:var(--pri-soft);color:var(--ink);font-weight:700;cursor:default}
+#exPhoto,#exRe{position:absolute;width:1px;height:1px;opacity:0}#exPhoto:focus-visible+*,.excam:has(+#exPhoto:focus-visible),.exre:has(+#exRe:focus-visible){outline:3px solid var(--amber);outline-offset:2px}
+.exnone{text-align:center;margin:0 0 12px}.expgo{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:4px 0 0}.expgo svg{width:24px;height:24px}
+.exlist{list-style:none;margin:0;padding:0}.exrow{border-top:1px solid var(--line);padding:12px 0}.exrow:first-child{border-top:0}.exrow .note{margin:2px 0 6px;display:flex;justify-content:space-between;gap:10px}.exrow span.note{display:inline}.exrow .link{display:block;min-height:44px;padding:6px 0}
+.ext{display:flex;justify-content:space-between;gap:10px}.exm,.exy{white-space:nowrap;font-variant-numeric:tabular-nums}.exback{margin:8px 0 0}
+.exam{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:10px 0 0}.exnew{background:var(--pri-soft)}
+.exsum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.exsum p{margin:0}.exsum .sv{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+.exkinds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.exkinds .btn{white-space:nowrap;padding-inline:4px;min-width:0}#exForm span.f{display:block;font-weight:700;margin:14px 0 6px}html[data-fontsize="xl"] .exkinds{grid-template-columns:1fr}.exkinds .btn[aria-pressed=true]{border:2px solid var(--pri);background:var(--pri-soft);font-weight:700}.extwo{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:10px}#exForm .btn.wide{margin-top:12px}.exre{display:inline-flex;align-items:center;min-height:44px;width:fit-content}
