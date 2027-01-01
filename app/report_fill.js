@@ -17,7 +17,8 @@ export function fillReport({ model, e = null, content }) {
   if (p6.scales?.length) { const low = p6.scales.reduce((a, x) => (x.mean < a.mean ? x : a)); say('P6', `評価がいちばん低いのは「${low.label}」（5点中${low.mean.toFixed(1)}点）`); }
   if (p8.median != null) say('P8', `競合の価格の真ん中は${p8.median}${p8.currency}（${p8.prices.length}商品）`);
   if (p9.shops?.length) say('P9', `打ち合わせ${p9.shops.length}件のうち、前向きな相手は${p9.shops.filter((x) => x.interest === '高').length}件`, [p9.conds?.length ? `出た条件：${p9.conds.map((x) => x.label).join('、')}` : '']);
-  if (p10.steps?.length) say('P10', `次は${p10.steps[0].who ? `${p10.steps[0].who}が` : ''}「${p10.steps[0].what}」`);
+  const s1 = p10.plan?.rows?.find((r) => !r.late) || p10.plan?.rows?.[0]; // 期限を過ぎたものより、これからのものを先に
+  if (s1) say('P10', `次は${s1.who ? `${s1.who}が` : ''}「${s1.what}」`);
   const ans = e ? e.list.filter((k) => k.layer === 'answer' && k.value != null) : [];
   if (ans.length) {
     if (!(c.checks || []).some((x) => (x.item || '').trim())) { c.checks = ans.slice(0, 4).map((k) => ({ item: cut(k.label, 40), mark: markOf(k), basis: cut(basisOf(k), 120) })); n++; }
@@ -25,5 +26,14 @@ export function fillReport({ model, e = null, content }) {
     say('P7', `決めておいた線に届いたのは、${ans.length}つのうち${hit.length}つ`);
     if (e.verdict.id !== 'wait' && e.verdict.id !== 'unset') say('P2', `見立ては「${e.verdict.text}」`, [e.verdict.why, miss[0]?.todo ? `${miss[0].label}：${miss[0].todo}` : '']);
   }
+  // 結論の1枚：理由・条件・次の一手の案だけを入れる。進める／条件つき／見送るは、人が選ぶ
+  const dc = (c.decide = { pick: '', reasons: [], cond: '', next: '', ...(c.decide || {}) }); const few = (k) => (k && k < SMALL_N ? '（回答が少なく、傾向として読む）' : '');
+  if (!(dc.reasons || []).some((x) => (x || '').trim())) {
+    const conds = (p9.conds || []).slice(0, 3).map((x) => x.label).join('・');
+    const rs = [p5.buy && `${p5.buy.n}名中${p5.buy.yes}名（${per(p5.buy.rate)}）が「買いたい」と答えた${few(p5.buy.n)}`, p9.shops?.length && `小売店${p9.shops.length}件のうち${p9.shops.filter((x) => x.interest === '高').length}件が、取り扱いに前向きだった`, p8.median != null && `店頭の競合${p8.prices.length}商品の価格の真ん中は${p8.median}${p8.currency}`, conds && `小売店から、${conds}の条件が出た`].filter(Boolean).slice(0, 3);
+    if (rs.length) { dc.reasons = rs; n++; }
+  }
+  const c1 = (p9.conds || [])[0]; if (!dc.cond?.trim() && c1) { dc.cond = cut((p9.conds || []).slice(0, 2).map((x) => `${x.label}：${x.items[0]}`).join('／'), 120); n++; }
+  if (!dc.next?.trim() && s1) { dc.next = cut(`${s1.what}${s1.who ? `（${s1.who}）` : ''}`, 120); n++; }
   return { content: c, n };
 }

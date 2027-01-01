@@ -647,6 +647,26 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; margin-right: 1
 .rkb .rkbw { flex: 1 1 260px; min-width: 0; }
 .rkh .rkht, .rkt .rkta, .rkk .rkkb { flex: 1 1 260px; }
 .rkk .rkki, .rkt .rktw { flex: 0 1 180px; }
+/* 結論の1枚・90日の計画（No.151・156） */
+.rkd { border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: grid; gap: 8px; }
+.rkd input:not([type=radio]) { width: 100%; box-sizing: border-box; }
+.rkdp { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.rkta0 .rkco { width: 110px; box-sizing: border-box; }
+.rkd textarea { width: 100%; box-sizing: border-box; }
+.row.rkt { display: grid; grid-template-columns: 190px minmax(0, 1fr) 160px 100px; align-items: center; } .rkt input { width: 100%; min-width: 0; box-sizing: border-box; }
+@media (max-width: 760px) { .row.rkt { grid-template-columns: minmax(0, 1fr) 100px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 8px 0; } .rkt .rktw, .rkt .rkta { grid-column: 1 / -1; } }
+.rkta0 { justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); padding: 6px 0; gap: 8px; }
+.rkta0 > span { flex: 1 1 220px; }
+/* 「要確認」の印（No.195） */
+.qal { display: block; margin-top: 4px; color: var(--ink); }
+.qal > b, .rval > b { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; background: #F5E9C4; color: #5A4300; font-weight: 700; }
+.rval { border: 1px solid #D9C27A; border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+.rval ul { margin: 6px 0 0; padding-left: 1.2em; } .rval small { display: block; color: var(--sub); }
+.qalist { margin: 0; padding-left: 1.2em; } .qalist li { margin: 8px 0; }
+/* 見込み客の登録：はじめは3つの欄だけ（No.69） */
+.pjmore { margin: 12px 0; border: 1px solid var(--line); border-radius: 8px; padding: 4px 12px; } .pjmore > summary { padding: 10px 0; cursor: pointer; font-weight: 700; } .pjmore .form { padding-bottom: 10px; }
+a.chip.gcal { text-decoration: none; display: inline-flex; align-items: center; white-space: nowrap; }
+.pjmore > summary::before { content: '＋ '; } .pjmore[open] > summary::before { content: '− '; }
 /* 営業資料（新しい型・21枚）：段取り4 */
 .s22grid .s22ph img { aspect-ratio: 4 / 3; object-fit: contain; background: #f3f4f6; }
 .s22grid .s22ph.off { opacity: .75; border-style: dashed; }

@@ -410,7 +410,7 @@ for (const role of ["admin", "partner"]) {
       const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 300); await shot(page, "review-sp");
       const over = await page.evaluate(() => { const d = document.querySelector("#dReview"); return d.scrollWidth - d.clientWidth; }); if (over > 1) problems.push(`${page.here}：スマホの幅で横にはみ出す ${over}px`);
       await page.setViewportSize(vp); await settle(page, 200);
-      if (role === "partner") { await page.click('#dReview [data-rvsave="確認済み"]'); await settle(page, 300); if (!/確認済み 1件/.test((await page.innerText("#dReview")).replace(/\s+/g, " "))) problems.push(`${page.here}：確認済みにした件数が出ない`); await page.click("#dReview .dfoot [data-rvx]"); await settle(page, 300); if (await page.locator("[data-rreview]").count()) problems.push(`${page.here}：確認が済んだのにボタンが残る`); }
+      if (role === "partner") { await page.click('#dReview [data-rvsave="確認済み"]'); await settle(page, 300); await page.click("#dReview [data-rvskip]"); await settle(page, 200); if (!/確認済み 1件.*あとで見る 1件/.test((await page.innerText("#dReview")).replace(/\s+/g, " "))) problems.push(`${page.here}：確認済みにした件数が出ない`); await page.click("#dReview .dfoot [data-rvx]"); await settle(page, 300); if (!/1件/.test(await page.innerText("[data-rreview]"))) problems.push(`${page.here}：確認したのに、残りの件数が減らない`); }
       else {
       await page.click("#dReview [data-rvskip]"); await settle(page, 200); await page.click("#dReview [data-rvx]"); await settle(page, 300); } await page.click('[data-rstf="すべて"]'); await settle(page, 300); }
     page.here = h; opened++; }
@@ -441,8 +441,18 @@ for (const role of ["admin", "partner"]) {
     if (!(few > 0 && few < all) || await page.locator(".ql.q-ok").count()) problems.push(`④ ${role} › 調査の記録：「足りない記録だけ」で絞れない（${all}→${few}）`); await page.click("[data-rlack]"); await settle(page, 300);
     const bad = page.locator("tr", { has: page.locator(".ql.q-ng, .ql.q-near") }).first(); await bad.locator("[data-rst]").selectOption("差し戻し"); await settle(page, 300);
     if (!/次を足してください/.test(await page.inputValue("#rcNote"))) problems.push(`④ ${role} › 調査の記録：差し戻しの理由の下書きが入らない`);
-    await page.locator("#dRecord .dhead button").click(); await settle(page, 200); }
-  opened += 4;
+    await page.locator("#dRecord .dhead button").click(); await settle(page, 200);
+    // 要確認の印（No.195）：絞り込むと、印の付いた記録と値札だけになる。続けて確認する画面にも出る
+    await page.click("[data-ralert]"); await settle(page, 300); const rw = await page.locator("table.recs tbody tr").count(), rq = await page.locator("table.recs tbody tr .qal").count(), ob = await page.locator(".qalist li .qal").allInnerTexts();
+    if (!rw || rw !== rq || ob.length !== 2 || !ob.some((x) => /もう1件/.test(x)) || !ob.some((x) => /桁がちがう/.test(x))) problems.push(`④ ${role} › 調査の記録：要確認の印（記録 ${rq}/${rw}・値札 ${ob.join("／")}）`);
+    await shot(page, `alerts-${role}`); await page.locator("[data-rreview]").click(); await settle(page, 300); for (let i = 0; i < 9 && !(await page.locator("#dReview .rval").count()) && await page.locator("#dReview [data-rvskip]").count(); i++) { await page.click("#dReview [data-rvskip]"); await settle(page, 150); }
+    if (!/通貨がない/.test(await page.locator("#dReview .rval").innerText().catch(() => ""))) problems.push(`④ ${role} › 続けて確認する：要確認の印が出ない`);
+    else { await page.click("#dReview [data-rvback]"); if (!/値札の通貨を入れる/.test(await page.inputValue("#rvNote"))) problems.push(`④ ${role} › 続けて確認する：再提出の理由に、印の中身が入らない`); await shot(page, `alerts-review-${role}`); }
+    await page.locator("#dReview .dhead [data-rvx]").click(); await settle(page, 200); await page.click("[data-ralert]"); await settle(page, 200);
+    // 見込み客の登録（No.69）：はじめは3つの欄だけ。残りは開くと出て、閉じたままでも保存の中身に入る
+    if (role === "admin") { await page.evaluate(() => document.querySelector("#pjNew, [data-pnew], #pjAdd")?.click()); await settle(page, 300); const f = page.locator("#pjForm"); if (!(await f.count())) problems.push("④ admin › 見込み客の登録が開かない");
+      else { const vis = await f.locator("input:visible, select:visible, textarea:visible").count(); if (vis > 4) problems.push(`④ admin › 見込み客の登録：はじめの欄が ${vis} 個ある`); await shot(page, "lead-new"); await f.locator(".pjmore > summary").click(); await settle(page, 150); if (!(await f.locator("#pjStage:visible").count())) problems.push("④ admin › 見込み客の登録：くわしくを開いても、段階が出ない"); await f.locator(".dhead button").click(); await settle(page, 200); } } }
+  opened += 7;
   // 報告書：数字と判定から下書きが入る（admin だけ）。人が書いた文は残る
   page.here = `④ ${role} › 報告書の下書き`;
   { await page.click('.pviews [data-pview="month"]'); await settle(page, 300); await page.click('[data-monpid="pjs1"] [data-open]'); await settle(page, 400); await page.click("#dDetail [data-dreport]"); await settle(page, 600);
@@ -451,6 +461,10 @@ for (const role of ["admin", "partner"]) {
       if (!/見立ては/.test(await r.locator('[data-pg="P2"] .rkc').inputValue()) || !/名中/.test(await r.locator('[data-pg="P5"] .rkc').inputValue())) problems.push("④ admin › 報告書：下書きが入らない");
       if (await r.locator('[data-pg="P8"] .rkc').inputValue() !== "人が書いた文") problems.push("④ admin › 報告書：人が書いた文が消えた");
       if (!/まだ保存していない/.test(await r.locator("#rkMsg").innerText())) problems.push("④ admin › 報告書：まだ保存していないと出ない");
+      // 結論の1枚・90日の計画（No.151・156）：理由は入るが、結論は人が選ぶまで空
+      if (await r.locator('input[name="rkPick"]:checked').count() || !/名中/.test(await r.locator(".rkdr").first().inputValue())) problems.push("④ admin › 報告書：結論の下書きがおかしい（自動で選んだか、理由が空）");
+      { const t1 = await r.locator("h2").innerText(); await r.locator('input[name="rkPick"][value="fix"]').check(); await r.locator("[data-rkstd]").click(); await settle(page, 300); const w = await r.locator(".rkta").evaluateAll((a) => a.filter((x) => x.value).length);
+        if (w < 4 || t1 === await r.locator("h2").innerText()) problems.push(`④ admin › 報告書：標準の動きか結論の1枚が入らない（${w}件）`); await r.locator(".rktc").first().fill("1.5"); await r.locator(".rkd").scrollIntoViewIfNeeded(); await shot(page, "report-decide"); await r.locator(".rkst").scrollIntoViewIfNeeded(); await shot(page, "report-plan90"); }
       // 取引先の候補：選ぶ → 理由と順番が残る → 保存して開き直しても残る
       const t0 = await r.locator("h2").innerText(); const names = await r.locator(".rkbs b").allInnerTexts();
       if (!names.length) problems.push("④ admin › 報告書：合いそうな会社が出ない");
@@ -459,6 +473,7 @@ for (const role of ["admin", "partner"]) {
         await r.locator("[data-rkclose]").click(); await settle(page, 200); await page.click('[data-monpid="pjs1"] [data-open]'); await settle(page, 400); await page.click("#dDetail [data-dreport]"); await settle(page, 600);
         const got = await r.locator(".rkb .rkbn").allInnerTexts(); const why = await r.locator(".rkb .rkbw").nth(1).inputValue();
         if (got.length !== 2 || !got[0].includes(names[1]) || !got[1].includes(names[0]) || why !== "試食ができる") problems.push(`④ admin › 報告書：候補の順番か理由が残らない（${got.join("・")}・${why}）`);
+        if (!(await r.locator('input[name="rkPick"][value="fix"]').isChecked()) || await r.locator(".rktc").first().inputValue() !== "1.5") problems.push("④ admin › 報告書：結論か費用が、保存して開き直すと消える");
         if (t0 === await r.locator("h2").innerText()) problems.push("④ admin › 報告書：候補を選んでも枚数が増えない");
         if (await r.locator('[data-pg="P8"] .rkc').inputValue() !== "人が書いた文") problems.push("④ admin › 報告書：候補を選ぶと、書いた文が消える");
         if (process.env.SHOT) { await r.locator(".rkb").first().scrollIntoViewIfNeeded(); await page.screenshot({ path: process.env.SHOT }); } } }
@@ -616,7 +631,7 @@ for (const role of ["admin", "partner"]) {
   const data = () => page.evaluate(() => { for (const k of Object.keys(localStorage)) { try { const v = JSON.parse(localStorage.getItem(k)); if (v?.plan) return v; } catch { /* ほかの値 */ } } return { plan: [], assigns: [] }; });
   const nPlan = d.plan.length; const D = page.locator("#dAssign"); await page.locator('[data-ptask="rpS3"]').click(); await settle(page, 300); opened++;
   if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, "assign-plan.png") });
-  const note = D.locator("#asNote"); if (!/^今回は、1人あたり2件です。.*値札/.test(await note.inputValue())) bad(`下書きが違う：${await note.inputValue()}`);   // 残り3件を2人で
+  const note = D.locator("#asNote"); if (!/^今回は、1人あたり1件です。.*値札/.test(await note.inputValue())) bad(`下書きが違う：${await note.inputValue()}`);   // 残り2件を2人で
   await D.locator("#asN").fill("4"); if (!/1人あたり4件/.test(await note.inputValue())) bad("件数を変えても、下書きが変わらない");
   await note.fill("自分で直した文"); await D.locator("#asN").fill("1"); if ((await note.inputValue()) !== "自分で直した文") bad("人が直した文を、書き換えてしまう");
   await D.locator("#asGo").click(); await settle(page, 200); if (!/帰国の日より後/.test(await D.locator("#asMsg").innerText())) bad("期限が帰国より後でも、知らせない");

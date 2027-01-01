@@ -6,6 +6,7 @@ import { GROUPS } from './business.js';
 import { parse as parseCand } from './cand_rules.js';
 import { isNetErr, NET_MSG } from './net.js';
 import { start as startPhone } from './phone.js';
+import { calUrl } from './cal_link.js';
 startPhone();
 
 const $ = (s) => document.querySelector(s);
@@ -155,10 +156,12 @@ function ownerField(c) {
   if (!S.members.length) return `<input data-f="owner" maxlength="40" value="${esc(v)}" placeholder="担当者名">`;
   return `<select data-f="owner"><option value="">（未定）</option>${S.members.map((m) => `<option value="${esc(m.name)}" data-email="${esc(m.email)}"${m.name === v ? ' selected' : ''}>${esc(m.name)}（${esc(m.org || '')}）</option>`).join('')}</select>`;
 }
+// 締切を自分のカレンダーに入れる（No.70）。開いた画面で本人が保存する。社内のメモ・担当・状況は入れない
+const calLink = (c) => { const u = c.deadline && daysLeft(c.deadline) >= 0 ? calUrl({ title: `【締切】${c.title}`, day: c.deadline, lines: [c.org, c.url, '時刻と提出のしかたは、公募のページで確かめる'] }) : ''; return u ? `<a class="chip gcal" href="${esc(u)}" target="_blank" rel="noopener">カレンダーに入れる</a>` : ''; };
 function memberBlock(c) {
   if (!S.member) return '';
   const t = S.tracking[c.id] || {};
-  const bits = [t.owner_name ? `<span>担当：${esc(t.owner_name)}</span>` : '', c.deadline ? `<b>${esc(dlText(c.deadline))}</b>` : '', t.memo ? '<span>メモあり</span>' : ''].filter(Boolean);
+  const bits = [t.owner_name ? `<span>担当：${esc(t.owner_name)}</span>` : '', c.deadline ? `<b>${esc(dlText(c.deadline))}</b>${calLink(c)}` : '', t.memo ? '<span>メモあり</span>' : ''].filter(Boolean);
   if (!S.internal) return bits.length ? `<div class="track">${bits.join('')}</div>` : '';   // partner は担当・締切だけ（メモと編集は SBC だけ）
   return `${bits.length ? `<div class="track">${bits.join('')}</div>` : ''}
   <details class="edit" data-id="${esc(c.id)}"><summary>担当・締切・メモ・公募ページ</summary>
@@ -207,7 +210,7 @@ function soon() {
   $('#soonBox').hidden = !S.member;
   if (!S.member) return;
   const v = all().filter((c) => ['検討中', '応募予定'].includes(stOf(c)) && c.deadline && daysLeft(c.deadline) >= 0 && daysLeft(c.deadline) <= 30).sort((a, b) => daysLeft(a.deadline) - daysLeft(b.deadline));
-  $('#soon').innerHTML = v.length ? v.map((c) => `<div class="soonrow"><span><b>${esc(c.title)}</b><br><span class="note">${esc(pname(c.pref))}｜${esc(stOf(c))}｜担当：${esc(S.tracking[c.id]?.owner_name || '未定')}</span></span><span class="d">${esc(dlText(c.deadline))}</span></div>`).join('')
+  $('#soon').innerHTML = v.length ? v.map((c) => `<div class="soonrow"><span><b>${esc(c.title)}</b><br><span class="note">${esc(pname(c.pref))}｜${esc(stOf(c))}｜担当：${esc(S.tracking[c.id]?.owner_name || '未定')}</span></span><span class="d">${esc(dlText(c.deadline))} ${calLink(c)}</span></div>`).join('')
     : '<div class="empty">締切が30日以内の検討中・応募予定の案件はない。案件の「担当・締切・メモ」で締切日を入れると、ここと通知メールに出る。</div>';
 }
 function chips() {

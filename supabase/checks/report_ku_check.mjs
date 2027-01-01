@@ -1,4 +1,4 @@
-// 報告書（新しい型・最大22枚）の確かめ：node supabase/checks/report_ku_check.mjs（「NG」が1つでもあれば失敗）
+// 報告書（新しい型・最大23枚）の確かめ：node supabase/checks/report_ku_check.mjs（「NG」が1つでもあれば失敗）
 // 見本のデータ（dev-data/projects_sample.json・架空）から中身を作り、pptxgenjs があれば PowerPoint も作る
 import fs from 'fs';
 import { createRequire } from 'module';
@@ -48,7 +48,7 @@ ok(statusOf('下書き', []) === '下書き' && statusOf(undefined, []) === '下
 const p4 = m0.pages.find((p) => p.id === 'P4');
 ok(p4.name === '仮説と調査の方法（報告②）' && p4.methods.length === 4 && p4.methods[2].n === '12名＋聞き取り3件', 'P4 に調べ方ごとの だれに・何件・いつ（確認済みだけ）：' + p4.methods.map((m) => `${m.how} ${m.n}`).join('・'));
 ok(p5.small && /30名未満のため、傾向をみる参考値/.test(p5.src), '回答が30名未満なら「参考値」と出所に書く');
-ok(m0.appendix.analysis.length === 6 && m0.appendix.excluded.records === 1 && m0.appendix.excluded.obs === 2, 'A8 数字の出し方：6つの数字の出し方と、除いた記録（未確認の記録1件・値札2件）');
+ok(m0.appendix.analysis.length === 6 && m0.appendix.excluded.records === 2 && m0.appendix.excluded.obs === 4, 'A8 数字の出し方：6つの数字の出し方と、除いた記録（未確認の記録2件・値札4件）');
 // 足した3枚（No.152・154・155）
 const S1 = '調味料・食用油・ドレッシング・スパイス';
 const imp = [
