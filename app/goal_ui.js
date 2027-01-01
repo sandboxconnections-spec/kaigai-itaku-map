@@ -1,4 +1,5 @@
 // 成果（KGI・KPI）の画面：一覧のカード・目標を決める画面。数え方と判定は goal.js だけに書く
+import { typeName } from './mkt_types.js';
 import { esc } from './worldmap.js';
 import { LAYERS, KPIS, kpiOf, defaultsOf, KGI_HINT, DECIDE_HINT, reverse, cleanGoal, reached, goalLine } from './goal.js';
 import { hasContact } from './contacts.js';
@@ -50,7 +51,7 @@ export function openGoal({ p, name, type, goal, m, own, save }) {
   const free = () => f.kpis.filter((k) => !k.id); const cur = (id) => f.kpis.find((k) => k.id === id);
   const paint = () => {
     const opts = m.price_fit?.labels || [];
-    d.innerHTML = `<div class="dhead"><h2>成果の目標</h2><button type="button" class="btn" data-gx aria-label="閉じる">×</button></div><p><b>${esc(name)}</b>${type ? `　<span class="tag mkt">${esc(type)}</span>` : ''}</p>
+    d.innerHTML = `<div class="dhead"><h2>成果の目標</h2><button type="button" class="btn" data-gx aria-label="閉じる">×</button></div><p><b>${esc(name)}</b>${type ? `　<span class="tag mkt">${esc(typeName(type))}</span>` : ''}</p>
     <p class="note">目的と線を決めるのは SandBoxConnections と日本エージェンシー。学生は情報を集める。学生の画面に出るのは「この調査で決めること」の1文だけ。</p>
     <h3 class="dsec">1. 企業の目標（KGI）</h3>
     <div class="form"><div class="wide"><label class="f" for="gKgi">この調査のあと、企業がどうなっていたいか</label><input id="gKgi" maxlength="300" value="${esc(f.kgi || '')}" placeholder="${esc(KGI_HINT[type] || KGI_HINT[''])}"></div>
@@ -59,7 +60,7 @@ export function openGoal({ p, name, type, goal, m, own, save }) {
     <h3 class="dsec">2. この調査で決めること</h3>
     <label class="f" for="gDec">調査が終わったら、企業が何を決められるか（学生の画面にも出る）</label><input id="gDec" maxlength="300" value="${esc(f.decide || '')}" placeholder="${esc(DECIDE_HINT[type] || DECIDE_HINT[''])}">
     <h3 class="dsec">3. 見る数字（KPI）と線</h3>
-    <p class="note">${init ? `初めの数字は${type ? `「${esc(type)}」の` : ''}目安。業界の決まった数字ではないので、企業と相談して直す。` : ''}今の数字は、調査の記録・聞き取り票・値札の写真から自動で数える。「答え」の線は、調査の前に決める。</p>
+    <p class="note">${init ? `初めの数字は${type ? `「${esc(typeName(type))}」の` : ''}目安。業界の決まった数字ではないので、企業と相談して直す。` : ''}今の数字は、調査の記録・聞き取り票・値札の写真から自動で数える。「答え」の線は、調査の前に決める。</p>
     ${LAYERS.map((l) => `<fieldset class="gset"><legend>${l.name}<small>${esc(l.q)}</small></legend>${KPIS.filter((k) => k.layer === l.id).map((k) => { const c = cur(k.id);
       return `<div class="gpick" data-gid="${k.id}"><label><input type="checkbox"${c ? ' checked' : ''}> ${esc(k.label)}</label><span><input type="number" min="0"${k.max ? ` max="${k.max}"` : ''} step="any" value="${esc(c?.target ?? '')}" aria-label="${esc(k.label)}の目標"> ${esc(k.unit)}以上</span>
         ${k.opt ? `<label class="gopt">出したい価格に当たる選択肢<select><option value="">${opts.length ? '選ぶ' : '聞き取り票に価格の質問がまだない'}</option>${opts.map((o, i) => `<option value="${i + 1}"${+c?.opt === i + 1 ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select><small>選んだ所から下の選択肢を選んだ人を数える（安い順に並べておく）</small></label>` : ''}</div>`; }).join('')}
