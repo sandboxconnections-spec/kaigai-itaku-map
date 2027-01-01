@@ -674,6 +674,28 @@ for (const role of ["admin", "partner"]) {
   opened++; await page.context().close();
 }
 
+// ③-0 社内ツールを使った端末：パスワードの欄は、番号を入れてから出す（ブラウザが社内ツールのメールを入れないように・受付表 No.67）
+{
+  const page = await newPage({ width: 390, height: 844 });
+  page.here = "③-0 社内ツールを使った端末のログイン";
+  await page.goto(`${BASE}/student/index.html?demo`, { waitUntil: "networkidle" });
+  if (!(await page.locator("#lPw").count())) problems.push("③-0：学生の端末で、パスワードの欄がはじめから出ていない");
+  await page.evaluate(() => localStorage.setItem("itaku:staff", "1"));
+  await page.reload({ waitUntil: "networkidle" });
+  await settle(page, 600);
+  if (await page.locator("#lPw").count()) problems.push("③-0：番号を入れる前に、パスワードの欄が出ている");
+  await page.fill("#lNo", "a@example.invalid");
+  if (await page.locator("#lPw").count()) problems.push("③-0：メールアドレスで、パスワードの欄が出た");
+  await page.fill("#lNo", "");
+  await page.type("#lNo", "2400001");
+  if ((await page.inputValue("#lNo")) !== "2400001" || !(await page.locator("#lPw").isVisible())) problems.push("③-0：番号を入れても、パスワードの欄が出ない");
+  await page.fill("#lPw", "demo-only-pass");
+  await page.press("#lPw", "Enter");
+  await settle(page, 1200);
+  if (!(await page.locator("#p1, #tabbar").count())) problems.push("③-0：ログインできない");
+  await page.close();
+}
+
 // ③ 学生アプリ：見本の学生（ログイン番号 2400001）で入り、タブを全部開く
 {
   const page = await newPage({ width: 390, height: 844 });

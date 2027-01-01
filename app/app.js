@@ -563,8 +563,8 @@ async function start() {
     if (real) {
       const { createClient } = await sbjs;
       S.sb = createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
-      const { data, error } = await S.sb.auth.getSession(); if (!data?.session && isNetErr(error)) throw new Error(NET_MSG); S.user = data.session?.user || null;
-      S.sb.auth.onAuthStateChange((_ev, session) => { const u = session?.user || null; if ((u?.id || null) !== (S.user?.id || null)) { S.user = u; refreshPrivate().catch((err) => state(err.message)); } });
+      const { data, error } = await S.sb.auth.getSession(); if (!data?.session && isNetErr(error)) throw new Error(NET_MSG); S.user = data.session?.user || null; if (S.user) store.set('staff', 1);   // 調査アプリのログイン欄に、ここのメールを自動で入れさせないための印（中身は入れない・受付表 No.67）
+      S.sb.auth.onAuthStateChange((_ev, session) => { const u = session?.user || null; if ((u?.id || null) !== (S.user?.id || null)) { S.user = u; if (u) store.set('staff', 1); refreshPrivate().catch((err) => state(err.message)); } });
     } else {
       S.demo = true; $('#demo').hidden = false;
       if (DEMO_Q) $('#demo').textContent = `デモ版（${DEMO_ROLE === 'partner' ? '日本エージェンシー（partner）の見え方' : 'SandBoxConnections（admin）の見え方'}）。見本のデータだけで動き、本番のデータには触れません。操作した内容はこの端末にだけ残ります。`;
