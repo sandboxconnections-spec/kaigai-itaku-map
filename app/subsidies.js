@@ -2,6 +2,7 @@
 // 決まり：出典を書く・申請の前に公式で確かめる。AI が見つけたものは「確かめる前」と分かるように出す。選ぶのは人
 // 計算と組み立ての試験：supabase/checks/subsidies_ui_check.mjs
 import { esc } from './worldmap.js';
+import { calUrl } from './cal_link.js';
 
 export const THEMES = ['海外の展示会に出る', '海外で売る・輸出する', '越境EC', '商品をつくる・直す', '何社かで共同で取り組む'];
 const TOPICS = [['海外・輸出', /海外|輸出|外国|国際|グローバル|越境/], ['展示会', /展示会|見本市|商談/], ['越境EC', /越境|ＥＣ|EC|ネット通販/], ['商品・ブランドづくり', /ブランド|商品開発|新商品|新製品|開発/]];
@@ -54,6 +55,8 @@ const proofLine = (x) => { const p = x.proof || {}; if (x.source !== 'AI検索')
 const wd = (s) => '日月火水木金土'[new Date(`${s}T00:00:00Z`).getUTCDay()];
 const hasSheet = (x) => !!x.sheet && Object.keys(x.sheet).some((k) => k !== 'dropped');
 const link = (x, cls = 'btn') => (/^https?:\/\//.test(x.url || '') ? `<a class="${cls}" href="${esc(x.url)}" target="_blank" rel="noopener">${x.source === 'AI検索' ? '元のページを見る' : '公式の案内を見る'}</a>` : '');
+// 締切を自分のカレンダーに入れる（No.70）。公式の締切があるものだけ（AI が見つけた締切は、確かめるまで入れない）
+const calLink = (x, today) => { const u = x.end_on && x.end_on >= today && ['open', 'soon', 'yet'].includes(phase(x, today)) ? calUrl({ title: `【締切】${x.title}`, day: x.end_on, lines: [x.org, x.url, '時刻と申請のしかたは、公式の案内で確かめる'] }) : ''; return u ? `<a class="btn ghost" href="${esc(u)}" target="_blank" rel="noopener">締切をカレンダーに入れる</a>` : ''; };
 /** カード：いちばん上に締切と地域、まん中に大きな金額、下に3つの箱（締切・補助率・受付の方法か対象） */
 export function card(x, today, { canMark = true, canAsk = true, busy = false, fresh = false } = {}) {
   const p = phase(x, today), h = x.sheet || {}; const rate = known(x.rate) || known(h.tiers?.[0]?.rate); const who = known(x.employees), moved = movedTo(x); const left = p === 'old' ? (moved ? '別の制度に変わった' : '1年以上前に終わった') : p === 'closed' ? nextHead(x, today) : p === 'yet' ? '受付はこれから' : p === 'unknown' ? '締切は公式で確かめる' : dayNo(x.end_on) === dayNo(today) ? '今日が締切' : `締切まで あと${dayNo(x.end_on) - dayNo(today)}日`;
@@ -64,7 +67,7 @@ export function card(x, today, { canMark = true, canAsk = true, busy = false, fr
     <div class="sbb"><h4>${esc(x.title)}</h4>${moved ? `<p class="sbo">いまは「${esc(moved)}」に変わっている。この内容では申し込めない。<a href="${esc(seek(x))}" target="_blank" rel="noopener">新しい制度を探す</a></p>` : ""}${h.catch || x.purpose ? `<p class="sbs">${em(h.catch || x.purpose)}</p>` : ''}<p class="sbm">${max}</p>
     <dl class="sb3"><div><dt>${viewOf(p) === 'next' ? '前回の受付' : '受付の締切'}</dt><dd>${end}</dd></div><div><dt>補助率</dt><dd>${em(rate || '要確認')}</dd></div><div><dt>${third[0]}</dt><dd>${em(third[1])}</dd></div></dl>
     <p class="sbs">${x.state === '候補' ? '<span class="tag fit3">候補</span> ' : ''}${fresh ? '<span class="tag">今回見つけた</span> ' : ''}<span class="tag">${x.source === 'AI検索' ? 'AI が見つけた・要確認' : 'Jグランツ'}</span> ${esc(x.org)}</p>${proofLine(x)}
-    <div class="row">${hasSheet(x) ? '<button type="button" class="btn primary" data-sbopen>1枚で見る</button>' : canAsk && p !== 'old' ? `<button type="button" class="btn" data-sbsheet${busy ? ' disabled' : ''}>${busy ? 'まとめている…' : 'AI で1枚にまとめる'}</button>` : ''}${link(x)}
+    <div class="row">${hasSheet(x) ? '<button type="button" class="btn primary" data-sbopen>1枚で見る</button>' : canAsk && p !== 'old' ? `<button type="button" class="btn" data-sbsheet${busy ? ' disabled' : ''}>${busy ? 'まとめている…' : 'AI で1枚にまとめる'}</button>` : ''}${link(x)}${calLink(x, today)}
     ${canMark ? (x.state === '未確認' ? '<button type="button" class="btn ghost" data-sbs="候補">候補にする</button><button type="button" class="btn ghost" data-sbs="対象外">対象外</button>' : `<button type="button" class="btn ghost" data-sbs="未確認">${x.state === '候補' ? '候補から外す' : '一覧にもどす'}</button>`) : ''}</div></div></li>`;
 }
 /** 1枚のまとめ：国の予算資料と同じ並び（左＝目的・概要、右＝しくみ・上限と補助率・期間）。画面と A4 横の紙で同じもの */

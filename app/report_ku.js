@@ -3,6 +3,7 @@
 // 決まり（設計書7章）：確認済みの記録だけを使う／学生の名前・相手の氏名・写真の URL は入れない／数字のあるページには母数と出所
 import { chartOf, optLabelJa, summarize } from './survey_core.js';
 import { buyersOf, evidenceOf, overviewOf } from './report_evidence.js';
+import { decisionOf, plan90 } from './report_decide.js';
 
 export const PAGES = [
   { id: 'P1', name: '表紙', auto: true },
@@ -19,6 +20,7 @@ export const PAGES = [
 export const APPENDIX = ['A1 調査の全体の日程', 'A2 仮説3案の比較', 'A3 調査計画', 'A4 質問票と回答者', 'A5 店ごとの声', 'A6 取り扱う条件', 'A7 営業資料の構成', 'A8 数字の出し方（分析の方法）'];
 // 回答がこの数より少ないときは、数字を「参考値」と書く（傾向をみるための数字で、全体を代表しない）
 export const SMALL_N = 30;
+export const MAX_STEPS = 9; // 90日の計画の表に入る数
 export const MARKS = ['◯', '△', '×'];
 
 // 質問の文を、グラフの項目名に短くする（「味はどうですか？」→「味」）
@@ -130,9 +132,9 @@ export function buildReport({ project, records = [], obs = [], plan = [], survey
     src: srcOf('小売店との打ち合わせ', meets.map(dayOf), meets.length || null), ok: meets.length > 0,
   };
 
-  // P10 次のステップ：打ち合わせの「次の一歩」と、人が足した確認事項
-  const steps = [...meets.filter((m) => m.next_step?.what).map((m) => ({ who: m.next_step.who || '', what: m.next_step.what, due: m.next_step.due || '' })), ...(c.todo || []).filter((t) => (t.what || '').trim())].sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
-  pages.P10 = { steps: steps.slice(0, 8), ok: steps.length > 0 };
+  // P10 次のステップ：打ち合わせの「次の一歩」と、人が足した確認事項。報告の日から90日の計画にする（費用は運営が入れたものだけ）
+  const steps = [...meets.filter((m) => m.next_step?.what).map((m) => ({ who: m.next_step.who || '', what: m.next_step.what, due: m.next_step.due || '', cost: (c.costs || {})[m.id] ?? '', from: m.id })), ...(c.todo || []).filter((t) => (t.what || '').trim())].sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
+  pages.P10 = { steps: steps.slice(0, MAX_STEPS), more: Math.max(0, steps.length - MAX_STEPS), plan: plan90(steps.slice(0, MAX_STEPS), /^\d{4}-\d{2}-\d{2}$/.test(c.start || '') ? c.start : today), ok: steps.length > 0 };
 
   // P2 サマリー：5つの数字
   const venuesHigh = new Set(meets.filter((m) => m.interest === '高').map((m) => m.venue_type).filter(Boolean)).size;
@@ -174,6 +176,7 @@ export function buildReport({ project, records = [], obs = [], plan = [], survey
   };
   // 足した3枚：調査の概要（サマリーの次）・取引先の候補（小売店の声の次）・A9 証拠の一覧
   const extra = {
+    decision: decisionOf(c.decide),
     overview: overviewOf({ project, recs, fobs, resp, small: SMALL_N, span: span([...recs.map(dayOf), ...fobs.map(dayOf), ...resp.map((r) => r.created_at?.slice(0, 10))]), buy: pages.P5.buy, price: pages.P5.price, median: pages.P8.median, currency: cur }),
     buyers: { ...buyersOf({ project, importers, picks: c.buyers || [], conds }), conclusion: (pg('BY').conclusion || '').trim() },
     evidence: evidenceOf({ recs, resp, small: SMALL_N, photos: photoUses.filter((u) => u.project_id === project.id && u.use_report && u.no_faces && u.store_ok).map((u) => ({ path: u.photo_path, caption: u.caption || '' })) }),

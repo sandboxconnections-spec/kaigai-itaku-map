@@ -2,6 +2,7 @@
 // 指示書 v1.1 段階3：S-2 ログイン番号の発行・初期化／C-1 毎朝の活動報告（録音は運営だけが聞ける）／C-2 帰国日と締切・遅れ／C-3 調査課題の確認／C-4 出張申請の承認・差し戻し／C-6 学習キット／C-7 学生の記録（録音・写真・位置の地図）
 import { stName } from './st_words.js';
 import { typeOf } from './mkt_types.js';
+import { alertMap } from './record_alerts.js';
 import { esc } from './worldmap.js';
 import { mountNotices } from './notices_admin.js';
 import { mountExpenses } from './expenses_admin.js';
@@ -529,6 +530,8 @@ function detailHtml(D, who) {
   // 課題名（どの課題に付いた記録か）。資料・見本の写真は findings の先頭の印で分かる
   const taskName = (key) => { const t = D.tasks.find((x) => x.task_key === key); return t ? `${t.kind}${t.target ? `（${t.target}）` : ''}` : ''; };
   const MARK = '【資料・見本の写真】';
+  // 「要確認」の印（No.195）：この学生の記録の中で、書きまちがい・二重かもしれないもの
+  const al = alertMap({ records: D.records, obs: D.photos, today: new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10) }); const alP = (id) => (al.has(id) ? `<p class="qal"><b>要確認</b>${esc(al.get(id).map((x) => `${x.label}（${x.how}）`).join('／'))}</p>` : '');
   const items = [...D.records.map((r) => ({ t: 'r', at: r.created_at, r, p: pv('research_records', r.id) })), ...D.photos.map((o) => ({ t: 'o', at: o.created_at || o.captured_at, o, p: pv('field_observations', o.id) }))].sort((a, b) => (b.at || '').localeCompare(a.at || ''));
   const days = [...new Set(D.priv.filter((p) => p.lat != null).map((p) => p.local_date))].sort().reverse();
   if (!ST.mapDay || !days.includes(ST.mapDay)) ST.mapDay = days[0] || '';
@@ -542,13 +545,13 @@ function detailHtml(D, who) {
    <h3>記録（${items.length}件）</h3>
    ${items.length ? items.map((x) => x.t === 'r' ? `<article class="case rec" data-recid="${esc(x.r.id)}">
       <div class="org"><span class="tag ${x.r.status === '確認済み' ? 'ok' : x.r.status === '差し戻し' ? 'ng' : ''}">${esc(stName(x.r.status))}</span> <b>${esc(x.r.kind)}${String(x.r.findings || '').startsWith(MARK) ? '・資料・見本の写真' : ''}</b>｜${esc(fmtTime(x.at))}${taskName(x.r.plan_item_id) ? `｜課題：${esc(taskName(x.r.plan_item_id))}` : ''}${x.r.respondent ? `｜相手：${esc(x.r.respondent)}` : ''} ${loc(x.p)}</div>
-      ${x.r.quotes ? `<p class="subbody"><span class="note">発言：</span>${esc(x.r.quotes)}</p>` : ''}${String(x.r.findings || '').replace(MARK, '').trim() ? `<p class="subbody">${esc(String(x.r.findings).replace(MARK, '').trim())}</p>` : ''}
+      ${x.r.quotes ? `<p class="subbody"><span class="note">発言：</span>${esc(x.r.quotes)}</p>` : ''}${String(x.r.findings || '').replace(MARK, '').trim() ? `<p class="subbody">${esc(String(x.r.findings).replace(MARK, '').trim())}</p>` : ''}${alP(x.r.id)}
       ${x.p?.audio_path ? `<div class="repplay"><button type="button" class="btn sm" data-aud="${esc(x.p.audio_path)}">録音を聞く</button></div>` : ''}
       ${x.p?.photo_paths?.length ? `<div class="photos"><button type="button" class="btn sm" data-pho="${esc(x.p.photo_paths.join('|'))}">写真を見る（${x.p.photo_paths.length}枚）</button></div>` : ''}
       <div class="row"><select class="rSt" aria-label="確認の状況">${REVIEW.map((v) => `<option value=\"${v}\"${v === x.r.status ? ' selected' : ''}>${stName(v)}</option>`).join('')}</select><input class="rNote" value="${esc(x.r.review_note || '')}" maxlength="1000" placeholder="再提出を依頼する理由（依頼するときは必須）" aria-label="再提出を依頼する理由"><button type="button" class="btn sm" data-rsave>保存</button></div>
      </article>` : `<article class="case rec" data-obsid="${esc(x.o.id)}">
       <div class="org"><span class="tag ${(x.o.review_status || '未確認') === '確認済み' ? 'ok' : x.o.review_status === '差し戻し' ? 'ng' : ''}">${esc(stName(x.o.review_status || '未確認'))}</span> <b>現地の写真</b>｜${esc(fmtTime(x.at))}${taskName(x.o.plan_item_id) ? `｜課題：${esc(taskName(x.o.plan_item_id))}` : ''} ${loc(x.p)}</div>
-      <p class="subbody">${esc([x.o.product_name, x.o.brand, x.o.price != null ? `${x.o.price} ${x.o.currency || ''}` : '', x.o.importer_name ? `輸入者：${x.o.importer_name}` : '', x.o.note].filter(Boolean).join('｜') || '（読み取りなし）')}</p>
+      <p class="subbody">${esc([x.o.product_name, x.o.brand, x.o.price != null ? `${x.o.price} ${x.o.currency || ''}` : '', x.o.importer_name ? `輸入者：${x.o.importer_name}` : '', x.o.note].filter(Boolean).join('｜') || '（読み取りなし）')}</p>${alP(x.o.id)}
       ${x.p?.photo_paths?.length ? `<div class="photos"><button type="button" class="btn sm" data-pho="${esc(x.p.photo_paths.join('|'))}">写真を見る（${x.p.photo_paths.length}枚）</button></div>` : ''}
       ${ST.photoReview === false ? '' : `<div class="row"><select class="pSt" aria-label="確認の状況">${REVIEW.map((v) => `<option value=\"${v}\"${v === (x.o.review_status || '未確認') ? ' selected' : ''}>${stName(v)}</option>`).join('')}</select><input class="pNote" value="${esc(x.o.review_note || '')}" maxlength="1000" placeholder="再提出を依頼する理由（依頼するときは必須）" aria-label="再提出を依頼する理由"><button type="button" class="btn sm" data-psave>保存</button></div>`}
      </article>`).join('') : '<p class="empty">まだ記録は無い。</p>'}

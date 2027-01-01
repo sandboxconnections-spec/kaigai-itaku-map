@@ -6,6 +6,7 @@
 // - P4 を「仮説と調査の方法」にし、調べ方ごとに だれに・どこで・目標・実績・時期・確かめたこと を1つの表に
 // - Appendix A8「数字の出し方」：割合・中央値・平均の出し方、除いた記録の数、回答が少ないときの読み方
 import { makeKit, palette } from './pptx_kit.js';
+import { PICKS, manText, mdJ } from './report_decide.js';
 
 const W = 13.333, MX = 0.6, CW = W - 2 * MX, FONT = 'Yu Gothic';
 const RED = 'C00000';
@@ -69,6 +70,18 @@ export function renderReport(PptxGen, model, { draftMark = true, images = {} } =
     T(s, [`最終報告｜${p.date.slice(0, 4)}年${Number(p.date.slice(5, 7))}月${Number(p.date.slice(8, 10))}日`, '発表：金沢大学 2×2海外調査プログラムの学生チーム', '事務局：まるごと海外事業部（合同会社SandBoxConnections）'], { x: 1.0, y: 4.95, w: 11, h: 1.1, size: 12, color: C.sub, gap: 4 });
     draftTag(s);
     s.addNotes('表紙。学生が企業様に発表する資料。各ページのノートに話す要点を書く。');
+  }
+  // 結論の1枚（No.151）：進める・条件つき・見送るのどれか → 理由3つ → 条件と次の一手。運営が選ぶまで出ない
+  if (model.decision?.ok) {
+    const d = model.decision; const s = head({ name: '結論（ご提案）', conclusion: d.pick.lead, points: [] }, { src: '（注）調査で分かったことからのご提案。最後に決めるのは貴社。数字の根拠は、このあとの各ページと Appendix', notes: '最初に結論を言う。理由は3つだけ。くわしい数字は次のページから。' });
+    const y = s.y0; const pw = (CW - 0.4) / 3;
+    PICKS.forEach((k, i) => { const on = k.id === d.pick.id; rect(s, MX + i * (pw + 0.2), y, pw, 0.72, on ? C.main : C.gray); T(s, on ? `✓ ${k.name}` : k.name, { x: MX + i * (pw + 0.2), y, w: pw, h: 0.72, size: on ? 20 : 14, bold: on, color: on ? C.onMain : C.sub, align: 'center', valign: 'middle' }); });
+    label(s, 'そう考える理由', MX, y + 0.92, 6);
+    const n = d.reasons.length, cw = (CW - 0.25 * (n - 1)) / n, yr = y + 1.26, hr = 1.45;
+    d.reasons.forEach((r, i) => { const x = MX + i * (cw + 0.25); rect(s, x, yr, cw, hr, C.soft); T(s, String(i + 1), { x: x + 0.18, y: yr, w: 0.5, h: hr, size: 30, bold: true, color: C.main, valign: 'middle' }); T(s, r, { x: x + 0.75, y: yr, w: cw - 0.95, h: hr, size: 13.5, valign: 'middle' }); });
+    const two = [d.cond && { t: d.pick.id === 'stop' ? '見直すときの条件' : '進めるための条件', b: d.cond, c: C.mark }, d.next && { t: '次の一手', b: d.next, c: C.hi }].filter(Boolean);
+    const yb = yr + hr + 0.25, hb = 6.28 - yb, bw = (CW - 0.25 * (two.length - 1)) / (two.length || 1);
+    two.forEach((k, i) => { const x = MX + i * (bw + 0.25); rect(s, x, yb, bw, hb, 'FFFFFF'); s.addShape(pres.shapes.RECTANGLE, { x, y: yb, w: bw, h: hb, fill: { type: 'none' }, line: { color: C.line, width: 0.75 } }); rect(s, x, yb, 0.07, hb, k.c); T(s, [`{{${k.t}}}`, k.b], { x: x + 0.28, y: yb, w: bw - 0.48, h: hb, size: 14, gap: 4, valign: 'middle' }); });
   }
   // P2 サマリー：5つの段の流れと、段ごとの数字1つ。下に結論と条件
   { const p = P.P2; const s = head(p, { lead: ['5つの段で確かめた結果を、段ごとの数字1つで示す（くわしくは各ページ）'], notes: '結論を1枚で。左から右へ読むと話がつながるようにする。' });
@@ -209,10 +222,17 @@ export function renderReport(PptxGen, model, { draftMark = true, images = {} } =
     }
   }
   // P10 次のステップ
-  { const p = P.P10; const s = head(p, { notes: '報告⑤。次の一歩（だれが・何を・いつまで）。' });
+  { const p = P.P10; const s = head(p, { src: p.ok ? '（注）費用は目安。発注の前に見積もりを取る。日程は、貴社と相手先の都合で変わる' : '', notes: '報告⑤。90日で何をするか（だれが・何を・いつまで・いくら）。' });
     const y = s.y0;
     if (!p.ok) empty(s, p.need, y, 6.3 - y);
-    else table(s, [['いつまで', '何を', 'だれが'], ...p.steps.map((x) => [x.due ? `${Number(x.due.slice(5, 7))}/${Number(x.due.slice(8, 10))}` : '—', x.what, x.who || '—'])], { x: MX, y, w: CW, colW: [1.6, CW - 4.0, 2.4], rowH: 0.55, firstBold: true });
+    else { // 90日の計画（No.156）：30日ごとの3つの帯と、動きの表。費用は分かっているものだけ
+      const pl = p.plan;
+      chevrons(s, pl.phases.map((h) => `${h.name}（${mdJ(h.from)}〜${mdJ(h.to)}）`), { x: MX, y, w: CW, h: 0.5, size: 12, numbered: false });
+      const n = pl.rows.length, yt = y + 0.68, yn = 5.86, rowH = Math.min(0.5, (yn - 0.12 - yt) / (n + 1)); let prev = '';
+      table(s, [['時期', '何を', 'だれが', 'いつまで', '費用の目安'], ...pl.rows.map((r) => { const w = r.when === prev ? '' : r.when; prev = r.when; return [w, r.what, r.who || '—', r.due ? `${mdJ(r.due)}${r.late ? '（すぐに）' : ''}` : '決める', r.cost != null ? manText(r.cost) : '見積もり']; })], { x: MX, y: yt, w: CW, colW: [1.5, CW - 7.4, 2.5, 1.7, 1.7], rowH, size: n > 7 ? 10.5 : 11.5, firstBold: true, align: ['l', 'l', 'l', 'l', 'r'] });
+      rect(s, MX, yn, CW, 0.46, C.soft); rect(s, MX, yn, 0.07, 0.46, C.mark);
+      T(s, `**費用の目安の合計**　${pl.total ? `${manText(pl.total)}（税別）` : 'まだ出していない'}${pl.open ? `　／　見積もりを取るもの ${pl.open}件` : ''}${p.more ? `　／　このほかの動き ${p.more}件` : ''}`, { x: MX + 0.3, y: yn, w: CW - 0.5, h: 0.46, size: 12, valign: 'middle' });
+    }
   }
   // Appendix の扉
   { const s = pres.addSlide(); page += 1; s.background = { color: 'FFFFFF' };
