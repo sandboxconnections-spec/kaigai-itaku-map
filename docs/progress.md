@@ -1390,3 +1390,6 @@ partner: 卸値を足す = 断られた（row-level security）
 - 本番に出す順：`checks/v59_prod_status.sql` → `v59_bid_and_importers.sql` → `checks/v59_prod_status.sql` → Edge Function → main に入れる
 - 確かめ：`v59_check.sql`・`importer_found_check.mjs` 15本・`tender_check.mjs` 14本・`track_record_check.mjs` 12本・`ocr_tender_check.ts` 15項目・`ocr_survey_check.ts`・`smoke.mjs`（203画面）・`slow_net.mjs`・`offline_report.mjs`・`mfa_ui.mjs`。本物の AI に公募要領を読ませるのは、本番に入れてから1回確かめる
 - `api_keys_check.ts` を今の作りに合わせた（お知らせは、毎時の自動の実行だけが秘密キーで呼ぶ。v43 から）
+- 自動の見張り3つ（`crawl.mjs`・`check_links.mjs`・`fair_status.mjs`）が、相手のサイトの robots.txt を守るようにした（`scripts/robots.mjs`）。サイトごとに1回だけ読み、断られた所・確かめられない所は、その日は開かない。確かめ：`robots_check.mjs` 7本
+- 成果を聞く文（`resultAsk`）は、何年前の調査でも使えるように、納品からの月数を書かない。聞くものは、入れる欄（商談・見本・見積もり・成約・取引額・書いてよいか）と同じ
+- スマホ：公募の1枚は画面いっぱいに開く。選んだ切り替えは、見える所まで自動で送る（`smoke.mjs` が見る）
