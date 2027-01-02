@@ -8,7 +8,7 @@ export function addMonths(iso, n) { const [y, m, d] = iso.split('-').map(Number)
 /** 納品した日：STEP5 の報告日 → 終了日。入っていなければ ''（日が分からないものは知らせない） */
 export const deliveredOn = (steps) => { const s = (steps || []).find((x) => x.step === 5) || {}; return s.report_date || s.end_date || ''; };
 /** その後（展開・商談・取引・メモ）が、どれか1つでも入っているか */
-export const hasAfter = (p) => !empty(p.outcome_next) || !empty(p.outcome_meetings) || !empty(p.outcome_trade_man) || !empty(p.outcome_note);
+export const hasAfter = (p) => !empty(p.outcome_next) || !empty(p.outcome_meetings) || !empty(p.outcome_samples) || !empty(p.outcome_quotes) || !empty(p.outcome_deals) || !empty(p.outcome_trade_man) || !empty(p.outcome_note);
 /** その後を聞く時期か。{ on（納品した日）, due（3か月後） } か null */
 export function afterDue(p, steps, today) {
   if (p.stage !== '納品完了' || hasAfter(p)) return null; const on = deliveredOn(steps); if (!on) return null;
@@ -24,6 +24,17 @@ export const afterAsk = (p) => `${p.fiscal_year ? `${p.fiscal_year}年度の` : 
 4. 次に調べたいこと、困っていることはありますか（別の国・商品でもかまいません）。
 
 まだ動きが無い場合も、その理由を伺えますと、次のご提案に生かせます。`;
+/** 「成果をまとめて入れる」から聞く文。何年前の調査でも使うので、納品からの月数は書かない。聞くものは、入れる欄と同じにする */
+export const resultAsk = (p) => `${p.fiscal_year ? `${p.fiscal_year}年度の` : ''}${p.country || '海外'}での調査${p.product_name ? `（${p.product_name}）` : ''}では、大変お世話になりました。
+その後のご様子を、分かる範囲でお聞かせいただけますでしょうか。次のご提案と、支援の実績の整理に使わせていただきます。
+
+1. 現地の企業との商談は、何件ありましたか（無かった場合は「なし」で結構です）。
+2. 見本を送った件数、見積もりを出した件数、成約した件数を、それぞれお教えください。
+3. お取引が始まっている場合は、差し支えなければ、おおよその金額をお教えください。
+4. 自治体への提案書などに、支援の実績として書いてもよいでしょうか。「社名も書いてよい」「数字だけなら書いてよい」「書かないでほしい」のどれかをお選びください。
+5. 次に調べたいこと、困っていることがありましたら、お書きください。
+
+分からないところは、空のままで結構です。`;
 /** 年度ごとの継続：その年度に調査をした企業のうち、次の年度も調査をした企業。新しい年度が先。fy は今の年度 */
 export function repeatRates(projects, companies, fy, ran) {
   const gs = groupByCompany(projects.filter((p) => p.fiscal_year && ran(p)), companies).map((g) => ({ name: g.name, years: new Set(g.surveys.map((p) => +p.fiscal_year)) }));

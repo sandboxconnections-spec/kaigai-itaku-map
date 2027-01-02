@@ -1,6 +1,7 @@
 // 海外インポーター：ジェトロの参加バイヤー一覧＋自社で追加した企業を、品目・国・業種で探す。社内メモもここで残す
 import { esc, loadWorld, drawWorld, wirePins } from './worldmap.js';
 import { CATS, CAT_WORDS as MAP } from './buyer_match.js';
+import { foundHtml, groups, seenOf, toImporter, waiting } from './importer_found.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 
@@ -18,7 +19,7 @@ const EN_COUNTRY = { タイ: 'Thailand', シンガポール: 'Singapore', マレ
   オーストラリア: 'Australia', ブラジル: 'Brazil', メキシコ: 'Mexico' };
 const REGION_EN = { ASEAN: 'Southeast Asia', 南アジア: 'India', 東アジア: 'Asia', オセアニア: 'Australia', '中東・アフリカ': 'Middle East', 欧州: 'Europe', 北米: 'USA', 中南米: 'Latin America', 中央アジア: 'Central Asia' };
 
-const I = { list: [], tracking: {}, ctx: null, read: false, only: '', pend: '', q: '', cat: '', region: 'すべて', type: 'すべて', st: 'すべて', field: 'すべて', sel: null, wired: false, loaded: false };
+const I = { list: [], tracking: {}, ctx: null, read: false, only: '', pend: '', q: '', cat: '', region: 'すべて', type: 'すべて', st: 'すべて', field: 'すべて', sel: null, wired: false, loaded: false, obs: [], skips: [], seen: new Map(), fv: 'wait', fbusy: '', fmsg: '', fmax: 3 };
 
 function wanted() {
   const cats = new Set(I.cat ? [I.cat] : []); const words = [];
@@ -64,6 +65,7 @@ function cards(list) {
       <h4>${esc(m.name)}</h4>
       <div class="tags">${m.interests.map((c, i) => `<span class="tag${w.cats.has(c) ? ' fit3' : ''}">${i + 1}. ${esc(c)}</span>`).join('')}</div>
       ${m.detail ? `<p>具体的な関心：${esc(m.detail)}</p>` : ''}
+      ${I.seen.get(m.id) ? `<p class="why">${esc(I.seen.get(m.id).text)}</p>` : ''}
       ${x.why.length && w.any ? `<p class="why">合う理由：${x.why.map((s) => `<b>${esc(s)}</b>`).join('・')}</p>` : ''}
       <p class="ftags">出典：${/^https:\/\//.test(m.source_url) ? `<a href="${esc(m.source_url)}" target="_blank" rel="noopener">${esc(m.source || '')}</a>` : esc(m.source || '社内で追加')}</p>
       <div class="row">${/^https?:\/\//.test(m.url) ? `<a href="${esc(m.url)}" target="_blank" rel="noopener">ウェブサイト</a>` : '<span class="note">ウェブサイトの記載なし</span>'}
@@ -103,7 +105,42 @@ function drawMap(list) {
 }
 
 function chipsHtml(items, attr, cur) { return items.map((v) => `<button class="chip" data-${attr}="${esc(v)}" aria-pressed="${cur === v}">${esc(v)}</button>`).join(''); }
+const found = () => groups(I.obs, I.list, I.skips);
+/** ホームの「対応がいること」に出す数：確かめる待ちの輸入者 */
+export async function foundCount(ctx) { I.ctx = ctx; if (!I.read) { await load(); I.read = true; } return waiting(found()).length; }
+async function linkObs(ids, id) {
+  for (let i = 0; i < ids.length; i += 50) {
+    const part = ids.slice(i, i + 50);
+    if (I.ctx.demo) lsSet('links', { ...ls('links', {}), ...Object.fromEntries(part.map((o) => [o, id])) });
+    else { const { data, error } = await I.ctx.sb.from('field_observations').update({ importer_id: id, updated_at: new Date().toISOString() }).in('id', part).select('id'); if (error) throw error; if (data.length !== part.length) throw new Error('一部の写真をつなげなかった。画面を読み込みなおす'); }
+    for (const o of I.obs) if (part.includes(o.id)) o.importer_id = id;
+  }
+}
+/** 棚で見つけた会社を決める：名簿に入れる・名簿の会社につなぐ・対象外・戻す */
+async function decideFound(key, act, id) {
+  const g = found().find((x) => x.key === key); if (!g || I.fbusy) return; I.fbusy = key; I.fmsg = '保存中…'; paintFound();
+  try {
+    if (act === 'add') {
+      let row = toImporter(g, I.list);
+      if (I.ctx.demo) { row = { id: 'u' + Date.now().toString(36), lat: null, lng: null, ...row }; lsSet('added', [...ls('added', []), row]); }
+      else { const { data, error } = await I.ctx.sb.from('importers').insert({ ...row, created_by: I.ctx.email() }).select().single(); if (error) throw error; row = { ...data, buyer_types: data.buyer_types || [], interests: data.interests || [] }; }
+      I.list.push(row); await linkObs(g.open, row.id); await saveTracking(row.id, { status: '候補' }); I.fmsg = `「${g.name}」を名簿に入れた（状況は「候補」）。`;
+    } else if (act === 'link') { await linkObs(g.open, id); I.fmsg = `「${g.name}」の写真を、名簿の会社につないだ。`; }
+    else if (act === 'skip') {
+      const rows = g.keys.map((k) => ({ key: k.slice(0, 200), name: g.name.slice(0, 200) }));
+      if (I.ctx.demo) lsSet('skips', [...I.skips, ...rows]); else { const { error } = await I.ctx.sb.from('importer_skips').upsert(rows, { onConflict: 'key', ignoreDuplicates: true }); if (error) throw error; }
+      I.skips = [...I.skips, ...rows]; I.fmsg = `「${g.name}」を対象外にした。「対象外」から戻せる。`;
+    } else if (act === 'back') {
+      if (!I.ctx.demo) { const { error } = await I.ctx.sb.from('importer_skips').delete().in('key', g.keys); if (error) throw error; }
+      I.skips = I.skips.filter((s) => !g.keys.includes(s.key)); if (I.ctx.demo) lsSet('skips', I.skips); I.fmsg = `「${g.name}」を、確かめる待ちに戻した。`;
+    }
+  } catch (err) { I.fmsg = '保存できなかった：' + (err.message || ''); }
+  I.fbusy = ''; render();
+}
+function paintFound() { $('#iFound').innerHTML = foundHtml(found(), { view: I.fv, can: I.ctx.internal(), busy: I.fbusy, msg: I.fmsg, max: I.fmax }); }
+
 function render() {
+  I.seen = seenOf(I.obs); paintFound();
   const list = scoreAll(); const w = wanted();
   $('#iRegions').innerHTML = chipsHtml(REGIONS, 'ireg', I.region);
   $('#iTypes').innerHTML = chipsHtml(TYPES, 'itype', I.type);
@@ -120,12 +157,23 @@ function render() {
 async function load() {
   if (I.ctx.demo) {
     const d = await fetch('data/importers.json').then((r) => r.json());
-    I.list = [...d.importers, ...ls('added', [])]; I.tracking = ls('tracking', {}); return;
+    I.list = [...d.importers, ...ls('added', [])]; I.tracking = ls('tracking', {});
+    const c = await fetch('data/companies_sample.json').then((r) => r.json()).catch(() => ({})); const link = ls('links', {});
+    I.obs = (c.observations || []).map((o) => ({ ...o, reg: o.raw?.label_reg_no || '', importer_id: link[o.id] || o.importer_id || null })); I.skips = ls('skips', []); return;
   }
+  const fnd = loadFound(); fnd.catch(() => {});   // 名簿を待たずに始める（ホームも使うので、順番に待つと遅くなる）
   const [a, b] = await Promise.all([I.ctx.sb.from('importers').select('*').order('country'), I.ctx.sb.from('importer_tracking').select('*')]);
   if (a.error) throw a.error; if (b.error) throw b.error;
   I.list = a.data.map((r) => ({ ...r, buyer_types: r.buyer_types || [], interests: r.interests || [] }));
   I.tracking = Object.fromEntries(b.data.map((r) => [r.importer_id, r]));
+  await fnd;
+}
+// 棚で見つけた輸入者（v59）：ラベルに輸入者の名前がある記録だけを読む。1回に1000行までなので、分けて読む
+const OBS = 'id,importer_name,importer_address,importer_country,manufacturer_name,country,city,store,product_name,brand,captured_at,importer_id,status,review_status,reg:raw->>label_reg_no';
+async function loadFound() {
+  const sb = I.ctx.sb, out = [];
+  const obs = async () => { for (let from = 0; from < 10000; from += 1000) { const { data, error } = await sb.from('field_observations').select(OBS).neq('importer_name', '').order('id').range(from, from + 999); if (error) throw error; out.push(...data); if (data.length < 1000) break; } };
+  const [, k] = await Promise.all([obs(), sb.from('importer_skips').select('key,name')]); I.obs = out; I.skips = k.error ? [] : k.data;
 }
 const ls = (k, d) => { try { return JSON.parse(localStorage.getItem('imp:' + k)) ?? d; } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem('imp:' + k, JSON.stringify(v)); } catch { /* 保存できない */ } };
@@ -178,6 +226,10 @@ export async function show(ctx) {
     $('#viewImporters').addEventListener('click', (e) => { if (e.target.closest('[data-ireg],[data-itype],[data-ist2],[data-ifield],[data-iex],#iForm button')) I.only = ''; }, true);
     $('#viewImporters').addEventListener('click', async (e) => {
       if (e.target.closest('[data-ionly]')) { I.only = ''; render(); return; }
+      const fv = e.target.closest('[data-ifv]'); if (fv) { I.fv = fv.dataset.ifv; I.fmsg = ''; I.fmax = 3; paintFound(); return; }
+      if (e.target.closest('[data-ifmore]')) { I.fmax += 20; paintFound(); return; }
+      const fc = e.target.closest('[data-if]'); const fb = fc && e.target.closest('[data-ifadd],[data-iflink],[data-ifskip],[data-ifback]');
+      if (fb) { const d = fb.dataset; await decideFound(fc.dataset.if, 'ifadd' in d ? 'add' : 'iflink' in d ? 'link' : 'ifskip' in d ? 'skip' : 'back', d.iflink); return; }
       const r = e.target.closest('[data-ireg]'); if (r) { I.region = r.dataset.ireg; I.sel = null; render(); return; }
       const ty = e.target.closest('[data-itype]'); if (ty) { I.type = ty.dataset.itype; render(); return; }
       const s2 = e.target.closest('[data-ist2]'); if (s2) { I.st = s2.dataset.ist2; render(); return; }

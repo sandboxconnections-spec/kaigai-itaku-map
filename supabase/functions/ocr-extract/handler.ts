@@ -10,7 +10,7 @@
 //      { mode: "field_survey", images: [{ image_base64, media_type }, …], country_hint }
 //      返す：docs/passage_field_survey_spec.md の 4章の形
 //         { product_name, product_name_en, brand, category, hs_code, manufacturer_name, manufacturer_address,
-//           importer_name, importer_address, importer_country, price, currency, barcode, confidence{…} }
+//           importer_name, importer_address, importer_country, label_reg_no（タイ อย. 13けた・インド FSSAI 14けた）, price, currency, barcode, confidence{…} }
 //   3) 営業資料の英語の下訳（段階4。メンバーだけ。学生は使えない）
 //      { mode: "translate", texts: { "<欄の場所>": "日本語の文", … } }
 //      { mode: "survey_translate", lang: "th"|"vi"|"hi"|"en", texts: { "<欄>": "日本語の質問・選択肢", … } }  → { texts: { "<欄>": "現地語" } }（運営だけ）
@@ -31,6 +31,7 @@
 //      { mode: "ec_read", files: [{ kind: "image"|"pdf"|"text", data|text, media_type }], product }  → { products: [{ name_ja, items, ask }], hold, model }（運営だけ。資料も結果も残さない。ecread.ts）
 //      { mode: "receipt", image_base64, media_type, country_hint }  → { is_receipt, amount, currency, date, kind, what }（学生と運営。立替のレシート・v53。写真も結果も、この関数は残さない）
 //      { mode: "paper", issue: "2027-03", ids: [ニュースの番号], count: 1〜4, auto }  → { subject, intro, lead, items, steps, dropped, model }（運営だけ。v57 が要る。確認済みのニュースだけを読む。保存しない。paper.ts）
+//      { mode: "tender_read", files: [{ kind: "pdf"|"text"|"image", data|text, media_type }] }  → { sheet, model }（運営だけ。公募要領の条件・配点・提出物・日程。資料も結果も残さない。tender.ts）
 //      { mode: "ec_fill", channel: "lazada"|"shopee"|"alibaba", facts }
 //      返す：{ fields: [{ key, value, source, state: "AI"|"推測"|"空欄" }], model }。HS コードは「推測」まで。事実が無い欄は空欄
 //
@@ -95,11 +96,12 @@ const LABEL_SYSTEM =
 
 // ---- 現地調査（docs/passage_field_survey_spec.md 4〜5章）----------------------------
 const SURVEY_KEYS = ["product_name", "product_name_en", "brand", "hs_code", "manufacturer_name", "manufacturer_address", "importer_name", "importer_address", "importer_country", "currency", "barcode"] as const;
-const SURVEY_SCHEMA = {
+export const SURVEY_SCHEMA = {
   type: "object",
   additionalProperties: false,
   properties: {
     ...Object.fromEntries(SURVEY_KEYS.map((k) => [k, { type: "string" }])),
+    label_reg_no: { type: "string" },
     category: { type: "string", enum: ["food", "cosmetic", "cutlery", "general"] },
     price: { type: ["number", "null"] },
     confidence: {
@@ -109,13 +111,14 @@ const SURVEY_SCHEMA = {
       required: ["product_name", "manufacturer_name", "importer_name", "price"],
     },
   },
-  required: [...SURVEY_KEYS, "category", "price", "confidence"],
+  required: [...SURVEY_KEYS, "label_reg_no", "category", "price", "confidence"],
 };
-const SURVEY_SYSTEM = [
+export const SURVEY_SYSTEM = [
   "あなたは海外の小売店で撮影された日本製品のラベルを読む担当です。画像（正面・裏面ラベル・値札）から次の項目を読み取ってください。",
   "- 製造者（Manufacturer / 製造者 / 販売者 / 製造元）と、その住所",
   "- 輸入者（Importer / Imported by / Nhà nhập khẩu / ผู้นำเข้า / 수입원 など現地語の表記を含む）と、その住所・国",
   "- 商品名（日本語・英語）、ブランド、JANコード（45か49で始まる13桁を優先）、価格と通貨（ISOの3文字。例 THB）",
+  "- label_reg_no：輸入者の許可がたどれる食品の番号。タイは อย. の枠の中の13けた、インドは FSSAI の Lic. No. の14けた（番号が2つあれば、輸入者 Importer の方）。数字だけを返す。バーコードの数字は入れない。無い・読めないときは空文字。",
   "- 「販売者」しか無い場合は manufacturer_name に入れ、confidence を下げる。",
   "- 見えない項目は推測せず空文字（価格は null）にする。人名・電話番号・メールアドレスは返さない。",
   "- 各項目の確からしさを confidence（0〜1）に入れる。国名は日本語で書く（例 タイ）。",
@@ -125,6 +128,7 @@ const SURVEY_SYSTEM = [
 import { AI_MONTHLY, AI_SEARCHES, aiRows, checkAsk, cleanSheet, FIND_SYSTEM, findAsk, jgText, jstDay, PICK_SCHEMA, PICK_SYSTEM, readJgDetail, readJgrants, salvageItems, searchHits, SHEET_MONTHLY, SHEET_SCHEMA, SHEET_SYSTEM, type Row } from "./subsidy.ts";
 import { checkFiles, normalizeRead, READ_SCHEMA, READ_SYSTEM } from "./ecread.ts";
 import { normalizeReceipt, RECEIPT_SCHEMA, RECEIPT_SYSTEM } from "./receipt.ts";
+import { normalizeTender, TENDER_SCHEMA, TENDER_SYSTEM, tenderClean } from "./tender.ts";
 import { checkPaper, type News, normalizePaper, PAPER_SCHEMA, PAPER_SYSTEM, paperAsk } from "./paper.ts";
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -789,6 +793,9 @@ export function normalizeSurvey(e: Record<string, unknown>) {
   const digits = String(e.barcode ?? "").replace(/\D/g, "");
   out.barcode = /^\d{8}$|^\d{12,14}$/.test(digits) ? digits : "";
   out.currency = String(out.currency).toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3);
+  // 食品の番号は電話番号の形として消えるので、別に見る。バーコードと同じ数字は、読み違いとして外す
+  const no = typeof e.label_reg_no === "string" ? e.label_reg_no.replace(/\D/g, "") : "";
+  out.label_reg_no = /^\d{13,14}$/.test(no) && no !== digits ? no : "";
   out.category = ["food", "cosmetic", "cutlery", "general"].includes(e.category as string) ? e.category : "general";
   out.price = typeof e.price === "number" && Number.isFinite(e.price) && e.price >= 0 ? e.price : null;
   const c = (e.confidence ?? {}) as Record<string, unknown>;
@@ -878,6 +885,20 @@ export async function handle(req: Request, env: Env = Deno.env, f: Fetch = fetch
       return json({ ...normalizeRead(parseModel(data), srcs, ecClean, CLAIMS), model });
     }
 
+    if (body.mode === "tender_read") {
+      await requireInternal(token, env, f, "公募要領の読み取り");
+      const { content, srcs } = checkFiles(body.files, "", tenderClean, checkImage, (st, m) => new HttpError(st, m), `上の資料から、応募するかどうかを決めるための項目を読み取ってください。今日は ${jstDay(new Date().toISOString())} です。`);
+      const model = modelOf(env);
+      const data = await callAnthropic(apiKey, JSON.stringify({
+        model, max_tokens: 8000, system: TENDER_SYSTEM,
+        output_config: { format: { type: "json_schema", schema: TENDER_SCHEMA } },
+        messages: [{ role: "user", content }],
+      }), f, 2, 600, { timeoutMs: 120_000, label: "公募要領の読み取り" });
+      if (data.stop_reason === "max_tokens") throw new HttpError(422, "資料が長く、読み取りが途中で切れました。公募要領と仕様書を分けて入れてください。");
+      const { sheet, ok } = normalizeTender(parseModel(data), srcs);
+      if (!ok) throw new HttpError(422, "公募の条件が見つかりませんでした。公募要領（募集要項・実施要領）の PDF を入れてください。");
+      return json({ sheet, model });
+    }
     if (body.mode === "ec_fill") {
       await requireInternal(token, env, f, "出品項目の記入代行");
       const channel = ["lazada", "shopee", "alibaba"].includes(String(body.channel)) ? String(body.channel) : "";

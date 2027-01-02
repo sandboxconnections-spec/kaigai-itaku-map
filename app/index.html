@@ -121,6 +121,7 @@ if (cfg.supabaseUrl && !new URLSearchParams(location.search).has('demo')) { pre(
   <button type="button" class="chip" data-mview="table">一覧</button>
   <button type="button" class="chip" data-mview="cal">公募カレンダー</button>
   <button type="button" class="chip sbgo" data-mview="sub">補助金を探す</button>
+  <button type="button" class="chip" data-mview="rec" id="mvRec" hidden>実績の1枚</button>
   <button type="button" class="chip" data-mview="add" id="mvAdd" hidden>案件を追加</button>
 </div></nav>
 <section class="band mfil" id="mFil" aria-label="絞り込み"><div class="wrap">
@@ -158,6 +159,7 @@ if (cfg.supabaseUrl && !new URLSearchParams(location.search).has('demo')) { pre(
 </section>
 </div>
 
+<div data-mv="rec" hidden><section class="band" style="padding-top:28px"><div class="wrap" id="recRoot"></div></section></div>
 <div data-mv="sub" hidden><section class="band"><div class="wrap" id="subRoot"></div></section></div>
 
 <div data-mv="cal" hidden>
@@ -279,6 +281,7 @@ if (cfg.supabaseUrl && !new URLSearchParams(location.search).has('demo')) { pre(
 </header>
 <main class="band">
  <div class="wrap">
+  <section id="iFound" class="ifd" aria-label="棚で見つけた輸入者"></section>
   <p class="fsum" id="iSum" role="status"></p>
   <div class="fctl">
    <div><span class="f">地域</span><div class="chips" id="iRegions"></div></div>
