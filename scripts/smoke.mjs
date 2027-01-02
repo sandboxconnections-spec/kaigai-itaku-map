@@ -280,6 +280,7 @@ for (const role of ["admin", "partner"]) {
       if (!/入れる 1件/.test(await page.innerText("#wnPrev")) || !/直さないと入らない 1件/.test(await page.innerText("#wnPrev"))) problems.push(`${page.here}：貼った文の件数が合わない`);
       await page.click('[data-wn="import"]'); await settle(page, 300); const c = page.locator(".wncard").filter({ hasText: "見本の表示の決まり" }); if (!/未確認/.test(await c.innerText())) problems.push(`${page.here}：入れたニュースが未確認になっていない`);
       await c.locator('[data-wn="ok"]').click(); await settle(page, 200); await page.click('[data-wn="status"][data-v="確認済み"]'); await settle(page, 200); opened++; await shot(page, "world-ok"); if (!(await c.count())) problems.push(`${page.here}：確認済みに入らない`);
+      await page.fill("#wnQ", "見本の表示"); await page.press("#wnQ", "Enter"); await settle(page, 200); if (await page.locator(".wncard").count() !== 1) problems.push(`${page.here}：言葉で探せない`);
       await c.locator('[data-wn="edit"]').click(); await page.fill('[data-wnk="effect"]', "直した"); await page.click(".wnform [type=submit]"); await settle(page, 200); if (!/「未確認」に戻った/.test(await page.innerText("#wnMsg"))) problems.push(`${page.here}：文を直しても、未確認に戻らない`);
       await goTab("survey", "students"); await settle(page, 600); }
     page.here = "④ admin › 学生の切り替え";
