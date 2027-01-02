@@ -70,7 +70,7 @@ export function staleDocs(p, on) { return rowsOf(p?.docs).filter((d) => { if (!d
 
 /* ---------- 画面 ---------- */
 export const sourceOf = (x) => (x?.file ? `資料${x.file}${x.page ? `・${x.page}ページ` : ''}` : '');
-const src = (x) => { const t = sourceOf(x); return `${t ? `<small class="tns">${t}</small>` : ''}${x?.warn ? '<small class="tnw">元の文に同じ数字が無い。確かめる</small>' : ''}`; };
+const src = (x) => { const t = sourceOf(x); return `${t ? ` <small class="tns">${t}</small>` : ''}${x?.warn ? '<small class="tnw">元の文に同じ数字が無い。確かめる</small>' : ''}`; };
 const MARK = { ok: ['○', '満たす'], ng: ['×', '満たさない'], ask: ['？', '確かめる'] };
 function checkRow(x, can) {
   const st = x.s === 'none' ? ['—', '書いていない'] : MARK[x.s];

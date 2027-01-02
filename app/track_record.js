@@ -2,7 +2,7 @@
 // 決まり：空欄を0件と数えない・確認済みの記録だけを数える・「出さない」会社は外に書く数から外す・社名は「社名も」の会社だけ
 // 計算と画面の組み立て、読み込み（show）。試験：supabase/checks/track_record_check.mjs
 import { esc } from './worldmap.js';
-import { afterAsk } from './after.js';
+import { resultAsk } from './after.js';
 
 const RAN = ['STEP1', 'STEP2', 'STEP3', 'STEP4', 'STEP5', '納品完了'];   // 契約だけ・相談だけのものは、実績に入れない
 export const RESULTS = [['meetings', '商談', '件', 'outcome_meetings'], ['samples', '見本の送付', '件', 'outcome_samples'], ['quotes', '見積もりの依頼', '件', 'outcome_quotes'], ['deals', '成約', '件', 'outcome_deals'], ['trade', '取引額', '万円', 'outcome_trade_man']];
@@ -86,7 +86,7 @@ export async function show(ctx) {
   $('#recRoot').addEventListener('click', async (e) => {
     const t = e.target.closest('[data-try],[data-trc],[data-trp],[data-trcopy],[data-trbulk],[data-trmore],[data-trzero],[data-trask]'); if (!t) return; const d = t.dataset, li = t.closest('[data-trr]');
     if ('trzero' in d) { if (await saveCell(li, 'meetings', '0')) { li.querySelector('[data-trk="meetings"]').value = '0'; t.remove(); } return; }
-    if ('trask' in d) { const text = afterAsk(R.d.projects.find((x) => x.id === li.dataset.trr)); try { await navigator.clipboard.writeText(text); li.querySelector('[data-trsay]').textContent = 'コピーした。宛名を足して、人が送る'; } catch { li.querySelector('[data-trsay]').textContent = 'コピーできなかった'; } return; }
+    if ('trask' in d) { const text = resultAsk(R.d.projects.find((x) => x.id === li.dataset.trr)); try { await navigator.clipboard.writeText(text); li.querySelector('[data-trsay]').textContent = 'コピーした。宛名を足して、人が送る'; } catch { li.querySelector('[data-trsay]').textContent = 'コピーできなかった'; } return; }
     if ('trbulk' in d) { R.bulk = !R.bulk; R.max = 20; R.msg = ''; paint(); $('#recRoot').scrollIntoView({ block: 'start' }); return; } if ('trmore' in d) { R.max += 40; paint(); return; }
     if ('try' in d) R.year = d.try; else if ('trc' in d) R.country = d.trc; else if ('trp' in d) { (await import('./projects.js')).pick(d.trp); R.ctx.go('projects'); return; }
     else { try { await navigator.clipboard.writeText($('#trText').value); R.msg = 'コピーした。'; } catch { $('#trText').select(); R.msg = '選んだので、コピーする。'; } }

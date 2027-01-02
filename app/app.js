@@ -256,6 +256,8 @@ function mapView() {
   $('#mvAdd').hidden = $('#mvRec').hidden = !S.internal;
   document.querySelectorAll('[data-mv]').forEach((d) => { d.hidden = d.dataset.mv !== S.mv; });
   document.querySelectorAll('[data-mview]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mview === S.mv));
+  // スマホでは切り替えの列が横に長い。別の画面に移ったら、選んだものが見える所まで送る
+  const on = $('.chip[data-mview][aria-pressed="true"]'), bar = on?.parentElement; if (bar && mapView.at !== S.mv && bar.scrollWidth > bar.clientWidth) bar.scrollLeft += on.getBoundingClientRect().left - bar.getBoundingClientRect().left - (bar.clientWidth - on.offsetWidth) / 2; mapView.at = S.mv;
   $('#mFil').hidden = ['add', 'sub', 'rec'].includes(S.mv); if (S.member) loadSheets();
   if (S.mv === 'rec') import('./track_record.js').then((m) => m.show(ctxOf())).catch((err) => state('実績を数えられなかった：' + (err.message || '')));
   if (S.mv === 'sub' && S.member) import('./subsidies.js').then((m) => m.show(ctxOf())).catch((err) => state('補助金の画面を読み込めなかった：' + (err.message || '')));
