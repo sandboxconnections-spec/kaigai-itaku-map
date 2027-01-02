@@ -98,6 +98,7 @@ function toHtml() {
   const l = list(), n = counts(l);
   return `<p class="nwsum"><b>送る ${n.go}社</b>　まだ決めていない ${n.yet}社　メールがない ${n.nomail}社　配信停止 ${n.stop}社　（全部で${n.all}社）</p>
     <p class="note">調査に参加している企業と、過去に参加した企業。だれに送るかは、1社ずつ決める。決めるまで送らない。配信停止の連絡が来たら、その日のうちに「配信停止」にする。</p>
+    <p><button type="button" class="btn" data-nw="imp">メールをまとめて入れる</button></p>
     <div class="tscroll"><table class="sttable nwto"><thead><tr><th>企業</th><th>送り先</th><th>送るか</th><th>メモ</th></tr></thead><tbody>${l.map((x, k) => `<tr data-nwr="${k}"><td><b>${esc(x.name)}</b><small>${x.now ? '参加中' : '過去に参加'}（${x.years.length ? x.years.map((y) => `${y}年度`).join('・') : '年度なし'}）</small></td>
       <td>${!x.id ? '<small>企業と商品の台帳にまだない。先に登録する</small>' : `${x.options.length > 1 ? `<select data-nwcon aria-label="送り先">${x.options.map((c) => `<option value="${esc(c.id)}"${c.id === x.contact?.id ? ' selected' : ''}>${esc(c.contact_name)}（${esc(c.email)}）</option>`).join('')}</select>` : x.contact ? `${esc(x.contact.contact_name)}<small>${esc(x.contact.email)}</small>` : '<b class="nwno">メールがない</b>'}<button type="button" class="linkbtn" data-nw="card" data-n="${k}">名刺を${x.contact ? '見る' : '登録する'}</button>`}</td>
       <td>${x.id ? `<select data-nwst aria-label="${esc(x.name)}に送るか">${STATES.filter((s) => s !== '未定' || x.state === '未定').map((s) => `<option${s === x.state ? ' selected' : ''}>${s}</option>`).join('')}</select>${x.stopped_on ? `<small>${esc(x.stopped_on)} から</small>` : ''}` : ''}</td>
@@ -136,6 +137,7 @@ const ACT = {
   body: async () => { const i = cur(); await copy(mailText(i, N.sender, urlOf(i.id)), mailHtml(i, N.sender, urlOf(i.id))); say('本文をコピーした。メールの本文に貼る。'); },
   sent: async () => { const go = list().filter((x) => x.go); if (!window.confirm(`${go.length}社に送ったと記録する。記録したあとは取り消せない。よいか？`)) return; await saveIssue({ status: '送った', sent_to: go.map((x) => x.id) }); N.msg = '送った記録を残した。'; render(); },
   card: async (b) => cards(list()[+b.dataset.n]),
+  imp: async () => (await import('./mail_import_ui.js')).openImport({ ctx: N.ctx, list: list(), contacts: N.contacts, rows: N.rows, done: async (m) => { await load(); N.msg = m; N.err = false; render(); } }),
   sender: async () => { await saveSender(Object.fromEntries([...document.querySelectorAll('#nwRoot [data-nwk]')].map((x) => [x.dataset.nwk, x.value.trim()]))); N.msg = '保存した。'; render(); },
 };
 function wire() {
