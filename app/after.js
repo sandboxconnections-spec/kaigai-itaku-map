@@ -8,7 +8,7 @@ export function addMonths(iso, n) { const [y, m, d] = iso.split('-').map(Number)
 /** 納品した日：STEP5 の報告日 → 終了日。入っていなければ ''（日が分からないものは知らせない） */
 export const deliveredOn = (steps) => { const s = (steps || []).find((x) => x.step === 5) || {}; return s.report_date || s.end_date || ''; };
 /** その後（展開・商談・取引・メモ）が、どれか1つでも入っているか */
-export const hasAfter = (p) => !empty(p.outcome_next) || !empty(p.outcome_meetings) || !empty(p.outcome_trade_man) || !empty(p.outcome_note);
+export const hasAfter = (p) => !empty(p.outcome_next) || !empty(p.outcome_meetings) || !empty(p.outcome_samples) || !empty(p.outcome_quotes) || !empty(p.outcome_deals) || !empty(p.outcome_trade_man) || !empty(p.outcome_note);
 /** その後を聞く時期か。{ on（納品した日）, due（3か月後） } か null */
 export function afterDue(p, steps, today) {
   if (p.stage !== '納品完了' || hasAfter(p)) return null; const on = deliveredOn(steps); if (!on) return null;

@@ -34,7 +34,7 @@ const LS = {
 
 const api = {
   async cases(seed) {
-    if (S.demo) return [...seed, ...LS.get('added', [])].map((c) => ({ ...c, ...(LS.get('caseEdits', {})[c.id] || {}) }));
+    if (S.demo) return [...(S.internal ? [await fetch('data/tender_sample.json').then((r) => r.json()).then((d) => d.case).catch(() => null)].filter(Boolean) : []), ...seed, ...LS.get('added', [])].map((c) => ({ ...c, ...(LS.get('caseEdits', {})[c.id] || {}) }));
     const { data, error } = await S.sb.from('cases').select('*').order('id');
     if (error) throw error;
     return data;
@@ -169,8 +169,21 @@ function memberBlock(c) {
    <label><span class="f">締切日</span><input type="date" data-f="deadline" value="${esc(c.deadline || '')}"></label></div>
    <label><span class="f">メモ（メンバーだけが見る）</span><textarea data-f="memo" maxlength="2000">${esc(t.memo || '')}</textarea></label>
    <label><span class="f">公募ページのURL${isGone(c) ? '（新しいページが見つかったら入れ替える）' : ''}</span><input type="url" data-f="url" maxlength="500" value="${esc(c.url || '')}"></label>
-   <div class="row"><span class="note" data-msg></span><button class="btn" data-save="${esc(c.id)}">保存する</button></div>
+   <div class="row"><span class="note" data-msg></span><button class="btn" data-save="${esc(c.id)}">保存する</button></div>${tenderBtn(c, true)}
   </details>`;
+}
+// 公募の1枚（v59）：運営は読み取れる。日本エージェンシーは、できているものを見られる
+// まだ1枚が無い案件は、検討中・応募予定のものだけカードの上に出す（ほかは「担当・締切・メモ・公募ページ」の中）
+function tenderBtn(c, inside = false) {
+  const has = S.sheets?.has(c.id); if (!S.member || (!has && !S.internal)) return '';
+  const up = has || ['検討中', '応募予定'].includes(stOf(c)); if (up === inside) return '';
+  return `<div class="tnbtn"><button type="button" class="btn sm${has ? ' primary' : ''}" data-tender="${esc(c.id)}">${has ? '公募の1枚を見る' : '公募要領を読み取って1枚にする'}</button></div>`;
+}
+async function loadSheets() { if (S.sheets) return; S.sheets = new Set(); try { S.sheets = await (await import('./tender.js')).have(ctxOf()); list(); } catch { S.sheets = null; } }
+async function openTender(id) {
+  const c = S.cases.find((x) => x.id === id); if (!c) return; const m = await import('./tender.js');
+  await m.open(ctxOf(), c, { area: pname(c.pref), go: S.tracking[id]?.go || {}, saveGo: async (go) => { S.tracking[id] = await api.saveTracking(id, { go }); }, update: async (patch) => { await api.updateCase(id, patch); Object.assign(c, patch); render(); },
+    saved: () => { S.sheets = new Set([...(S.sheets || []), id]); render(); }, record: () => { S.mv = 'rec'; if (S.tab !== 'map') setTab('map'); else render(); } });
 }
 function list() {
   const v = view().sort((a, b) => (b.fit - a.fit) || ((a.month ?? 13) - (b.month ?? 13)));
@@ -182,7 +195,7 @@ function list() {
   <h4>${esc(c.title)}</h4>
   <div class="tags"><span class="tag">${esc(c.cat)}</span>${c.mkt ? `<span class="tag">${esc(c.mkt)}</span>` : ''}${c.budget ? `<span class="tag money">${money(c.budget)}万円</span>` : ''}${c.month ? `<span class="tag">例年${c.month}月ごろ</span>` : ''}<span class="tag${c.fit === 3 ? ' fit3' : ''}">${FITL[c.fit] || ''}</span>${c.yr ? `<span class="tag">${esc(c.yr)}</span>` : ''}</div>
   ${c.note || c.winner ? `<p>${esc(c.note)}${c.winner ? `${c.note ? '。' : ''}受託：${esc(c.winner)}` : ''}</p>` : ''}
-  <div class="row">${caseLink(c)}${S.member ? statusSel(c) : ''}</div>${memberBlock(c)}</article>`).join('')
+  <div class="row">${caseLink(c)}${S.member ? statusSel(c) : ''}</div>${tenderBtn(c)}${memberBlock(c)}</article>`).join('')
     : '<div class="empty">この条件の案件はまだない。条件を広げてほしい。</div>';
   for (const id of open) document.querySelector(`#list details.edit[data-id="${CSS.escape(id)}"]`)?.setAttribute('open', '');
 }
@@ -239,11 +252,12 @@ function render() {
 }
 // 国内自治体案件は、地図・一覧・公募カレンダー・補助金・追加の5つを切り替えて見る。絞り込みは最初の3つで共通
 function mapView() {
-  if (S.mv === 'add' && !S.internal) S.mv = 'map';
-  $('#mvAdd').hidden = !S.internal;
+  if (['add', 'rec'].includes(S.mv) && !S.internal) S.mv = 'map';
+  $('#mvAdd').hidden = $('#mvRec').hidden = !S.internal;
   document.querySelectorAll('[data-mv]').forEach((d) => { d.hidden = d.dataset.mv !== S.mv; });
   document.querySelectorAll('[data-mview]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mview === S.mv));
-  $('#mFil').hidden = S.mv === 'add' || S.mv === 'sub';
+  $('#mFil').hidden = ['add', 'sub', 'rec'].includes(S.mv); if (S.member) loadSheets();
+  if (S.mv === 'rec') import('./track_record.js').then((m) => m.show(ctxOf())).catch((err) => state('実績を数えられなかった：' + (err.message || '')));
   if (S.mv === 'sub' && S.member) import('./subsidies.js').then((m) => m.show(ctxOf())).catch((err) => state('補助金の画面を読み込めなかった：' + (err.message || '')));
 }
 function pick(c) { S.sel = c; render(); }
@@ -336,6 +350,7 @@ function setTab(t) {
 document.addEventListener('click', async (e) => {
   if (e.target.closest('#bFind')) { openFind(); return; }
   const fd = e.target.closest('[data-find]'); if (fd) { openFind(fd.dataset.find); return; }
+  const tn = e.target.closest('[data-tender]'); if (tn) { openTender(tn.dataset.tender).catch((err) => state('公募の1枚を開けなかった：' + (err.message || ''))); return; }
   const mv = e.target.closest('[data-mview]'); if (mv) { S.mv = mv.dataset.mview; const to = S.mv === 'sub' ? 'subs' : 'map'; if (S.tab !== to) setTab(to); else render(); return; }
   if (e.target.closest('#monClear')) { S.mon = null; render(); return; }
   const g = e.target.closest('.nav [data-group]'); if (g) { goGroup(g.dataset.group); return; }

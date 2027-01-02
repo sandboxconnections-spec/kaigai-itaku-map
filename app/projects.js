@@ -1243,7 +1243,11 @@ ${p.id ? '' : `</div>
     <div><label class="f" for="pjBench">外部の調査会社に頼んだ場合の目安（万円）</label><input id="pjBench" type="number" min="0" step="1" value="${esc(p.benchmark_man ?? '')}"></div>
     <div><label class="f" for="pjNextO">その後の展開</label><select id="pjNextO">${NEXTS.map((v) => `<option value="${esc(v)}"${v === (p.outcome_next || '') ? ' selected' : ''}>${v || '（未定）'}</option>`).join('')}</select></div>
     <div><label class="f" for="pjMeet">調査後の商談件数</label><input id="pjMeet" type="number" min="0" max="9999" value="${esc(p.outcome_meetings ?? '')}"></div>
+    <div><label class="f" for="pjSamp">見本を送った件数</label><input id="pjSamp" type="number" min="0" max="9999" value="${esc(p.outcome_samples ?? '')}"></div>
+    <div><label class="f" for="pjQuot">見積もりを頼まれた件数</label><input id="pjQuot" type="number" min="0" max="9999" value="${esc(p.outcome_quotes ?? '')}"></div>
+    <div><label class="f" for="pjDeal">成約の件数</label><input id="pjDeal" type="number" min="0" max="9999" value="${esc(p.outcome_deals ?? '')}"></div>
     <div><label class="f" for="pjTrade">調査後の取引額（万円）</label><input id="pjTrade" type="number" min="0" step="1" value="${esc(p.outcome_trade_man ?? '')}"></div>
+    <div><label class="f" for="pjCite">実績として書いてよいか（企業の了解）</label><select id="pjCite">${[['', '（まだ聞いていない）'], ['社名も', '社名も書いてよい'], ['数字だけ', '数字だけならよい'], ['出さない', '出さない']].map(([v, t]) => `<option value="${v}"${v === (p.cite || '') ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
     <div class="wide"><label class="f" for="pjOutNote">成果のメモ</label><input id="pjOutNote" maxlength="400" value="${esc(p.outcome_note || '')}" placeholder="例：展示会でディストリビューター2社と商談"></div>
    </div>
    ${P.ctx.internal() ? `<h4 class="dsub">費用の明細（SandBoxConnectionsだけが見る）</h4>
@@ -1680,7 +1684,7 @@ function readForm() {
 function outcomeForm() {
   if (!$('#pjTravel')) return {};
   const n = (id) => { const x = $('#' + id).value.trim(); return x === '' ? null : Number(x); };
-  return { travel_days: n('pjTravel'), benchmark_man: n('pjBench'), outcome_next: $('#pjNextO').value, outcome_meetings: n('pjMeet'), outcome_trade_man: n('pjTrade'), outcome_note: $('#pjOutNote').value.trim() };
+  return { travel_days: n('pjTravel'), benchmark_man: n('pjBench'), outcome_next: $('#pjNextO').value, outcome_meetings: n('pjMeet'), outcome_samples: n('pjSamp'), outcome_quotes: n('pjQuot'), outcome_deals: n('pjDeal'), cite: $('#pjCite').value, outcome_trade_man: n('pjTrade'), outcome_note: $('#pjOutNote').value.trim() };
 }
 function readSteps(pid) {
   return [...document.querySelectorAll('#dProject tr[data-step]')].map((tr) => {

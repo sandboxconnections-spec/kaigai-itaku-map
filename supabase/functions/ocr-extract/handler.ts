@@ -31,6 +31,7 @@
 //      { mode: "ec_read", files: [{ kind: "image"|"pdf"|"text", data|text, media_type }], product }  → { products: [{ name_ja, items, ask }], hold, model }（運営だけ。資料も結果も残さない。ecread.ts）
 //      { mode: "receipt", image_base64, media_type, country_hint }  → { is_receipt, amount, currency, date, kind, what }（学生と運営。立替のレシート・v53。写真も結果も、この関数は残さない）
 //      { mode: "paper", issue: "2027-03", ids: [ニュースの番号], count: 1〜4, auto }  → { subject, intro, lead, items, steps, dropped, model }（運営だけ。v57 が要る。確認済みのニュースだけを読む。保存しない。paper.ts）
+//      { mode: "tender_read", files: [{ kind: "pdf"|"text"|"image", data|text, media_type }] }  → { sheet, model }（運営だけ。公募要領の条件・配点・提出物・日程。資料も結果も残さない。tender.ts）
 //      { mode: "ec_fill", channel: "lazada"|"shopee"|"alibaba", facts }
 //      返す：{ fields: [{ key, value, source, state: "AI"|"推測"|"空欄" }], model }。HS コードは「推測」まで。事実が無い欄は空欄
 //
@@ -127,6 +128,7 @@ export const SURVEY_SYSTEM = [
 import { AI_MONTHLY, AI_SEARCHES, aiRows, checkAsk, cleanSheet, FIND_SYSTEM, findAsk, jgText, jstDay, PICK_SCHEMA, PICK_SYSTEM, readJgDetail, readJgrants, salvageItems, searchHits, SHEET_MONTHLY, SHEET_SCHEMA, SHEET_SYSTEM, type Row } from "./subsidy.ts";
 import { checkFiles, normalizeRead, READ_SCHEMA, READ_SYSTEM } from "./ecread.ts";
 import { normalizeReceipt, RECEIPT_SCHEMA, RECEIPT_SYSTEM } from "./receipt.ts";
+import { normalizeTender, TENDER_SCHEMA, TENDER_SYSTEM, tenderClean } from "./tender.ts";
 import { checkPaper, type News, normalizePaper, PAPER_SCHEMA, PAPER_SYSTEM, paperAsk } from "./paper.ts";
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -883,6 +885,20 @@ export async function handle(req: Request, env: Env = Deno.env, f: Fetch = fetch
       return json({ ...normalizeRead(parseModel(data), srcs, ecClean, CLAIMS), model });
     }
 
+    if (body.mode === "tender_read") {
+      await requireInternal(token, env, f, "公募要領の読み取り");
+      const { content, srcs } = checkFiles(body.files, "", tenderClean, checkImage, (st, m) => new HttpError(st, m), `上の資料から、応募するかどうかを決めるための項目を読み取ってください。今日は ${jstDay(new Date().toISOString())} です。`);
+      const model = modelOf(env);
+      const data = await callAnthropic(apiKey, JSON.stringify({
+        model, max_tokens: 8000, system: TENDER_SYSTEM,
+        output_config: { format: { type: "json_schema", schema: TENDER_SCHEMA } },
+        messages: [{ role: "user", content }],
+      }), f, 2, 600, { timeoutMs: 120_000, label: "公募要領の読み取り" });
+      if (data.stop_reason === "max_tokens") throw new HttpError(422, "資料が長く、読み取りが途中で切れました。公募要領と仕様書を分けて入れてください。");
+      const { sheet, ok } = normalizeTender(parseModel(data), srcs);
+      if (!ok) throw new HttpError(422, "公募の条件が見つかりませんでした。公募要領（募集要項・実施要領）の PDF を入れてください。");
+      return json({ sheet, model });
+    }
     if (body.mode === "ec_fill") {
       await requireInternal(token, env, f, "出品項目の記入代行");
       const channel = ["lazada", "shopee", "alibaba"].includes(String(body.channel)) ? String(body.channel) : "";
