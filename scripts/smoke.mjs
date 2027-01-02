@@ -164,6 +164,7 @@ for (const role of ["admin", "partner"]) {
     if (!/まだ書いていない所 \d+つ/.test(await chk()) || !/長さ：約\dページ（契約は2ページ/.test(await chk())) problems.push(`④ 概況報告：残っている所か長さが出ない「${(await chk()).slice(0, 60)}」`);
     if (!/タイの概況/.test(await paper().innerText()) || !/店頭の価格/.test(await paper().innerText())) problems.push("④ 概況報告：紙の見本に概況か値札が出ない");
     if (!/未確認の記録・値札 \d+件は入れていない/.test(await page.innerText("#inMsg"))) problems.push("④ 概況報告：未確認の件数を知らせない");
+    { const has = (await page.inputValue("#inRepBody")).includes("バンコク週報"); if (!has) problems.push("④ 概況報告：確認済みの海外ニュースが下書きに入らない"); await page.click("[data-innews]"); await page.waitForSelector("#dNewsPick"); await settle(page, 200); await shot(page, "news-pick"); await page.locator("[data-npuse]").first().click(); await settle(page, 200); if (!/もう入っている|足した/.test(await page.innerText("#npMsg"))) problems.push("④ 概況報告：ニュースを足せない"); await page.click("[data-npclose]"); await settle(page, 200); }
     await page.click("#inChk summary"); await page.locator("[data-injump]").first().click(); const sel = await page.$eval("#inRepBody", (b) => b.value.slice(b.selectionStart, b.selectionEnd)); if (!/^［書く：.*］$/.test(sel)) problems.push(`④ 概況報告：押しても、書く所が選ばれない「${sel}」`);
     if (process.env.SHOT_DIR) await page.locator(".inrep").screenshot({ path: join(process.env.SHOT_DIR, "intel-report.png") });
     await page.selectOption("#inRepSt", "納品済み"); await page.click("[data-inrepsave]"); await settle(page, 300); if ((await page.inputValue("#inRepSt")) !== "下書き" || !/「下書き」のまま/.test(await page.innerText("#inMsg"))) problems.push("④ 概況報告：書き残しがあるのに納品済みになる");
@@ -274,6 +275,13 @@ for (const role of ["admin", "partner"]) {
       await page.selectOption("[data-mipick]", { label: "サンプル酒造（架空）" }); await settle(page, 200); await page.check("#miSend"); await page.click('[data-mi="save"]'); await settle(page, 400);
       if (!/2件のメールを登録した。1社を「送る」/.test(await page.innerText("#nwMsg"))) problems.push(`${page.here}：まとめて入れる：登録の結果がちがう（${await page.innerText("#nwMsg")}）`); if ((await row.inputValue()) !== "配信停止") problems.push(`${page.here}：まとめて入れたら、配信停止が外れた`);
       await page.click('[data-nw="view"][data-v="from"]'); await settle(page, 200); opened++; await goTab("survey", "students"); await settle(page, 600); }
+    page.here = "④ admin › 海外ニュース";   // 貼って入れる → 確認 → 概況報告・報告書で使う。確認するまで使えない
+    { await goTab("intel", "world"); await page.waitForSelector("#wnText", { state: "attached" }); await settle(page, 200); opened++; await page.click(".wnin summary"); await page.fill("#wnText", "国：タイ\n分野：規制・認証\n日付：2026-12-28\n状態：検討中\n見出し：見本の表示の決まり\n要点：見本の要点。\n影響：見本の影響。\n出典：見本の役所 https://example.com/label\n国：インド\n見出し：日付がない"); await settle(page, 400); await shot(page, "world-in");
+      if (!/入れる 1件/.test(await page.innerText("#wnPrev")) || !/直さないと入らない 1件/.test(await page.innerText("#wnPrev"))) problems.push(`${page.here}：貼った文の件数が合わない`);
+      await page.click('[data-wn="import"]'); await settle(page, 300); const c = page.locator(".wncard").filter({ hasText: "見本の表示の決まり" }); if (!/未確認/.test(await c.innerText())) problems.push(`${page.here}：入れたニュースが未確認になっていない`);
+      await c.locator('[data-wn="ok"]').click(); await settle(page, 200); await page.click('[data-wn="status"][data-v="確認済み"]'); await settle(page, 200); opened++; await shot(page, "world-ok"); if (!(await c.count())) problems.push(`${page.here}：確認済みに入らない`);
+      await c.locator('[data-wn="edit"]').click(); await page.fill('[data-wnk="effect"]', "直した"); await page.click(".wnform [type=submit]"); await settle(page, 200); if (!/「未確認」に戻った/.test(await page.innerText("#wnMsg"))) problems.push(`${page.here}：文を直しても、未確認に戻らない`);
+      await goTab("survey", "students"); await settle(page, 600); }
     page.here = "④ admin › 学生の切り替え";
     await goTab("survey", "students");
     // 自動のお知らせ（v43）：はじめはオフ。2回押すまでオンにならない → 時刻を変える → オフに戻す
@@ -332,7 +340,7 @@ for (const role of ["admin", "partner"]) {
     if ((await page.inputValue("#stNo")) !== "KAKIKAKE1") problems.push("④ admin › 学生：切り替えると、打ちかけの文字が消える");
   } else {
     if (await page.locator('.nav [data-tab="ec"]:visible, .nav [data-group="ec"]:visible').count()) problems.push("④ partner：EC が見えている");
-    if (await page.locator('.nav [data-tab="students"]:visible, .nav [data-tab="members"]:visible, .nav [data-tab="inbox"]:visible, .nav [data-tab="news"]:visible').count()) problems.push("④ partner：学生・メンバー・新着候補が見えている");
+    if (await page.locator('.nav [data-tab="students"]:visible, .nav [data-tab="members"]:visible, .nav [data-tab="inbox"]:visible, .nav [data-tab="news"]:visible, .nav [data-tab="world"]:visible').count()) problems.push("④ partner：学生・メンバー・新着候補が見えている");
     await page.click('.nav [data-group="home"]'); await page.locator("#hProg").waitFor({ timeout: 8000 }).catch(() => problems.push("④ partner：1社ごとの進みが出ない")); if (/EC/.test(await page.innerText(".hbiz"))) problems.push("④ partner：ホームに EC のカードが出ている");
   }
   // 月1回の共有・納品前の確認（v38）
@@ -477,6 +485,8 @@ for (const role of ["admin", "partner"]) {
       if (!/見立ては/.test(await r.locator('[data-pg="P2"] .rkc').inputValue()) || !/名中/.test(await r.locator('[data-pg="P5"] .rkc').inputValue())) problems.push("④ admin › 報告書：下書きが入らない");
       if (await r.locator('[data-pg="P8"] .rkc').inputValue() !== "人が書いた文") problems.push("④ admin › 報告書：人が書いた文が消えた");
       if (!/まだ保存していない/.test(await r.locator("#rkMsg").innerText())) problems.push("④ admin › 報告書：まだ保存していないと出ない");
+      // 最近の動き（v57）：選ぶまで出ない。選ぶと、影響の文を直せる
+      if (!/最近の動き（まだ選んでいない）/.test(await r.innerText())) problems.push("④ admin › 報告書：最近の動きが、選ぶ前から入っている"); await r.locator("#rknSel").selectOption({ index: 1 }); await settle(page, 300); if (await r.locator(".rkn").count() !== 1 || !/最近の動き（1件）/.test(await r.innerText())) problems.push("④ admin › 報告書：選んだニュースが入らない"); await r.locator("[data-rkndel]").click(); await settle(page, 200); if (await r.locator(".rkn").count()) problems.push("④ admin › 報告書：ニュースを外せない");
       // 結論の1枚・90日の計画（No.151・156）：理由は入るが、結論は人が選ぶまで空
       if (await r.locator('input[name="rkPick"]:checked').count() || !/名中/.test(await r.locator(".rkdr").first().inputValue())) problems.push("④ admin › 報告書：結論の下書きがおかしい（自動で選んだか、理由が空）");
       { const t1 = await r.locator("h2").innerText(); await r.locator('input[name="rkPick"][value="fix"]').check(); await r.locator("[data-rkstd]").click(); await settle(page, 300); const w = await r.locator(".rkta").evaluateAll((a) => a.filter((x) => x.value).length);

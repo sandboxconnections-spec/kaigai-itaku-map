@@ -10,15 +10,16 @@ import { fillReport } from './report_fill.js';
 import { PICKS, manText, mdJ, standardSteps } from './report_decide.js';
 import { renderReport } from './report_ku_pptx.js';
 import { pptxBlob } from './zip_clean.js';
+import { pick, REPORT_MAX } from './news_stock.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const LSK = 'kaigai-demo-report-drafts';
 const TODO_N = 6;
 const MAX_BUYERS = 6; // 報告書の表に入る数
-const R = { ctx: null, project: null, data: null, draft: null, uses: [], importers: [], impErr: false, ready: true, model: null };
+const R = { ctx: null, project: null, data: null, draft: null, uses: [], importers: [], news: [], impErr: false, ready: true, model: null };
 // 枚数：本編10・扉1・A1〜A8 と、足した4枚（材料があるものだけ。結論の1枚は選んだときだけ）
-const sheetsOf = (m) => 19 + [m.decision, m.overview, m.buyers, m.evidence].filter((x) => x?.ok).length;
-const blankDraft = () => ({ status: '下書き', content: { pages: {}, hypotheses: [{}, {}, {}], checks: [{}, {}, {}, {}], todo: [{}, {}, {}, {}, {}, {}], buyers: [], decide: {}, costs: {}, start: '' } });
+const sheetsOf = (m) => 19 + [m.decision, m.overview, m.news, m.buyers, m.evidence].filter((x) => x?.ok).length;
+const blankDraft = () => ({ status: '下書き', content: { pages: {}, hypotheses: [{}, {}, {}], checks: [{}, {}, {}, {}], todo: [{}, {}, {}, {}, {}, {}], buyers: [], news: [], decide: {}, costs: {}, start: '' } });
 const canEdit = () => !!(R.ctx.internal && R.ctx.internal());
 
 // 海外インポーター：この企業の国の会社だけ。読めなくても報告書は開ける（画面に書く）
@@ -32,7 +33,7 @@ async function loadImporters() {
 }
 async function load() {
   const pid = R.project.id;
-  await loadImporters();
+  await Promise.all([loadImporters(), import('./news_store.js').then((m) => m.loadNews(R.ctx)).then((l) => { R.news = l || []; }).catch(() => { R.news = []; })]);
   if (R.ctx.demo) {
     let all = {}; try { all = JSON.parse(localStorage.getItem(LSK)) || {}; } catch { /* なし */ }
     R.draft = all[pid] || null;
@@ -52,8 +53,16 @@ function normalize(dr) {
   for (const [k, n] of [['hypotheses', 3], ['checks', 4], ['todo', TODO_N]]) { c[k] = [...(c[k] || [])]; while (c[k].length < n) c[k].push({}); }
   return { ...b, ...(dr || {}), content: c };
 }
-function rebuild() { R.model = buildReport({ ...R.data, project: R.project, photoUses: R.uses, importers: R.importers, draft: R.draft, today: dayJ() }); }
+function rebuild() { R.model = buildReport({ ...R.data, project: R.project, photoUses: R.uses, importers: R.importers, news: R.news, draft: R.draft, today: dayJ() }); }
 
+// 最近の動き（v57）：確認済みの海外ニュースから、この商品に関わるものを選ぶ。選ぶまで報告書には出ない
+function newsHtml(ro) {
+  const c = R.draft.content, all = pick(R.news, { countries: [R.project.country], today: dayJ(), about: R.project.product_name }), has = new Set(c.news.map((x) => x.id)), rest = all.filter((x) => !has.has(x.id)), full = c.news.length >= REPORT_MAX;
+  return `<h3 class="dsec">4. 最近の動きを選ぶ（海外ニュース）</h3><p class="note">${esc(R.project.country || '（国が未定）')}の確認済みのニュースから、この商品に関わるものを${REPORT_MAX}件まで。<b>選ぶまで、このページは報告書に出ない。</b>「貴社への影響」は、この企業に合わせて直す。</p>
+    ${c.news.map((x, i) => { const n = R.news.find((y) => y.id === x.id && y.status === '確認済み'); return `<div class="rkn" data-ni="${i}" data-id="${esc(x.id)}"><span><b>${i + 1}. ${esc(n ? n.title : '（確認済みから外れたニュース。外してください）')}</b><br><small>${n ? `${esc(n.happened_on)}・${esc(n.stage)}・${esc(n.source_name)}` : ''}</small></span><label class="f">貴社への影響<textarea class="rknw" rows="2" maxlength="140"${ro}>${esc(x.why || '')}</textarea></label><button type="button" class="btn sm ghost" data-rkndel="${i}">外す</button></div>`; }).join('')}
+    ${c.news.length ? `<div class="rkp" data-pg="NW"><label class="f">最近の動きの、題の下の1文（空なら自動で入る）<input class="rkc" maxlength="60" value="${esc(c.pages.NW?.conclusion || '')}"${ro}></label></div>` : ''}
+    ${full ? `<p class="note">${REPORT_MAX}件選んだ。替えるときは、先に「外す」。</p>` : rest.length ? `<label class="f">ニュースを選ぶ（${rest.length}件）<select id="rknSel"><option value="">選ぶ</option>${rest.slice(0, 80).map((x) => `<option value="${esc(x.id)}">${esc(x.happened_on)} ${esc(x.title)}${x.old ? '（今の状況を確かめる）' : ''}</option>`).join('')}</select></label>` : '<p class="note">使えるニュースがまだない。「インテリジェンス › 海外ニュース」で入れて、確認する。</p>'}`;
+}
 // 取引先の候補：運営が選んだ会社と、合いそうな会社の案。選ぶまで報告書には出ない
 function buyersHtml(ro) {
   const c = R.draft.content; const b = R.model.buyers; const has = new Set(c.buyers.map((x) => x.id));
@@ -109,12 +118,12 @@ function paint(msg = '') {
     <h3 class="dsec">1. 材料の確認</h3>
     <p class="note">確認済みの記録だけを使う。材料のないページは赤。足りないときは「調査の記録」から学生に課題を出す。</p>
     <table class="stack rk-tbl"><thead><tr><th>No.</th><th>ページ</th><th>材料</th><th>結論の1文</th></tr></thead><tbody>${pages.map(row).join('')}</tbody></table>
-    <p class="note">ほかに4枚：<b>結論の1枚</b>（${m.decision.ok ? esc(m.decision.pick.name) : '<b class="ng">まだ選んでいない</b>'}）／<b>調査の概要</b>（自動・「まだ分からないこと」も数から出る）／<b>取引先の候補</b>（${c.buyers.length ? `${c.buyers.length}社` : 'まだ選んでいない'}）／<b>証拠の一覧</b>（写真${m.evidence.photos.length}枚・声${m.evidence.voicesAll}件・資料${m.evidence.sourcesAll}件）。${m.evidence.noSource ? `<b class="ng">出典のリンクがない資料が${m.evidence.noSource}件ある。</b>机上調査の記録に、資料のリンクを足す。` : ''}</p>
+    <p class="note">ほかに5枚：<b>結論の1枚</b>（${m.decision.ok ? esc(m.decision.pick.name) : '<b class="ng">まだ選んでいない</b>'}）／<b>調査の概要</b>（自動・「まだ分からないこと」も数から出る）／<b>最近の動き</b>（${m.news.ok ? `${m.news.rows.length}件` : 'まだ選んでいない'}）／<b>取引先の候補</b>（${c.buyers.length ? `${c.buyers.length}社` : 'まだ選んでいない'}）／<b>証拠の一覧</b>（写真${m.evidence.photos.length}枚・声${m.evidence.voicesAll}件・資料${m.evidence.sourcesAll}件）。${m.evidence.noSource ? `<b class="ng">出典のリンクがない資料が${m.evidence.noSource}件ある。</b>机上調査の記録に、資料のリンクを足す。` : ''}</p>
     <p class="note">Appendix（A1〜A9）は、上と同じ材料から表で出す。${m.missing.length ? `<b class="ng">足りないもの ${m.missing.length}か所</b>` : '<b>足りないものはない</b>'}</p>
     <h3 class="dsec">2. 写真を選ぶ</h3>
     <p class="note">報告書に使う写真：<b>${photos}</b>枚（店頭の競合商品に3枚、証拠の一覧に6枚まで入る）。${canEdit() ? '<button type="button" class="chip" data-rkphoto>写真を選ぶ</button> 選んだあとは「読み直す」。' : ''}</p>
-    ${canEdit() ? buyersHtml(ro) : ''}
-    <h3 class="dsec">${canEdit() ? 4 : 3}. 文を直す</h3>
+    ${canEdit() ? buyersHtml(ro) + newsHtml(ro) : ''}
+    <h3 class="dsec">${canEdit() ? 5 : 3}. 文を直す</h3>
     ${typeOf(R.project) ? `<p class="mktend"><b>結論の書き方（目的：${esc(typeOf(R.project).name)}）</b>${esc(typeOf(R.project).end)}<br><small>サマリーの1行目に書く。聞いた結果を並べず、分かった課題 → 根拠の数字 → 次にやること、の順にする。</small></p>` : ''}
     ${canEdit() ? `<p><button type="button" class="btn" data-rkfill>数字から下書きを入れる</button> <span class="note">空いている所だけに、数えた数字${R.data.goal ? 'と、決めておいた線の判定' : ''}から文を入れる。AI は使わない。読んで直してから保存する。${R.data.goal ? '' : '「成果の目標」を決めておくと、結論と◯△×の下書きも入る。'}</span></p>` : ''}
     ${decideHtml(ro)}
@@ -125,7 +134,7 @@ function paint(msg = '') {
     <h4>仮説の検証（◯△× と根拠）</h4>
     ${c.checks.slice(0, 4).map((x, i) => `<div class="row rkk" data-ki="${i}"><input class="rkki" maxlength="40" placeholder="${esc(typeOf(R.project)?.checks[i] ? `例：${typeOf(R.project).checks[i]}` : '要素（例：ねらう人）')}" value="${esc(x.item || '')}"${ro}><select class="rkkm"${ro}>${MARKS.map((k) => `<option${k === (x.mark || '△') ? ' selected' : ''}>${k}</option>`).join('')}</select><input class="rkkb" maxlength="80" placeholder="根拠（数字）" value="${esc(x.basis || '')}"${ro}></div>`).join('')}
     ${planHtml(ro)}
-    ${canEdit() ? `<h3 class="dsec">5. 書き出す</h3>
+    ${canEdit() ? `<h3 class="dsec">6. 書き出す</h3>
     <p class="note">下書きのまま書き出すと、各ページに「下書き」の印が入る。「確認済みにする」は、足りないものがなくなってから。ファイル名：${esc(fileNameOf(R.project))}</p>
     <div class="row dfoot"><button class="btn" data-rksave>下書きを保存</button><button class="btn" data-rkok${m.missing.length ? ' disabled title="足りないものがある"' : ''}>確認済みにする</button><button class="btn primary" data-rkpptx>PowerPoint を書き出す</button><button class="btn ghost" data-rkreload>読み直す</button></div>` : ''}
     <p class="note" id="rkMsg" role="status">${esc(msg)}</p>`;
@@ -146,12 +155,13 @@ function readForm() {
   const st = q('.rkst').value; if (st !== (c.start || R.model.pages.find((p) => p.id === 'P10').plan.start)) c.start = st;
   c.costs = { ...c.costs }; for (const el of document.querySelectorAll('#dReportKu .rkta0')) { const v = el.querySelector('.rkco').value; if (v === '') delete c.costs[el.dataset.from]; else c.costs[el.dataset.from] = v; }
   const bs = document.querySelectorAll('#dReportKu .rkb'); if (bs.length) c.buyers = [...bs].map((el) => ({ id: el.dataset.id, why: el.querySelector('.rkbw').value.trim() }));
+  const ns = document.querySelectorAll('#dReportKu .rkn'); if (ns.length) c.news = [...ns].map((el) => ({ id: el.dataset.id, why: one(el.querySelector('.rknw').value) }));
 }
 async function save(status) {
   const want = status || R.draft.status;
   readForm(); rebuild();
   const c = R.draft.content;
-  const texts = [...Object.values(c.pages).flatMap((p) => [p.conclusion, ...(p.points || [])]), ...c.hypotheses.map((h) => h.text), ...c.checks.flatMap((x) => [x.item, x.basis]), ...c.todo.flatMap((x) => [x.who, x.what]), ...c.buyers.map((x) => x.why), ...(c.decide.reasons || []), c.decide.cond, c.decide.next];
+  const texts = [...Object.values(c.pages).flatMap((p) => [p.conclusion, ...(p.points || [])]), ...c.hypotheses.map((h) => h.text), ...c.checks.flatMap((x) => [x.item, x.basis]), ...c.todo.flatMap((x) => [x.who, x.what]), ...c.buyers.map((x) => x.why), ...c.news.map((x) => x.why), ...(c.decide.reasons || []), c.decide.cond, c.decide.next];
   if (texts.some((t) => hasContact(t || ''))) throw new Error('メールアドレスか電話番号のようなものが入っている。人の連絡先は報告書に入れない。');
   const row = { project_id: R.project.id, content: c, status: statusOf(want, R.model.missing) }; // 足りないものがあれば「下書き」に戻る
   if (R.ctx.demo) {
@@ -169,6 +179,7 @@ function changeBuyers(fn) {
   readForm(); const l = [...R.draft.content.buyers]; fn(l); R.draft.content.buyers = l.slice(0, MAX_BUYERS);
   const d = $('#dReportKu'); const top = d.scrollTop; rebuild(); paint('候補を変えた（まだ保存していない）。'); d.scrollTop = top;
 }
+function changeNews(fn) { readForm(); const l = [...R.draft.content.news]; fn(l); R.draft.content.news = l.slice(0, REPORT_MAX); const d = $('#dReportKu'); const top = d.scrollTop; rebuild(); paint('最近の動きを変えた（まだ保存していない）。'); d.scrollTop = top; }
 let pptxLib = null;
 function loadPptx() {
   if (window.PptxGenJS) return Promise.resolve(window.PptxGenJS);
@@ -204,7 +215,7 @@ export async function openReportKu(ctx, project, data) {
   d.innerHTML = '<p class="note">読み込んでいます…</p>'; d.showModal();
   await load(); R.draft = normalize(R.draft); rebuild(); paint();
   if (d.dataset.wired) return; d.dataset.wired = '1';
-  d.addEventListener('change', (e) => { if (e.target.id === 'rkbSel' && e.target.value && canEdit()) { const id = e.target.value; changeBuyers((l) => l.push({ id, why: '' })); } });
+  d.addEventListener('change', (e) => { if (e.target.id === 'rkbSel' && e.target.value && canEdit()) { const id = e.target.value; changeBuyers((l) => l.push({ id, why: '' })); } if (e.target.id === 'rknSel' && e.target.value && canEdit()) { const n = R.news.find((x) => x.id === e.target.value); changeNews((l) => l.push({ id: n.id, why: n.effect || '' })); } });
   d.addEventListener('click', async (e) => {
     const msg = (t) => { const m = $('#rkMsg'); if (m) m.textContent = t; };
     if (e.target.closest('[data-rkclose]')) { d.close(); return; }
@@ -223,6 +234,7 @@ export async function openReportKu(ctx, project, data) {
     // 取引先の候補：載せる・上へ・外す（入れた文は残す。保存は「下書きを保存」）
     const bt = e.target.closest('[data-rkbadd],[data-rkbup],[data-rkbdel]');
     if (bt) { const { rkbadd, rkbup, rkbdel } = bt.dataset; changeBuyers((l) => { if (rkbadd) l.push({ id: rkbadd, why: '' }); else if (rkbup) { const i = Number(rkbup); [l[i - 1], l[i]] = [l[i], l[i - 1]]; } else l.splice(Number(rkbdel), 1); }); return; }
+    const nd = e.target.closest('[data-rkndel]'); if (nd) { changeNews((l) => l.splice(Number(nd.dataset.rkndel), 1)); return; }
     if (e.target.closest('[data-rksave]')) { const was = R.draft.status; try { await save(); rebuild(); paint(was === '確認済み' && R.model.status !== '確認済み' ? '保存した。足りないものがあるので「下書き」に戻した。' : was === '確認済み' ? '保存した（確認済みのまま）。' : '下書きを保存した。'); } catch (err) { msg('保存できなかった：' + (err.message || '')); } return; }
     if (e.target.closest('[data-rkok]')) {
       readForm(); rebuild();

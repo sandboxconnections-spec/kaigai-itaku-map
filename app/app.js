@@ -295,7 +295,7 @@ function goGroup(g) {
   if (t) setTab(t);
 }
 // 日本エージェンシーなどのパートナーは、新着候補・EC・学生・メンバーを見ない。国内自治体案件は見るだけ（2026-12-09・v30）
-const canOpen = (t) => (S.internal ? ['home', 'projects', 'intel', 'price', 'map', 'subs', 'inbox', 'fairs', 'importers', 'companies', 'ec', 'students', 'members', 'news'] : ['home', 'projects', 'intel', 'price', 'map', 'subs', 'fairs', 'importers', 'companies']).includes(t);
+const canOpen = (t) => (S.internal ? ['home', 'projects', 'intel', 'price', 'map', 'subs', 'inbox', 'fairs', 'importers', 'companies', 'ec', 'students', 'members', 'news', 'world'] : ['home', 'projects', 'intel', 'price', 'map', 'subs', 'fairs', 'importers', 'companies']).includes(t);
 function openFind(q = '') {
   if (!S.member || document.querySelector('dialog[open]')) return;
   import('./find.js').then((m) => m.open(ctxOf(), q)).catch((err) => state('検索を開けなかった：' + (err.message || '')));
@@ -312,7 +312,7 @@ function setTab(t) {
   if (prev !== S.tab) window.scrollTo(0, 0);
   // 下の注記（出典・0件の県・相性）は国内自治体案件のタブのものなので、そのタブだけに出す（受付表 No.31）
   document.querySelectorAll('.mapOnly').forEach((el) => { el.hidden = S.tab !== 'map'; });
-  $('#viewMap').hidden = !onMap(); $('#viewInbox').hidden = S.tab !== 'inbox'; $('#viewFairs').hidden = S.tab !== 'fairs'; $('#viewImporters').hidden = S.tab !== 'importers'; $('#viewProjects').hidden = S.tab !== 'projects'; $('#viewCompanies').hidden = S.tab !== 'companies'; $('#viewStudents').hidden = S.tab !== 'students'; $('#viewIntel').hidden = !['intel', 'price'].includes(S.tab); $('#viewMembers').hidden = S.tab !== 'members'; $('#viewNews').hidden = S.tab !== 'news'; $('#viewEc').hidden = S.tab !== 'ec'; $('#viewHome').hidden = S.tab !== 'home';
+  $('#viewMap').hidden = !onMap(); $('#viewInbox').hidden = S.tab !== 'inbox'; $('#viewFairs').hidden = S.tab !== 'fairs'; $('#viewImporters').hidden = S.tab !== 'importers'; $('#viewProjects').hidden = S.tab !== 'projects'; $('#viewCompanies').hidden = S.tab !== 'companies'; $('#viewStudents').hidden = S.tab !== 'students'; $('#viewIntel').hidden = !['intel', 'price'].includes(S.tab); $('#viewMembers').hidden = S.tab !== 'members'; $('#viewNews').hidden = S.tab !== 'news'; $('#viewWorld').hidden = S.tab !== 'world'; $('#viewEc').hidden = S.tab !== 'ec'; $('#viewHome').hidden = S.tab !== 'home';
   const ctx = ctxOf();
   if (S.tab === 'fairs') import('./fairs.js').then((m) => m.show(ctx)).catch((err) => state('展示会データを読み込めなかった：' + (err.message || '')));
   if (S.tab === 'projects') import('./projects.js').then((m) => m.show(ctx)).catch((err) => state('参加企業を読み込めなかった：' + (err.message || '')));
@@ -321,6 +321,7 @@ function setTab(t) {
   if (S.tab === 'intel' || S.tab === 'price') import('./intel.js').then((m) => m.show(ctx, S.tab)).catch((err) => state('この画面を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'home') import('./home.js').then((m) => m.show(ctx)).catch((err) => state('ホームを読み込めなかった：' + (err.message || '')));
   if (S.tab === 'ec') import('./ec.js').then((m) => m.show(ctx)).catch((err) => state('EC の画面を読み込めなかった：' + (err.message || '')));
+  if (S.tab === 'world') import('./news_admin.js').then((m) => m.show(ctx)).catch((err) => state('海外ニュースの画面を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'news') import('./newsletter.js').then((m) => m.show(ctx)).catch((err) => state('海外まるごと新聞の画面を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'members') import('./members_admin.js').then((m) => m.show(ctx)).catch((err) => state('メンバーの画面を読み込めなかった：' + (err.message || '')));
   if (S.tab === 'importers') import('./importers.js').then((m) => m.show(ctx)).catch((err) => state('インポーターを読み込めなかった：' + (err.message || '')));

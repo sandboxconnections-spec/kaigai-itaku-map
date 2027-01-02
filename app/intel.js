@@ -197,12 +197,12 @@ function reportView() {
   const cur = rs.find((r) => r.id === I.rid) || rs[0] || null;
   return `<section class="insec"><h2 class="sech">概況報告（下書きから納品まで）</h2>
     ${pickBar('report')}
-    <p class="note">下書きは、この企業の<b>調査の記録・店頭の価格・業界の概況・確認済みのAIの下調べ・有事対応・ヒアリングの要点</b>から作る（期間の中のものだけ）。使うのは確認済みの記録・値札・下調べだけ。黄色の［書く：…］を人が埋めて、「確認済み」→「納品済み」にする。</p>
+    <p class="note">下書きは、この企業の<b>調査の記録・店頭の価格・業界の概況・確認済みのAIの下調べ・海外ニュース・有事対応・ヒアリングの要点</b>から作る（期間の中のものだけ）。使うのは確認済みの記録・値札・下調べだけ。黄色の［書く：…］を人が埋めて、「確認済み」→「納品済み」にする。</p>
     ${reps.length ? `<div class="tscroll"><table class="intab"><thead><tr><th>報告</th><th>期間</th><th>期限</th><th>下書き</th>${W() ? '<th></th>' : ''}</tr></thead><tbody>
     ${reps.map((d) => { const [f, t] = R.reportPeriod(c, ds, d); const r = rs.find((x) => x.deliverable_id === d.id); return `<tr><td>${esc(d.label)}</td><td class="num">${esc(f)} 〜 ${esc(t)}</td><td class="num">${esc(d.due_on)}${d.done_on ? `<small>（済み ${esc(d.done_on)}）</small>` : ''}</td><td>${r ? `<button class="btn sm" data-inrep="${esc(r.id)}">${esc(r.status)}を開く</button>` : '—'}</td>${W() ? `<td><button class="btn sm${r ? ' ghost' : ''}" data-indraft="${esc(d.id)}">${r ? '作り直す' : '下書きを作る'}</button></td>` : ''}</tr>`; }).join('')}
     </tbody></table></div>` : '<p class="note">報告の予定がまだない（「契約と納品の予定」で予定を作る）。</p>'}
     ${W() && c.project_id ? `<p class="row"><button class="btn sm" data-inbrief="${esc(c.id)}">AIで国の概況を下調べ（出典つき・確認してから使う）</button></p>` : ''}
-    ${cur ? `<div class="inrep"><div class="inrepbar"><b>${esc(cur.title)}</b>${W() ? `<select id="inRepSt" aria-label="状態">${opts(['下書き', '確認済み', '納品済み'], cur.status)}</select><button class="btn sm primary" data-inrepsave="${esc(cur.id)}">保存</button>` : `<span class="instat">${esc(cur.status)}</span>`}<button class="btn sm" data-inprint="${esc(cur.id)}">印刷・PDFにする</button><button class="btn sm" data-incopy="${esc(cur.id)}">文をコピー</button><button class="btn sm" data-inmd="${esc(cur.id)}">Markdownで保存</button></div>
+    ${cur ? `<div class="inrep"><div class="inrepbar"><b>${esc(cur.title)}</b>${W() ? `<select id="inRepSt" aria-label="状態">${opts(['下書き', '確認済み', '納品済み'], cur.status)}</select><button class="btn sm primary" data-inrepsave="${esc(cur.id)}">保存</button><button class="btn sm" data-innews="${esc(cur.id)}">海外ニュースから足す</button>` : `<span class="instat">${esc(cur.status)}</span>`}<button class="btn sm" data-inprint="${esc(cur.id)}">印刷・PDFにする</button><button class="btn sm" data-incopy="${esc(cur.id)}">文をコピー</button><button class="btn sm" data-inmd="${esc(cur.id)}">Markdownで保存</button></div>
       ${W() ? '<div id="inChk" class="inchk" aria-live="polite"></div>' : ''}
       <div class="inrepcols">${W() ? `<textarea id="inRepBody" rows="24" maxlength="20000" aria-label="報告の本文（Markdown）">${esc(cur.body)}</textarea>` : ''}<iframe class="inpaper" id="inPrev" title="概況報告の見本（紙の見た目）" sandbox="allow-same-origin"></iframe></div></div>` : ''}
   </section>`;
@@ -381,14 +381,16 @@ async function materials(c) {
   if (b.data?.length) { const { plainText } = await import('./brief.js'); briefs = b.data.map((x) => ({ country: x.country, subject: x.subject, text: plainText(x) })); }
   return { records: r.data || [], overviews: o.data || [], obs: ob.data || [], briefs };
 }
+// 確認済みの海外ニュース（v57）。読めなくても下書きは作れる
+const newsList = () => import('./news_store.js').then((m) => m.loadNews(I.ctx)).then((x) => x || []).catch(() => []);
 async function makeDraft(delId) {
   const del = I.dels.find((x) => x.id === delId); const c = conOf(del.contract_id); const ds = delsOf(c.id);
   flash('下書きを作っています…');
   try {
-    const mt = await materials(c);
+    const [mt, news] = await Promise.all([materials(c), newsList()]);
     // 前の報告（この契約で、期限が1つ前のもの）の見立てを「前回からの変化」に入れる
     const before = ds.filter((d) => d.kind === '報告' && d.due_on < del.due_on).sort((a, b) => b.due_on.localeCompare(a.due_on)).map((d) => I.reports.find((r) => r.deliverable_id === d.id)).find(Boolean);
-    const body = O.overviewDraft({ prev: before?.body || '', today: T(), contract: c, project: projOf(c.project_id) || { client_name: nameOf(c) }, menu: menuOf(c.menu_id), period: R.reportPeriod(c, ds, del), del, dels: ds, logs: I.logs, ...mt });
+    const body = O.overviewDraft({ prev: before?.body || '', today: T(), contract: c, project: projOf(c.project_id) || { client_name: nameOf(c) }, menu: menuOf(c.menu_id), period: R.reportPeriod(c, ds, del), del, dels: ds, logs: I.logs, news, ...mt });
     const old = I.reports.find((r) => r.deliverable_id === delId);
     const saved = await save('intel_reports', 'reports', { ...(old ? { id: old.id } : {}), contract_id: c.id, deliverable_id: delId, title: `${nameOf(c)}｜${del.label}`.slice(0, 80), body, status: '下書き', updated_by: I.ctx.email(), updated_at: new Date().toISOString() });
     I.rid = saved.id; render();
@@ -415,6 +417,11 @@ function wire() {
     if ((x = t('[data-inedit]'))) { openContract(x.dataset.inedit); return; }
     if ((x = t('[data-insel]'))) { I.cid = x.dataset.insel; I.view = x.dataset.ingo; I.msg = ''; render(); return; }
     if ((x = t('[data-ingen]'))) { const c = conOf(x.dataset.ingen); try { await insertMany('intel_deliverables', 'dels', R.schedule(c, menuOf(c.menu_id)).map((d) => ({ ...d, contract_id: c.id }))); I.cid = c.id; flash('1年分の予定を作った'); render(); } catch (err) { flash(err.message); } return; }
+    if ((x = t('[data-innews]'))) {
+      const r = I.reports.find((y) => y.id === x.dataset.innews), c = conOf(r.contract_id), pj = projOf(c.project_id), cs = c.countries?.length ? c.countries : [pj?.country].filter(Boolean);
+      try { const [{ openNewsPick }, { addTo }] = await Promise.all([import('./news_pick.js'), import('./news_stock.js')]);
+        await openNewsPick(I.ctx, { title: '海外ニュースから、概況報告に足す', label: '「現状」に足す', countries: cs, about: `${c.watch_items || ''}・${pj?.product_name || ''}`, use: (n) => { const b = $('#inRepBody'); const md = addTo(b.value, n); if (!md) return { ok: false, text: b.value.includes(n.body.replace(/。?$/, '。')) ? 'このニュースは、もう入っている。' : `本文に「${n.country}の概況」の見出しがない。` }; if (md.length > 20000) return { ok: false, text: '報告が長すぎて入らない。' }; b.value = md; b.dispatchEvent(new Event('input', { bubbles: true })); return { ok: true, text: `「${n.title}」を${n.country}の現状に足した。まだ保存していない。` }; } });
+      } catch (err) { flash('ニュースを開けなかった：' + err.message); } return; }
     if ((x = t('[data-inadddel]'))) { openAddDel(x.dataset.inadddel); return; }
     if ((x = t('[data-indsave]'))) {
       const tr = x.closest('tr'); const cost = $('.inCost', tr).value;

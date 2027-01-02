@@ -1,4 +1,4 @@
-// 報告書（新しい型・最大23枚）の確かめ：node supabase/checks/report_ku_check.mjs（「NG」が1つでもあれば失敗）
+// 報告書（新しい型・最大24枚）の確かめ：node supabase/checks/report_ku_check.mjs（「NG」が1つでもあれば失敗）
 // 見本のデータ（dev-data/projects_sample.json・架空）から中身を作り、pptxgenjs があれば PowerPoint も作る
 import fs from 'fs';
 import { createRequire } from 'module';
@@ -79,6 +79,10 @@ else {
   const pres = renderReport(PptxGen, m2, { draftMark: true });
   ok(pres.slides.length === 21, `PowerPoint は21枚（本編10・概要・扉1・A1〜A9）（${pres.slides.length}）`);
   ok(renderReport(PptxGen, e1).slides.length === 22, '取引先の候補を選ぶと22枚');
+  // 最近の動き（v57）：選んだ確認済みのニュースだけが1枚になる
+  const nw = [1, 2, 3, 4].map((i) => ({ id: `n${i}`, country: 'タイ', status: i === 4 ? '未確認' : '確認済み', stage: i === 2 ? '検討中' : '決まったこと', happened_on: `2026-1${i % 3}-0${i}`, title: `（見本）少額の荷物にも関税がかかるようになって、1年がたちました ${i}`, body: '2026年1月から、1,500バーツ以下の荷物の免税がなくなり、1バーツから関税がかかります。日本からネット通販で直接送る場合に、受け取る人の支払いが増えることがあります。', effect: '見本を送る前に、関税と税をどちらが払うかを相手と決めておく。', source_name: `見本の出典${i}`, source_url: 'https://example.com/' }));
+  ok(buildReport({ ...base, news: nw }).news.ok === false, '最近の動き：選ぶまで出ない'); const en = buildReport({ ...base, news: nw, draft: { content: { news: nw.map((x) => ({ id: x.id })) } } }); ok(en.news.rows.length === 3, `最近の動き：未確認は入らない（${en.news.rows.length}）`);
+  const pn = renderReport(PptxGen, en); ok(pn.slides.length === 22, '最近の動きを選ぶと22枚'); if (process.env.OUT_NEWS) await pn.writeFile({ fileName: process.env.OUT_NEWS });
   ok(renderReport(PptxGen, buildReport({ ...base, records: [], obs: [], sresp: [], surveys: [] })).slides.length === 19, '記録がなければ、もとの19枚');
   const out = process.env.OUT || '/tmp/report_ku_check.pptx'; await pres.writeFile({ fileName: out }); console.log('-- 書き出した：' + out);
 }

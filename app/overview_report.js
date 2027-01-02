@@ -2,6 +2,7 @@
 // 型の決まり：見出しは「題：結論」／要約は 結論→理由→もっとも（リスク）／前提と前回との差／リスクには見ておく兆し／打ち手は守りと攻め・だれが・いつまでに／数字に出所・時点・件数
 // 使ってよい材料：確認済みの記録と値札だけ。業界の概況は、この企業の調査か「国の産業概況」だけ（ほかの参加企業の調査は、企業に渡す紙に入れない）
 import { hasContact } from './contacts.js';
+import { citeOf, lineOf, pick } from './news_stock.js';
 
 // 人が書く所の印。これが残っているあいだは「確認済み」「納品済み」にできない
 export const todo = (t) => `［書く：${t}］`;
@@ -45,7 +46,7 @@ export function lookBack(body) {
 }
 
 /** 下書き（Markdown）。prev：前の報告の本文（無ければ空） */
-export function overviewDraft({ contract, project, menu, period, del = null, dels = [], records = [], overviews = [], briefs = [], obs = [], logs = [], prev = '', today = '' }) {
+export function overviewDraft({ contract, project, menu, period, del = null, dels = [], records = [], overviews = [], briefs = [], obs = [], logs = [], news = [], prev = '', today = '' }) {
   const [from, to] = period; const inP = (d) => day(d) >= from && day(d) <= to;
   const cs = contract.countries?.length ? contract.countries : [project?.country].filter(Boolean);
   const long = (pagesOf(del?.label) || 2) >= 4; const items = splitItems(contract.watch_items);
@@ -70,6 +71,8 @@ export function overviewDraft({ contract, project, menu, period, del = null, del
     const now = [];
     for (const o of own.slice(0, long ? 4 : 2)) { const t = firstLine(o.body); if (t) now.push(`${t}${o.source ? cite(o.source) : ` ${todo('出所')}`}`); }
     for (const b of bf.slice(0, 2)) { const x = briefOf(b); for (const l of x.lines.slice(0, long ? 4 : 2)) now.push(l.replace(/\[(\d+)\]/g, (_, n) => (x.src.get(n) ? cite(x.src.get(n)) : ''))); }
+    // 確認済みの海外ニュース（v57）：この期間・この国のもの。古くなった「検討中」は入れない
+    for (const x of pick(news, { countries: [c], from, to, today: today || to, about: `${contract.watch_items || ''}・${project?.product_name || ''}` }).filter((x) => !x.old).slice(0, long ? 4 : 2)) now.push(`${lineOf(x)}${cite(citeOf(x))}`);
     L.push('### 現状', ...(now.length ? now.map((x) => `- ${x}`) : [`- ${todo(`公的な統計やニュースから、${c}の今を2つ。出所と時点を付ける`)}`]));
     if (rs.length || ob.length) {
       L.push('### 現地で確かめたこと');
