@@ -258,6 +258,17 @@ for (const role of ["admin", "partner"]) {
     await page.click('[data-svnew="pjs2"]'); await settle(page, 300); await page.click("[data-qtpl]"); await settle(page, 300);
     if (!/最近1年で/.test(await page.inputValue("#dSurvey .qJa >> nth=0"))) problems.push("④ 調査の型：聞き取り票のひな形が型のものにならない");
     await page.locator("#dSurvey [data-svclose]").first().click(); await settle(page, 200); opened += 4;
+    page.here = "④ admin › 海外まるごと新聞";   // 書く → 確認 → 送る。確認するまでコピーできない・文を直すと下書きに戻る・配信停止は理由なしで戻せない
+    { await goTab("intel", "news"); await page.waitForSelector("#nwStep"); await settle(page, 300); opened++; await shot(page, "news-draft");
+      if (await page.locator('[data-nw="bcc"], [data-nw="body"], [data-nw="sent"]').count()) problems.push(`${page.here}：確認する前に、送るボタンが出ている`);
+      if (!(await page.isDisabled('[data-nw="confirm"]'))) problems.push(`${page.here}：確かめの印がないのに、確認済みにできる`);
+      await page.check('[data-nwc="0"]'); await page.check('[data-nwc="1"]'); await page.click('[data-nw="confirm"]'); await settle(page, 300); await shot(page, "news-send");
+      if (!(await page.locator('[data-nw="bcc"]').count())) problems.push(`${page.here}：確認済みにしても、宛先をコピーできない`);
+      await page.fill('[data-nwk="subject"]', "直した件名"); await settle(page, 500); if (await page.locator('[data-nw="bcc"]').count()) problems.push(`${page.here}：直している途中なのに、送るボタンが残っている`);
+      await page.click('[data-nw="save"]'); await settle(page, 300); if (await page.locator('[data-nw="bcc"]').count() || !/下書き/.test(await page.innerText("#nwSel"))) problems.push(`${page.here}：文を直しても、下書きに戻らない`);
+      await page.click('[data-nw="view"][data-v="to"]'); await settle(page, 200); opened++; await shot(page, "news-to"); const row = page.locator("[data-nwr]").filter({ hasText: "サンプル酒造" }).locator("[data-nwst]");
+      if ((await row.inputValue()) !== "未定") problems.push(`${page.here}：はじめから送ることになっている`); await row.selectOption("配信停止"); await settle(page, 200); await row.selectOption("送る"); await settle(page, 200); if ((await row.inputValue()) !== "配信停止") problems.push(`${page.here}：理由なしで、配信停止から戻せる`);
+      await page.click('[data-nw="view"][data-v="from"]'); await settle(page, 200); opened++; await goTab("survey", "students"); await settle(page, 600); }
     page.here = "④ admin › 学生の切り替え";
     await goTab("survey", "students");
     // 自動のお知らせ（v43）：はじめはオフ。2回押すまでオンにならない → 時刻を変える → オフに戻す
@@ -316,7 +327,7 @@ for (const role of ["admin", "partner"]) {
     if ((await page.inputValue("#stNo")) !== "KAKIKAKE1") problems.push("④ admin › 学生：切り替えると、打ちかけの文字が消える");
   } else {
     if (await page.locator('.nav [data-tab="ec"]:visible, .nav [data-group="ec"]:visible').count()) problems.push("④ partner：EC が見えている");
-    if (await page.locator('.nav [data-tab="students"]:visible, .nav [data-tab="members"]:visible, .nav [data-tab="inbox"]:visible').count()) problems.push("④ partner：学生・メンバー・新着候補が見えている");
+    if (await page.locator('.nav [data-tab="students"]:visible, .nav [data-tab="members"]:visible, .nav [data-tab="inbox"]:visible, .nav [data-tab="news"]:visible').count()) problems.push("④ partner：学生・メンバー・新着候補が見えている");
     await page.click('.nav [data-group="home"]'); await page.locator("#hProg").waitFor({ timeout: 8000 }).catch(() => problems.push("④ partner：1社ごとの進みが出ない")); if (/EC/.test(await page.innerText(".hbiz"))) problems.push("④ partner：ホームに EC のカードが出ている");
   }
   // 月1回の共有・納品前の確認（v38）

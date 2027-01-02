@@ -29,7 +29,7 @@ export function nextSteps(f) {
 export const GROUP_NAME = ['優先して確認する', '今日対応する', '時間のあるとき'];
 const RULE = {
   gap: [0, 0, '安否を確かめる'], trip: [0, 1, '申請を見る'], aslate: [0, 2, '課題を見る'], late: [0, 3, '確認事項を見る'], mlate: [0, 3.5, '企業を見る'], road: [0, 3.7, '予定を見る'], members: [0, 4, '承認する'],
-  msoon: [1, -1, '議題を確かめる'], after: [1, 6.5, 'その後を聞く'], mfa: [1, 9, '登録する'], field0: [1, 0, '学生に頼む'], unchecked: [1, 1, '確認する'], alert: [1, 1.5, '記録を見直す'], noitem: [1, 2, '課題を付ける'], back: [1, 3, '再提出の依頼を確認する'], unrep: [1, 4, '報告を見る'], expense: [1, 4.5, '立替を確かめる'], expdue: [1, 8.5, '支払いを見る'], latestu: [1, 5, '学生を見る'], dlv: [1, 6, '納品前の確認へ'], pace: [1, 7, '成果を見る'], quiet: [1, 8, '企業を見る'], low: [1, 9, '在庫を見る'],
+  msoon: [1, -1, '議題を確かめる'], after: [1, 6.5, 'その後を聞く'], news: [1, 8.7, '新聞を開く'], mfa: [1, 9, '登録する'], field0: [1, 0, '学生に頼む'], unchecked: [1, 1, '確認する'], alert: [1, 1.5, '記録を見直す'], noitem: [1, 2, '課題を付ける'], back: [1, 3, '再提出の依頼を確認する'], unrep: [1, 4, '報告を見る'], expense: [1, 4.5, '立替を確かめる'], expdue: [1, 8.5, '支払いを見る'], latestu: [1, 5, '学生を見る'], dlv: [1, 6, '納品前の確認へ'], pace: [1, 7, '成果を見る'], quiet: [1, 8, '企業を見る'], low: [1, 9, '在庫を見る'],
   noplan: [2, 0, '企業を見る'], notype: [2, 1, '企業を見る'], nogoal: [2, 2, '目標を決める'], nofinal: [2, 2.5, '日を決める'], rgap: [2, 3, '報告書を見る'], inbox: [2, 4, '候補を見る'], eccheck: [2, 5, '出品項目を見る'], eclines: [2, 6, '商品を見る'],
 };
 /** items：{k, n, …}。まとまりごとに分けて返す。決まりに無いものは「今日対応する」の最後（見落とさないため） */
@@ -51,7 +51,7 @@ const WHO = {
   after: 'co', road: 'co', mlate: 'co', msoon: 'co', nofinal: 'co', nogoal: 'co', pace: 'co', notype: 'co', late: 'co', quiet: 'co', noplan: 'co',
   low: 'ec', eccheck: 'ec', eclines: 'ec',
   expense: 'lead stu', expdue: 'lead',
-  members: 'lead', inbox: 'lead', mfa: 'lead stu co ec',   // 自分の登録なので、どの担当でも出す
+  members: 'lead', inbox: 'lead', news: 'lead co', mfa: 'lead stu co ec',   // 自分の登録なので、どの担当でも出す
 };
 export const knownKind = (k) => k in WHO;
 /** その担当の仕事だけにする。決まりに無いものは、どの担当にも出す（見落とさないため） */
