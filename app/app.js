@@ -261,7 +261,7 @@ function mapView() {
   if (S.mv === 'sub' && S.member) import('./subsidies.js').then((m) => m.show(ctxOf())).catch((err) => state('補助金の画面を読み込めなかった：' + (err.message || '')));
 }
 function pick(c) { S.sel = c; render(); }
-function ctxOf() { return { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo', internal: () => !!S.internal, refreshBadge, badge: () => S.badge, go: (t) => setTab(t), can: canOpen, caseRows, soonCases, inboxNew: nInbox, openMe }; }
+function ctxOf() { return { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo', internal: () => !!S.internal, refreshBadge, badge: () => S.badge, go: (t) => setTab(t), view: (v) => { S.mv = v; }, can: canOpen, caseRows, soonCases, inboxNew: nInbox, openMe }; }
 // ホーム：締切が30日以内の、検討中・応募予定の自治体案件（国内自治体案件の「締切が近い案件」と同じ決まり）
 function soonCases() {
   return all().filter((c) => ['検討中', '応募予定'].includes(stOf(c)) && c.deadline && daysLeft(c.deadline) >= 0 && daysLeft(c.deadline) <= 30)

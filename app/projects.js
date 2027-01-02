@@ -21,7 +21,7 @@ import { suggestPlan, isField, overlaps, overlapGroups } from './plan_match.js';
 import { openBulk } from './bulk_plan.js';
 import { openMerge } from './plan_merge.js';
 import { nextSteps } from './next_step.js';
-import { afterAsk, afterDue, repeatRates } from './after.js';
+import { afterAsk, afterDue, repeatRates, hasAfter } from './after.js';
 import { checkProfile, cleanProfile, shrinkToFit, applyAlt, draftNote, fromForm, kindBars, mergeDraft, PF_NAME, profileForm, readForm as readProfForm, sheetDoc, sheetHtml, SHEET_CSS } from './company_sheet.js';
 import { NONE as ROAD_NONE, ROAD_CSS, autoDone, fairLabel, pickRound, plan, roadDoc, roadHtml, roadRow, roadText, rounds } from './road.js';
 import { agendaItems, agendaText, buildMeet, meetSection, movedWith, nextMeet, openDec, overdue, readRun, runHtml } from './meets.js';
@@ -925,6 +925,8 @@ export async function homeCompanies(ctx) {
   }).sort((a, b) => (b.late ? 1 : 0) - (a.late ? 1 : 0) || (a.next || '9').localeCompare(b.next || '9'));
 }
 export function pick(pid) { P.pend = pid; }
+/** ホーム：納品は終わったが、成果（商談・取引など）が1つも入っていない調査の数。公募に書く実績になる（v59） */
+export const noResult = () => P.projects.filter((p) => p.stage === '納品完了' && !hasAfter(p)).length;
 /** ホームの「1社ごとの進み」と事業のカードのもと：1社1行（見込み客・失注も入る。出すかどうかは business.js が決める） */
 export async function bizRows(ctx) {
   await ensure(ctx);

@@ -34,14 +34,15 @@ async function gather() {
   const ctx = H.ctx, out = [];
   const ec = ctx.internal() ? import('./ec.js').then((m) => m.summary(ctx)).catch((e) => (isNetErr(e) ? Promise.reject(e) : null)) : Promise.resolve(null); ec.catch(() => {});   // 参加企業を待たずに始める
   const ex = ctx.internal() ? import('./expenses_admin.js').then((m) => m.summary(ctx)).catch((e) => (isNetErr(e) ? Promise.reject(e) : null)) : Promise.resolve(null); ex.catch(() => {});
+  const fd = ctx.internal() ? import('./importers.js').then((m) => m.foundCount(ctx)).catch((e) => (isNetErr(e) ? Promise.reject(e) : 0)) : Promise.resolve(0); fd.catch(() => {});
   try {
     const p = await import('./projects.js');
     for (const x of await p.todayItems(ctx)) out.push({ ...x, k: x.k || x.nd, go: x.tab || 'projects', where: x.tab === 'students' ? '学生' : '参加企業' });
+    if (ctx.internal()) { const k = p.noResult(); if (k) out.push({ k: 'norec', go: 'map', pre: 'rec', n: k, unit: '件', label: '納品は終わったが、成果がまだの調査（公募に書く実績）', where: '自治体の仕事 › 実績の1枚' }); }
   } catch (e) { if (isNetErr(e)) throw e; /* 参加企業の表がまだのとき */ }
   if (ctx.internal()) {
     const world = import('./news_store.js').then((m) => m.waiting(ctx)).catch((e) => (isNetErr(e) ? Promise.reject(e) : 0)); world.catch(() => {});
     const news = import('./newsletter.js').then((m) => m.summary(ctx)).catch((e) => (isNetErr(e) ? Promise.reject(e) : null)); news.catch(() => {});
-    const fd = import('./importers.js').then((m) => m.foundCount(ctx)).catch((e) => (isNetErr(e) ? Promise.reject(e) : 0)); fd.catch(() => {});
     const mf = import('./mfa.js').then((m) => m.wantNudge(ctx)).catch(() => false);
     await ctx.badge();   // 承認待ちの人数は app.js が読む
     const mb = $('#mbN'); const pend = mb && !mb.hidden ? +mb.textContent || 0 : 0;
@@ -135,7 +136,7 @@ export async function show(ctx) {
       const b = e.target.closest('[data-hgo]'); if (!b) return;
       if (b.dataset.hgo === 'me') { H.ctx.openMe(); return; }
       if (b.dataset.hnd) (await import('./projects.js')).preset(b.dataset.hnd, b.dataset.hpid);
-      const pre = b.dataset.hpre; if (pre) (await import(b.dataset.hgo === 'students' ? './students_admin.js' : './projects.js')).preset(pre);
+      const pre = b.dataset.hpre; if (b.dataset.hgo === 'map') { H.ctx.view(pre || 'map'); H.ctx.go('map'); return; } if (pre) (await import(b.dataset.hgo === 'students' ? './students_admin.js' : './projects.js')).preset(pre);
       if (b.dataset.hgo === 'students' && !pre && b.classList.contains('hcard')) (await import('./students_admin.js')).preset('day');   // 報告・出張申請・課題は「毎日の確認」
       H.ctx.go(b.dataset.hgo);
     });

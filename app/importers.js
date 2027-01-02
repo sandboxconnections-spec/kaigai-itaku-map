@@ -161,18 +161,19 @@ async function load() {
     const c = await fetch('data/companies_sample.json').then((r) => r.json()).catch(() => ({})); const link = ls('links', {});
     I.obs = (c.observations || []).map((o) => ({ ...o, reg: o.raw?.label_reg_no || '', importer_id: link[o.id] || o.importer_id || null })); I.skips = ls('skips', []); return;
   }
+  const fnd = loadFound(); fnd.catch(() => {});   // 名簿を待たずに始める（ホームも使うので、順番に待つと遅くなる）
   const [a, b] = await Promise.all([I.ctx.sb.from('importers').select('*').order('country'), I.ctx.sb.from('importer_tracking').select('*')]);
   if (a.error) throw a.error; if (b.error) throw b.error;
   I.list = a.data.map((r) => ({ ...r, buyer_types: r.buyer_types || [], interests: r.interests || [] }));
   I.tracking = Object.fromEntries(b.data.map((r) => [r.importer_id, r]));
-  await loadFound();
+  await fnd;
 }
 // 棚で見つけた輸入者（v59）：ラベルに輸入者の名前がある記録だけを読む。1回に1000行までなので、分けて読む
 const OBS = 'id,importer_name,importer_address,importer_country,manufacturer_name,country,city,store,product_name,brand,captured_at,importer_id,status,review_status,reg:raw->>label_reg_no';
 async function loadFound() {
-  const sb = I.ctx.sb; const out = [];
-  for (let from = 0; from < 10000; from += 1000) { const { data, error } = await sb.from('field_observations').select(OBS).neq('importer_name', '').order('id').range(from, from + 999); if (error) throw error; out.push(...data); if (data.length < 1000) break; }
-  const k = await sb.from('importer_skips').select('key,name'); I.obs = out; I.skips = k.error ? [] : k.data;
+  const sb = I.ctx.sb, out = [];
+  const obs = async () => { for (let from = 0; from < 10000; from += 1000) { const { data, error } = await sb.from('field_observations').select(OBS).neq('importer_name', '').order('id').range(from, from + 999); if (error) throw error; out.push(...data); if (data.length < 1000) break; } };
+  const [, k] = await Promise.all([obs(), sb.from('importer_skips').select('key,name')]); I.obs = out; I.skips = k.error ? [] : k.data;
 }
 const ls = (k, d) => { try { return JSON.parse(localStorage.getItem('imp:' + k)) ?? d; } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem('imp:' + k, JSON.stringify(v)); } catch { /* 保存できない */ } };

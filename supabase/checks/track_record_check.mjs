@@ -1,6 +1,6 @@
 // 実績の1枚（app/track_record.js）：node supabase/checks/track_record_check.mjs　会社名・数字は架空
 import assert from 'node:assert/strict';
-import { tally, sentence, recordHtml } from '../../app/track_record.js';
+import { tally, sentence, recordHtml, bulkRows, bulkHtml, cleanCell } from '../../app/track_record.js';
 let n = 0; const t = (name, f) => { f(); n++; console.log('○', name); };
 const P = (o) => ({ id: 'p1', client_name: 'A社', country: 'タイ', fiscal_year: 2026, stage: '納品完了', company_id: 'c1', outcome_meetings: null, outcome_samples: null, outcome_quotes: null, outcome_deals: null, outcome_trade_man: null, outcome_next: '', cite: '', ...o });
 const D = { projects: [P({ outcome_meetings: 4, outcome_samples: 2, outcome_quotes: 1, outcome_deals: 1, outcome_trade_man: 30, cite: '社名も' }), P({ id: 'p2', client_name: 'B社', company_id: 'c2', country: 'ベトナム', fiscal_year: 2025, outcome_meetings: 0, cite: '数字だけ' }), P({ id: 'p3', client_name: 'C社', company_id: 'c3', stage: 'STEP3' }), P({ id: 'p4', client_name: 'D社', company_id: 'c4', stage: '相談' }), P({ id: 'p5', client_name: 'E社', company_id: 'c5', outcome_meetings: 9, cite: '出さない' }), P({ id: 'p6', client_name: 'A社', fiscal_year: 2025 })],
@@ -18,4 +18,7 @@ t('提案書に貼る文：数字だけで書く。0と空欄は書かない。�
   const z = sentence(tally({ projects: [P({})], records: [], obs: [], answers: [], companies: [] }, { out: true }), '2027-01-03'); assert.ok(!/商談/.test(z)); assert.equal(sentence(tally({ projects: [] }, { out: true }), '2027-01-03'), '');
 });
 t('画面：記号は文字で出る。数字が無いときは「まだ」と出す', () => { const d = { ...D, projects: [P({ client_name: '<img src=x>', outcome_meetings: null })] }; const h = recordHtml(d, { today: '2027-01-03' }); assert.ok(!h.includes('<img')); assert.match(h, /まだ/); assert.match(h, /文をコピー/); assert.match(recordHtml({ projects: [] }, { today: '2027-01-03' }), /まだ数えるものがない/); });
+t('まとめて入れる表：納品が終わった調査だけ。まだのものを先に、新しい年度から並べる', () => { const r = bulkRows(D); assert.deepEqual(r.map((x) => x.id), ['p6', 'p1', 'p5', 'p2']); assert.deepEqual(r.map((x) => x.left), [true, false, false, false]); assert.deepEqual(bulkRows(D, { year: 2025 }).map((x) => x.id), ['p6', 'p2']); });
+t('数字の欄：全角・「件」付きも読む。空は「まだ」に戻す。マイナス・文字は入れない', () => { assert.deepEqual(cleanCell('meetings', '３件'), { v: 3 }); assert.deepEqual(cleanCell('trade', '1,200万円'), { v: 1200 }); assert.deepEqual(cleanCell('trade', '12.5'), { v: 12.5 }); assert.deepEqual(cleanCell('deals', ' '), { v: null }); assert.ok(cleanCell('deals', '-1').err); assert.ok(cleanCell('deals', '1.5').err); assert.ok(cleanCell('meetings', '多数').err); assert.deepEqual(cleanCell('cite', '社名も'), { v: '社名も' }); assert.ok(cleanCell('cite', 'よい').err); assert.ok(cleanCell('stage', '失注').err, '決めた欄のほかは直せない'); });
+t('まとめて入れる表の画面：記号は文字で出る。「商談は無かった」は0件として残せる', () => { const h = bulkHtml({ ...D, projects: [P({ id: 'x"1', client_name: '<b>A</b>' })] }, {}); assert.ok(!h.includes('<b>A</b>') && !h.includes('x"1"')); assert.match(h, /商談は無かった/); assert.match(h, /聞く文をコピー/); });
 console.log(`${n}本すべて通った`);

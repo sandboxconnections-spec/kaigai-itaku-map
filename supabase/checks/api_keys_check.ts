@@ -53,7 +53,10 @@ for (const [name, vars, pub, strong, strongAuth] of [
   const r = await call(students, vars, { action: "reset", student_id: "s1" });
   ok(r.s === 200 && r.seen.slice(1).every((x) => x.apikey === strong && x.auth === strongAuth), `${name}：パスワードの初期化＝同じ`);
   for (const [fn, n] of [[ocr, "写真"], [push, "お知らせ"], [students, "学生"]] as [typeof ocr, string][]) {
-    for (const t of [pub, "eyJ-old-public", "sb_secret_dummy"].filter((t) => t.startsWith("sb_") || vars === OLD || "SUPABASE_ANON_KEY" in vars)) { const x = await call(fn, vars, { action: "create" }, t); if (x.s !== 401 || x.seen.length) ok(false, `${name}：${n}＝鍵だけで呼べてしまう`); }
+    for (const t of [pub, "eyJ-old-public", "sb_secret_dummy"].filter((t) => t.startsWith("sb_") || vars === OLD || "SUPABASE_ANON_KEY" in vars)) { const x = await call(fn, vars, { action: "create" }, t);
+      // お知らせだけは、毎時の自動の実行（リマインド・v43）が秘密キーで呼ぶ。その形でない中身は 400 で止まり、データベースには行かない
+      const want = fn === push && t.startsWith("sb_secret_") ? 400 : 401;
+      if (x.s !== want || x.seen.length) ok(false, `${name}：${n}＝鍵だけで呼べてしまう（${x.s}・${x.seen.length}回）`); }
   }
   ok(!/sb_(publishable|secret)_|eyJ-old/.test(JSON.stringify([o.j, g.j, p.j, c.j, r.j])), `${name}：鍵だけでは呼べない・返事に鍵が出ない`);
 }
