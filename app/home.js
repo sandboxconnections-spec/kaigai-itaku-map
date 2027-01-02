@@ -41,6 +41,7 @@ async function gather() {
   if (ctx.internal()) {
     const world = import('./news_store.js').then((m) => m.waiting(ctx)).catch((e) => (isNetErr(e) ? Promise.reject(e) : 0)); world.catch(() => {});
     const news = import('./newsletter.js').then((m) => m.summary(ctx)).catch((e) => (isNetErr(e) ? Promise.reject(e) : null)); news.catch(() => {});
+    const fd = import('./importers.js').then((m) => m.foundCount(ctx)).catch((e) => (isNetErr(e) ? Promise.reject(e) : 0)); fd.catch(() => {});
     const mf = import('./mfa.js').then((m) => m.wantNudge(ctx)).catch(() => false);
     await ctx.badge();   // 承認待ちの人数は app.js が読む
     const mb = $('#mbN'); const pend = mb && !mb.hidden ? +mb.textContent || 0 : 0;
@@ -49,6 +50,7 @@ async function gather() {
     if (nNew) out.push({ k: 'inbox', go: 'inbox', n: nNew, unit: '件', label: '新着候補（募集中・これから確かめる公募）', where: '自治体・補助金 › 新着候補' });
     if (await mf) out.push({ k: 'mfa', go: 'me', n: 1, unit: '件', label: '自分の二段階認証がまだ（1〜2分で終わる）', where: 'ログインの設定' });
     { const k = await world; if (k) out.push({ k: 'world', go: 'world', n: k, unit: '件', label: '確認待ちの海外ニュース', where: 'インテリジェンス › 海外ニュース' }); }
+    { const k = await fd; if (k) out.push({ k: 'found', go: 'importers', n: k, unit: '社', label: '棚で見つけた輸入者（確かめて名簿に入れる）', where: '展示会 › 海外インポーター' }); }
     { const nw = await news; if (nw) out.push({ k: 'news', go: 'news', n: 1, unit: '号', label: nw.label, where: 'インテリジェンス › 海外まるごと新聞' }); }
     { const x = await ex;
       if (x?.wait) out.push({ k: 'expense', go: 'students', pre: 'exp', n: x.wait, unit: '件', label: '確認待ちの立替経費', where: '学生 › 立替経費' });
