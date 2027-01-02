@@ -4,8 +4,9 @@
 //   --dry-run：dev-data/seed.json の URL を確かめて結果を出すだけ（鍵は要らない・何も書かない）
 import { readFile } from 'node:fs/promises';
 import { need, rest } from './lib.mjs';
+import { UA, gate } from './robots.mjs';
 
-const UA = 'Mozilla/5.0 (compatible; itaku-map-checker/1.0; +https://github.com/)';
+const may = gate();   // 相手のサイトの robots.txt を守る。断られた所は「分からない」のまま、前の記録を残す
 const GONE = [404, 410];
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -22,6 +23,7 @@ export function stateOf({ status, from, to } = {}) {
 }
 
 async function open(url) {
+  if (!(await may(url))) return { status: 0, why: 'robots.txt' };
   try {
     const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: '*/*' }, redirect: 'follow', signal: AbortSignal.timeout(20000) });
     await res.body?.cancel();
@@ -43,7 +45,7 @@ async function main() {
   const n = { ok: 0, gone: 0, unsure: 0 };
   for (const [url, cs] of by) {
     let r = await open(url); let st = stateOf(r);
-    if (st !== 'ok') { await wait(3000); r = await open(url); st = stateOf(r); } // 1回の失敗で決めない
+    if (st !== 'ok' && r.why !== 'robots.txt') { await wait(3000); r = await open(url); st = stateOf(r); } // 1回の失敗で決めない
     n[st] += cs.length;
     if (st !== 'ok') console.log(`${st === 'gone' ? '無い    ' : '分からない'} ${r.status || r.why}｜${cs.map((c) => c.title).join('／')}｜${url}`);
     // 'unsure' は前の記録を残す（混雑の日に「無い」や「ある」を書き換えない）

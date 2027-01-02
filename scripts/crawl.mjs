@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { need, rest } from './lib.mjs';
 import { alreadyOver } from '../app/cand_rules.js';
 import { withRowDates } from './row_dates.mjs';
+import { UA, gate } from './robots.mjs';
 
 const DRY = process.argv.includes('--dry-run');
 if (!DRY) need('SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY');
@@ -17,9 +18,10 @@ const PREFS = seed.prefs; // 47都道府県名
 // 海外展開に関係する語（どれか1つ）と、公募らしさを示す語（どれか1つ）の両方を含むものを拾う
 const TOPIC = /海外|輸出|販路|越境|インバウンド|訪日|外国人|国際|展示会|商談会|見本市|プロモーション|EC|台湾|香港|シンガポール|タイ|ベトナム|マレーシア|インドネシア|インド|米国|欧州|中国|韓国|メキシコ|ハラール|ビーガン/;
 const CALL = /公募|募集|プロポーザル|企画提案|企画競争|委託|事務局|執行団体|入札|コンペ/;
-const UA = 'Mozilla/5.0 (compatible; itaku-map-checker/1.0; +https://github.com/)';
+const may = gate(); const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));   // 相手のサイトの robots.txt を守り、1ページごとに間をあける
 
 async function getHtml(url) {
+  if (!(await may(url))) throw new Error('自動で読むことを断っているか、今日は確かめられない（robots.txt）'); await wait(1000);
   const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'text/html' }, redirect: 'follow' });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const buf = Buffer.from(await res.arrayBuffer());
