@@ -1,9 +1,14 @@
 // 聞き取り票（v22・学生アプリ）：相手にスマホを渡し、現地の言葉で1問ずつ答えてもらう → 返してもらって、学生が相手の属性を入れて送る
 // 相手の氏名・連絡先は聞かない。答えは数字だけ（1〜5・はい=1／いいえ=2・選択肢の番号）
 import { LANGS, UI, optCount } from '../survey_core.js';
+import { sayOf } from '../consent.js';
+import { pointsHtml } from './consent_ask.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = (s, r = document) => r.querySelector(s);
+
+// 始める前に伝えること（受付表 No.173）。聞き取り票は録音しないので、録音の文は出さない
+const surveyPoints = (lang) => { const s = sayOf(lang); return `${pointsHtml({ points: s.points.map(([h, t], i) => [h, i === 2 || i === 3 ? s.survey[i - 2] : t]) })}<p class="cs-start">${esc(s.start)}</p>`; };
 
 export function surveyListHtml(surveys) {
   if (!surveys.length) return '';
@@ -37,6 +42,7 @@ export function openSurveyTake(survey, { submit, demo = false }) {
     if (st.i < 0) {
       d.innerHTML = `<div class="svt-in" lang="${esc(survey.lang)}"><p class="svt-lang">${esc(LANGS[survey.lang] || '')}</p>
         <p class="svt-intro">${esc(survey.intro_local || '')}</p>
+        ${surveyPoints(survey.lang)}
         <button type="button" class="svt-big" data-svgo>${esc(ui.start)}</button>
         <button type="button" class="link svt-quit" data-svquit>やめる（学生）</button></div>`;
       return;

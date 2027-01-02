@@ -10,6 +10,7 @@ import { curFY, groupByCompany, surveyLabel } from './company_pick.js';
 import { monday, shift, weekDays, weekRows } from './report_week.js';
 import { remindHtml, setupText } from './remind.js';
 import { askFrom, buildMeeting, emptyDraft, formItems, meetingsHtml, parseForm, readDraft } from './meetings.js';
+import { consentLabel, keepUntil } from './consent.js';
 import { FLOW, monthRange, monthSummary, toText } from './student_month.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -67,6 +68,7 @@ const db = {
         const missed = last ? Math.round((Date.parse(addDays(-1)) - Date.parse(last)) / 86400000) : 0;
         return { student_id: s.id, local_date: today(), last_report: last, missed_days: missed, todayDone };
       }).filter((g) => g.last_report && !g.todayDone && g.missed_days >= 2);
+      ST.oldAudio = [{ id: 'spD9', student_id: 'stD1', audio_path: 'demo', captured_at: addDays(-380) }];
       return;
     }
     const sb = c.sb;
@@ -107,7 +109,22 @@ const db = {
     ST.taskReady = !pg.error && !tp.error;
     ST.progress = pg.error ? [] : pg.data; ST.template = tp.error ? [] : tp.data;
     ST.planCount = {}; for (const r of pi.data || []) ST.planCount[r.project_id] = (ST.planCount[r.project_id] || 0) + 1;
-    await this.loadTrips();
+    await this.loadTrips(); await this.loadOldAudio();
+  },
+  // 消す期限（記録した日から1年）を過ぎた、聞き取りの録音
+  async loadOldAudio() {
+    const r = await ST.ctx.sb.from('student_record_private').select('id,student_id,audio_path,captured_at').neq('audio_path', '').lt('captured_at', addDays(-364)).order('captured_at').limit(200);
+    ST.oldAudio = r.error ? [] : r.data.filter((p) => keepUntil(p.captured_at) < today());
+  },
+  // ファイルを消してから、場所の記録を空にする（先に空にすると、残ったファイルを探せなくなる）
+  async delAudio(id, path) {
+    if (!ST.ctx.demo) {
+      const sb = ST.ctx.sb; const r = await sb.storage.from('student-audio').remove([path]);
+      if (r.error) throw new Error(r.error.message);
+      if (!r.data?.length && !(await sb.storage.from('student-audio').createSignedUrl(path, 60)).error) throw new Error('ファイルが残っている。運営のログインか確かめる。');
+      const u = await sb.from('student_record_private').update({ audio_path: '' }).eq('id', id).select('id').single(); if (u.error) throw new Error(u.error.message);
+    }
+    ST.oldAudio = (ST.oldAudio || []).filter((p) => p.id !== id); const p = ST.det?.priv?.find((x) => x.id === id); if (p) p.audio_path = '';
   },
   async loadTrips() {
     if (ST.ctx.demo) return;
@@ -128,11 +145,11 @@ const db = {
         tasks: [{ seq: 1, task_key: 'learning', kind: '前提知識', target: '', client_name: '', status: '確認済み', record_count: 1, goal: 1, review_note: '', is_current: false },
           { seq: 2, task_key: 'rpD1', kind: '机上調査', target: '', client_name: ST.projects[0]?.client_name || '', status: sid === 'stD1' ? '提出済み' : '取り組み中', record_count: 3, goal: 3, review_note: '', is_current: true },
           { seq: 3, task_key: 'rpD2', kind: '店頭調査', target: '小売店・バイヤー', client_name: ST.projects[0]?.client_name || '', status: '未開放', record_count: 0, goal: 5, review_note: '', is_current: false }],
-        records: [{ id: 'rrD1', kind: 'インタビュー', respondent: '30代女性・会社員', findings: '輸入品は高いが品質を信頼している', quotes: '日本のみそは高いけど、味が安定しているから買います。', status: '未確認', review_note: '', created_at: at(10, 12), source: '調査アプリ', plan_item_id: 'rpD2' },
+        records: [{ id: 'rrD1', kind: 'インタビュー', respondent: '30代女性・会社員', findings: '輸入品は高いが品質を信頼している', quotes: '日本のみそは高いけど、味が安定しているから買います。', consent: { recording: true }, status: '未確認', review_note: '', created_at: at(10, 12), source: '調査アプリ', plan_item_id: 'rpD2' },
           { id: 'rrD3', kind: '机上調査', respondent: '', findings: '【資料・見本の写真】\nジェトロの国別資料のスクリーンショット（例）', quotes: '', status: '未確認', review_note: '', created_at: at(9, 30), source: '調査アプリ', plan_item_id: 'rpD1' },
           { id: 'rrD2', kind: 'やり取り', respondent: '輸入業者の購買担当', findings: '件名: 見積もり\n［宛名］\n最小ロットは500箱です。', quotes: '', status: '未確認', review_note: '', created_at: at(15, 40), source: '調査アプリ', plan_item_id: 'rpD1' }],
         photos: [{ id: 'oD1', product_name: '米菓 しょうゆ味', brand: '見本', price: 89, currency: 'THB', importer_name: 'Sample (Thailand) Co., Ltd.', note: '', created_at: at(13, 5), plan_item_id: 'rpD2', review_status: '未確認', review_note: '' }],
-        priv: [{ record_table: 'research_records', record_id: 'rrD1', audio_path: 'demo', photo_paths: [], lat: 13.7466, lng: 100.5393, accuracy_m: 15, local_date: today(), captured_at: at(10, 12) },
+        priv: [{ id: 'spD1', record_table: 'research_records', record_id: 'rrD1', audio_path: 'demo', photo_paths: [], lat: 13.7466, lng: 100.5393, accuracy_m: 15, local_date: today(), captured_at: at(10, 12) },
           { record_table: 'research_records', record_id: 'rrD3', audio_path: '', photo_paths: ['demo'], lat: null, lng: null, accuracy_m: null, local_date: today(), captured_at: at(9, 30) },
           { record_table: 'field_observations', record_id: 'oD1', audio_path: '', photo_paths: ['demo'], lat: 13.7563, lng: 100.5018, accuracy_m: 30, local_date: today(), captured_at: at(13, 5) }] };
       return;
@@ -318,7 +335,7 @@ function render() {
   const root = $('#stRoot');
   const pending = ST.subs.filter((x) => x.status === '未確認').length;
   // 見出しの数字：運営の確認を待っているもの
-  const todo = { day: (ST.gaps || []).length + ST.trips.filter((x) => x.status === '申請中').length, learn: pending };
+  const todo = { day: (ST.gaps || []).length + ST.trips.filter((x) => x.status === '申請中').length + (ST.oldAudio || []).length, learn: pending };
   const off = (k) => (ST.view === k ? '' : ' hidden');
   root.innerHTML = `
   <p class="fsum">学生<b>${ST.students.filter((s) => s.active).length}人</b>・学習キット<b>${ST.materials.length}件</b>・要点の提出<b>${ST.subs.length}件</b>（確認待ち ${pending}件）</p>
@@ -326,6 +343,7 @@ function render() {
   <p class="note" id="stMsg" role="status"></p>
   <div data-stv="day"${off('day')}>
   ${reportsSec()}
+  ${keepSec()}
   ${tripsSec()}
   ${tasksSec()}
   </div>
@@ -524,6 +542,12 @@ function tasksSec() {
    ${D ? detailHtml(D, name(D.sid)) : ''}
   </section>`;
 }
+// 聞き取りの録音：消す期限（相手に伝えた期間）と、消すボタン（2回押すと消える）。文字にした発言は残る
+const delAudio = (p, who = '') => { const u = keepUntil(p.captured_at); return `<p class="note" data-delrow>${who}録音を消す期限：<b>${esc(u || '日付なし')}</b>${u && u < today() ? '（過ぎている）' : ''} <button type="button" class="btn sm ghost" data-delaud="${esc(p.id)}" data-path="${esc(p.audio_path)}">録音を消す</button></p>`; };
+function keepSec() {
+  if (!ST.oldAudio?.length) return '';
+  return `<section class="stsec" id="stKeep"><h2>消す期限を過ぎた録音（${ST.oldAudio.length}件）</h2><p class="note">聞き取りの相手に「録音は1年以内に消す」と伝えている。文字にした発言は残る。</p>${ST.oldAudio.map((p) => delAudio(p, `${esc(stu(p.student_id)?.display_name || '（表示名なし）')}・${esc(String(p.captured_at || '').slice(0, 10))}の録音。`)).join('')}</section>`;
+}
 function detailHtml(D, who) {
   const pv = (table, id) => D.priv.find((p) => p.record_table === table && p.record_id === id);
   const loc = (p) => (p && p.lat != null ? `<span class="note">位置 ${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}${p.accuracy_m ? `（±${Math.round(p.accuracy_m)}m）` : ''}</span>` : '');
@@ -546,7 +570,8 @@ function detailHtml(D, who) {
    ${items.length ? items.map((x) => x.t === 'r' ? `<article class="case rec" data-recid="${esc(x.r.id)}">
       <div class="org"><span class="tag ${x.r.status === '確認済み' ? 'ok' : x.r.status === '差し戻し' ? 'ng' : ''}">${esc(stName(x.r.status))}</span> <b>${esc(x.r.kind)}${String(x.r.findings || '').startsWith(MARK) ? '・資料・見本の写真' : ''}</b>｜${esc(fmtTime(x.at))}${taskName(x.r.plan_item_id) ? `｜課題：${esc(taskName(x.r.plan_item_id))}` : ''}${x.r.respondent ? `｜相手：${esc(x.r.respondent)}` : ''} ${loc(x.p)}</div>
       ${x.r.quotes ? `<p class="subbody"><span class="note">発言：</span>${esc(x.r.quotes)}</p>` : ''}${String(x.r.findings || '').replace(MARK, '').trim() ? `<p class="subbody">${esc(String(x.r.findings).replace(MARK, '').trim())}</p>` : ''}${alP(x.r.id)}
-      ${x.p?.audio_path ? `<div class="repplay"><button type="button" class="btn sm" data-aud="${esc(x.p.audio_path)}">録音を聞く</button></div>` : ''}
+      ${consentLabel(x.r) ? `<p class="note">相手：${consentLabel(x.r)}</p>` : x.p?.audio_path ? '<p class="note">相手への説明と了解の記録が無い録音。</p>' : ''}
+      ${x.p?.audio_path ? `<div class="repplay"><button type="button" class="btn sm" data-aud="${esc(x.p.audio_path)}">録音を聞く</button></div>${delAudio(x.p)}` : ''}
       ${x.p?.photo_paths?.length ? `<div class="photos"><button type="button" class="btn sm" data-pho="${esc(x.p.photo_paths.join('|'))}">写真を見る（${x.p.photo_paths.length}枚）</button></div>` : ''}
       <div class="row"><select class="rSt" aria-label="確認の状況">${REVIEW.map((v) => `<option value=\"${v}\"${v === x.r.status ? ' selected' : ''}>${stName(v)}</option>`).join('')}</select><input class="rNote" value="${esc(x.r.review_note || '')}" maxlength="1000" placeholder="再提出を依頼する理由（依頼するときは必須）" aria-label="再提出を依頼する理由"><button type="button" class="btn sm" data-rsave>保存</button></div>
      </article>` : `<article class="case rec" data-obsid="${esc(x.o.id)}">
@@ -648,6 +673,13 @@ async function onClick(e) {
     const mb = t.closest('[data-mnb]'); if (mb) { await openMonth(MN.sid, MN.back + Number(mb.dataset.mnb)); return; }
     if (t.closest('[data-mncopy]')) { const m = monthNow(); if (!MN.back && MT.sid === MN.sid && MT.data) m.ask = [...askFrom(MT.data.rows, repToday(MN.sid)), ...m.ask]; try { await navigator.clipboard.writeText(toText(m, { company: co(m.s.id).join('・') })); t.textContent = 'コピーした'; } catch { t.textContent = 'コピーできなかった'; } return; }
     const ws = t.closest('[data-wsid]'); if (ws) { ST.repMode = 'list'; ST.repSid = ws.dataset.wsid; paintReports(); $('#stRep')?.scrollIntoView({ block: 'start' }); return; }
+    if (t.dataset.delaud) {
+      if (!t.dataset.sure) { t.dataset.sure = '1'; t.textContent = 'もう一度押すと、録音を消す（元に戻せない）'; return; }
+      t.disabled = true;
+      try { await db.delAudio(t.dataset.delaud, t.dataset.path); const row = t.closest('[data-delrow]'); if (row?.previousElementSibling?.matches('.repplay')) row.previousElementSibling.remove(); if (row) row.textContent = '録音を消した。文字にした発言は残っている。'; }
+      catch (err) { t.disabled = false; delete t.dataset.sure; t.textContent = `消せなかった：${err.message}（もう一度）`; }
+      return;
+    }
     if (t.dataset.aud || t.dataset.pho) {
       const box = t.parentElement;
       try {

@@ -10,6 +10,9 @@ import { draftTrip, missingOf, FIELD_LABEL } from './trip.js';
 import { borderkun, borderkunSays, celebrate } from './borderkun.js';
 import { openSetupGuide } from './setup_guide.js';
 import { surveyListHtml, openSurveyTake } from './survey_take.js';
+import { openConsent } from './consent_ask.js';
+import { askToConsent } from '../consent.js';
+import { langOfCountry } from '../survey_core.js';
 import { expenseAlert, expenseEntry, expenseHtml, expenseNote, flushExpenses, loadExpenses, onExpense, resetExpenses } from './expense_ui.js';
 import { activityHtml, esText, aiMarkdown, openPortfolio, demoLog, REFL } from './my_activity.js';
 import { noticeCard, NOTICE_CSS } from '../notice_card.js';
@@ -204,7 +207,7 @@ const api = {
     if (error) throw new Error(error.message);
   },
   // C-7：1つの入口から入れる。種類は classify() が決める
-  async saveRecord({ type, text, respondent, store = '', result, files, pos, meeting = null }) {
+  async saveRecord({ type, text, respondent, store = '', result, files, pos, meeting = null, ask = null }) {
     const cur = recTask();
     const proj = S.projects.find((p) => p.project_id === (cur?.project_id || recNone())) || S.projects[0];
     if (!proj) throw new Error('担当企業がまだ決まっていません。運営にご連絡ください。');
@@ -252,6 +255,7 @@ const api = {
     }
     const rec = toResearchRecord(type, { text, transcript: result?.text || '', respondent: maskContacts(respondent.trim()), taskKind: cur?.kind, meeting });
     const row = { ...rec, project_id: proj.project_id, plan_item_id: planId, student_id: S.me.id, recorded_on: day, country: proj.country || '', city: proj.city || '' };
+    if (row.kind === 'インタビュー') row.consent = askToConsent(ask);
     if (type === 'meeting' && store.trim()) row.place = maskContacts(store.trim()).slice(0, 80);
     if (DEMO) { demo.records.unshift({ id: 'rrD' + Date.now(), ...row, status: '未確認', review_note: '', created_at: new Date().toISOString() }); bumpDemo(planId); return { label: LABEL[type] }; }
     // 打ち合わせに付けた写真は、その記録に付ける（写真の読み取りはしない。運営だけが見る場所に置く）
@@ -675,6 +679,7 @@ function recordHtml() {
       <div class="row"><button type="button" class="btn sm primary" data-geo="yes">位置を付ける</button><button type="button" class="btn sm" data-geo="no">付けない</button></div></div>`}
     <label class="f" for="rText">メモ・貼り付け・リンク</label>
     <textarea id="rText" rows="5" maxlength="8000" placeholder="例：スーパーで日本のみそは3種類だけでした。／ 企業とのメールをそのまま貼り付け ／ AIとの会話の共有リンク">${esc(text)}</textarea>
+    ${askHtml(type, text)}
     ${cur?.kind === '打ち合わせ' ? meetingHtml() : `<label class="f" for="rResp">相手の属性（聞き取り・メールのとき。氏名は書かない）</label>
     <input id="rResp" maxlength="80" placeholder="例：30代女性・会社員／輸入業者の購買担当" value="${esc($('#rResp')?.value ?? R.resp ?? '')}">`}
     <p class="note pcaution">写真は、<b>人の顔を写さず</b>、お店の中では<b>お店の了解を取ってから</b>撮ってください。値札は商品名・容量・価格が読めるように。</p>
@@ -687,6 +692,40 @@ function recordHtml() {
     <div id="rQual">${qualHtml(type, text)}</div>
     <button type="button" class="btn primary wide" data-rc="save"${R.busy || R.cap ? ' disabled' : ''}>${R.busy ? '記録しています' : '記録する'}</button>
     <p class="msg ${R.ok ? 'ok' : 'err'}" role="status">${esc(R.msg)}</p>`;
+}
+// 聞き取りか（録音・打ち合わせ・インタビューの課題）。相手への説明と了解は、このときだけ聞く（受付表 No.62・No.173）
+const isTalk = (type) => type === 'interview' || ['インタビュー', '打ち合わせ'].includes(recTask()?.kind);
+function askHtml(type) {
+  const a = S.rc.ask; if (!a && !isTalk(type)) return '';
+  if (!a) return '<div class="csbox"><p><b>話を聞く前に</b>、目的・使い道・保管の期間を相手に伝えます。相手の言葉の画面があります。</p><button type="button" class="btn sm primary" data-rc="ask">相手に説明する</button></div>';
+  return `<div class="csbox done"><p>${a.self ? '自分のメモとして録音します（相手はいません）。' : a.rec ? '説明して了解をもらいました。<b>録音してもよい</b>と答えています。' : '説明して了解をもらいました。<b>録音はしない</b>でください。'}</p><button type="button" class="link" data-rc="ask">${a.self ? '相手に説明する' : '次の相手に説明する'}</button></div>`;
+}
+// wantRec：録音ボタンから開いたとき。了解（録音もよい）か、自分のメモなら、そのまま録音を始める
+function askConsent(wantRec) {
+  // 前の相手の話と混ざらないように、送っていない記録があれば先に送ってもらう
+  if (S.rc.ask?.agreed && (S.rc.result?.blob?.size || String(S.rc.text || '').trim())) { S.rc.msg = '今の相手の記録を、先に「記録する」で送ってください。そのあと、次の相手に説明できます。'; S.rc.ok = false; renderRecord(); return; }
+  const proj = S.projects.find((p) => p.project_id === recTask()?.project_id) || S.projects[0];
+  openConsent({ lang: langOfCountry(proj?.country), wantRec, done: (r) => {
+    const R = S.rc; keepRecordInputs();
+    if (!r.agreed && !r.self) { R.ask = null; R.msg = '相手は協力しないと答えました。お礼を言って終わりにします。この相手のことは記録しません。'; R.ok = true; renderRecord(); return; }
+    R.ask = r; R.msg = ''; if (!r.self) R.m = { ...(R.m || {}), consent: { ...(R.m?.consent || {}), recording: r.rec } };
+    const el = $('#recCard'); if (el) el.innerHTML = '';
+    renderRecord(); keepDraft();
+    if (wantRec && (r.rec || r.self)) startRec();
+  } });
+}
+async function startRec() {
+  const R = S.rc; R.msg = '';
+  try {
+    R.cap = await startCapture({
+      onText: (t) => { S.rc.live = t; const el = $('#rcLive'); if (el) el.textContent = t; },
+      onTick: (n) => { S.rc.sec = n; const el = $('#rcSec'); if (el) el.textContent = mmss(n); },
+      onLimit: () => $('#recCard [data-rc="stop"]')?.click(),
+    });
+    if (R.url) URL.revokeObjectURL(R.url);
+    R.result = null; R.url = ''; R.sec = 0; R.live = '';
+  } catch (err) { R.msg = say(err.message); R.ok = false; }
+  renderRecord();
 }
 // 打ち合わせ（小売店・バイヤー）の課題のときだけ出す欄。相手の氏名は書かない（役職だけ）
 function meetingHtml() {
@@ -729,7 +768,7 @@ let draftT = null;
 // 入れた内容を少し待ってから下書きに残す（空になったら消す）
 function keepDraft(now = false) {
   clearTimeout(draftT);
-  const go = () => { const R = S.rc; if (!draftHasContent(R)) { clearDraft(draftKey()); return; } saveDraft(draftKey(), { text: R.text || '', resp: R.resp || '', store: R.store || '', m: R.m || {}, files: R.files || [], audio: R.result || null, task: S.forceTask || S.recTask || '', saved_at: Date.now() }); };
+  const go = () => { const R = S.rc; if (!draftHasContent(R)) { clearDraft(draftKey()); return; } saveDraft(draftKey(), { text: R.text || '', resp: R.resp || '', store: R.store || '', m: R.m || {}, ask: R.ask || null, files: R.files || [], audio: R.result || null, task: S.forceTask || S.recTask || '', saved_at: Date.now() }); };
   if (now) go(); else draftT = setTimeout(go, 600);
 }
 // 記録の画面を開いたとき、送っていない下書きがあれば戻す（1回の起動で1回だけ）
@@ -737,13 +776,13 @@ async function restoreDraft() {
   if (S.draftChecked || draftHasContent(S.rc)) return;
   S.draftChecked = true;
   const d = await loadDraft(draftKey()); if (!d || !draftHasContent(d)) return;
-  Object.assign(S.rc, { text: d.text || '', resp: d.resp || '', store: d.store || '', m: d.m || {}, files: d.files || [], result: d.audio || null, msg: '前回の下書きを戻しました（まだ送っていません）。', ok: true });
+  Object.assign(S.rc, { text: d.text || '', resp: d.resp || '', store: d.store || '', m: d.m || {}, ask: d.ask || null, files: d.files || [], result: d.audio || null, msg: '前回の下書きを戻しました（まだ送っていません）。', ok: true });
   if (d.audio?.blob) S.rc.url = URL.createObjectURL(d.audio.blob);
   if (d.task && !S.forceTask && !S.recTask) { if (S.assigns.some((a) => a.plan_item_id === d.task)) S.forceTask = d.task; else S.recTask = d.task; }
   const el = $('#recCard'); if (el) el.innerHTML = '';   // いまの空の入力欄より、下書きを優先して描き直す
   renderRecord();
 }
-function resetRecord(msg = '', ok = false) { const u = S.rc.url; S.rc = { cap: null, result: null, files: [], msg, ok, busy: false, sec: 0, text: '', resp: '', store: '', live: '', url: '', m: {} }; if (u) setTimeout(() => URL.revokeObjectURL(u), 3000); }
+function resetRecord(msg = '', ok = false) { const u = S.rc.url; S.rc = { cap: null, result: null, files: [], msg, ok, busy: false, sec: 0, text: '', resp: '', store: '', live: '', url: '', m: {}, ask: null }; if (u) setTimeout(() => URL.revokeObjectURL(u), 3000); }
 
 async function onRecord(e) {
   const b = e.target.closest('[data-rc],[data-geo]'); if (!b) return;
@@ -752,18 +791,12 @@ async function onRecord(e) {
   const k = b.dataset.rc; const R = S.rc;
   if (k === 'clearphoto') { R.files = []; renderRecord(); keepDraft(); return; }
   if (k === 'memo') { $('#rText')?.focus(); return; }
+  if (k === 'ask') { askConsent(false); return; }
   if (k === 'rec') {
-    R.msg = '';
-    try {
-      R.cap = await startCapture({
-        onText: (t) => { S.rc.live = t; const el = $('#rcLive'); if (el) el.textContent = t; },
-        onTick: (n) => { S.rc.sec = n; const el = $('#rcSec'); if (el) el.textContent = mmss(n); },
-        onLimit: () => b.closest('#recCard')?.querySelector('[data-rc="stop"]')?.click(),
-      });
-      if (R.url) URL.revokeObjectURL(R.url);
-      R.result = null; R.url = ''; R.sec = 0; R.live = '';
-    } catch (err) { R.msg = say(err.message); R.ok = false; }
-    renderRecord(); return;
+    // 先に相手の了解をもらう。録音しないと答えた相手は、録音しない
+    if (R.ask && !R.ask.self && !R.ask.rec) { R.msg = 'この相手は「録音はしない」と答えています。メモで残してください。相手が変わったときは「次の相手に説明する」を押します。'; R.ok = false; renderRecord(); return; }
+    if (!R.ask) { askConsent(true); return; }
+    await startRec(); return;
   }
   if (k === 'stop') {
     const cap = R.cap; R.cap = null; const result = await cap.stop();
@@ -775,12 +808,12 @@ async function onRecord(e) {
     if (type === 'meeting' && R.result?.blob?.size && !R.m?.consent?.recording) { R.msg = '録音を残すときは、相手に確認して「録音してよい」に印を付けてください（確認していなければ、録音を外してメモで残します）。'; R.ok = false; renderRecord(); return; }
     // 足りないものがあれば、1回だけ止めて知らせる（もう一度押せば、そのまま送れる）
     const q = qualOf(type, text);
-    const lack = [...(recTaskOpen() ? ['どの課題の記録か'] : []), ...(q?.lack || []).map((x) => x.label)];
+    const lack = [...(recTaskOpen() ? ['どの課題の記録か'] : []), ...(!R.ask && isTalk(type) && type !== 'photo' ? ['相手への説明と了解'] : []), ...(q?.lack || []).map((x) => x.label)];
     if (lack.length && !R.sure) { R.sure = true; R.ok = false; R.msg = `まだ入っていないもの：${lack.join('・')}。聞けていなければ、もう一度「記録する」を押すとこのまま送ります。`; renderRecord(); return; }
     R.busy = true; R.msg = ''; renderRecord();
     try {
       const pos = geoPref() === 'yes' ? await currentPosition() : null;
-      const r = await api.saveRecord({ type, text, respondent: R.resp || '', store: R.store || '', result: R.result, files: R.files, pos, meeting: type === 'meeting' ? R.m : null });
+      const r = await api.saveRecord({ type, text, respondent: R.resp || '', store: R.store || '', result: R.result, files: R.files, pos, meeting: type === 'meeting' ? R.m : null, ask: R.ask });
       resetRecord(); clearTimeout(draftT); await clearDraft(draftKey()); S.hasDraft = false;
       await api.load(); viewHome();
       toast(`記録しました（判定：${r.label}）。${r.readErr ? '写真の読み取りはできませんでしたが、写真は届いています。' : ''}${geoPref() === 'yes' && !pos ? '位置は取れませんでした。' : ''}`);

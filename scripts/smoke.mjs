@@ -294,6 +294,17 @@ for (const role of ["admin", "partner"]) {
       await page.click("#dRep [data-rgo]"); await settle(page, 150); await page.click("#dRep [data-rx]"); await page.click('[data-wk="0"]'); await settle(page, 200); if (!(await page.locator('[data-wk="7"][disabled]').count())) problems.push(`${page.here}：今週に戻らない`);
       const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 300); const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 1) problems.push(`${page.here}：スマホの幅で画面が横にはみ出す ${over}px`); await page.click('[data-repmode="week"]'); await settle(page, 300); const seen = await page.evaluate(() => { const b = document.querySelector(".wkwrap").getBoundingClientRect(), t = document.querySelector(".wktable thead th.now").getBoundingClientRect(); return t.left < b.right && t.right <= b.right + 60; }); if (!seen) problems.push(`${page.here}：スマホで今日の列まで動かない`); await page.locator("#stRep .wknav").scrollIntoViewIfNeeded(); if (process.env.SHOT_DIR) await page.locator("#stRep").screenshot({ path: join(process.env.SHOT_DIR, "report-week-sp.png") }); await page.setViewportSize(vp);
       await page.locator("[data-wsid]").first().click(); await settle(page, 200); if (!(await page.locator("#repSid").count())) problems.push(`${page.here}：「一覧で読む」で一覧に替わらない`); await page.selectOption("#repSid", ""); await settle(page, 200); if (!(await page.evaluate(() => [...document.querySelectorAll("[data-repid]")].some((x) => /あとから届いた（\d+\/\d+ \d+:\d+ 日本時間）/.test(x.innerText))))) problems.push(`${page.here}：電波が無い所で書いた報告に「あとから届いた」が出ない`); if (process.env.SHOT_DIR) await page.locator("[data-repid]", { hasText: "あとから届いた" }).first().screenshot({ path: `${process.env.SHOT_DIR}/late.png` }).catch(() => {}); await page.click('[data-repmode="week"]'); await settle(page, 200); opened += 3; page.here = "④ admin › 学生の切り替え"; }
+    // 聞き取りの録音：消す期限が過ぎたものが上に出て、2回押すと消える（受付表 No.173）
+    page.here = "④ admin › 録音を消す期限";
+    if (await page.locator('[data-stview="day"]').count()) { await page.click('[data-stview="day"]'); await settle(page, 300); }
+    if (await page.locator("#stKeep").count()) {
+      if (!/過ぎている/.test(await page.innerText("#stKeep"))) problems.push(`${page.here}：期限が過ぎた印が無い`);
+      await page.click("#stKeep [data-delaud]"); await settle(page, 200);
+      if (!/もう一度押すと/.test(await page.innerText("#stKeep"))) problems.push(`${page.here}：1回で消えてしまう`);
+      await page.click("#stKeep [data-delaud]"); await settle(page, 300);
+      if (!/録音を消した/.test(await page.innerText("#stKeep"))) problems.push(`${page.here}：消えない`);
+      opened++;
+    } else problems.push(`${page.here}：期限が過ぎた録音が出ない`);
     // 立替経費（v53）：確かめる → 支払い済み → まとめ
     page.here = "④ admin › 学生 › 立替経費"; await page.click('[data-stview="exp"]'); await settle(page, 400); opened += 3;
     { const st = async () => (await page.locator("#exSec [role=status]").allInnerTexts()).join(""); const sum = async () => page.$$eval(".extot b", (b) => b.map((x) => +x.textContent.replace(/[^0-9]/g, "")));
@@ -833,6 +844,25 @@ for (const role of ["admin", "partner"]) {
   await login();
   if (await page.locator("#draftNote .draftnote").count()) problems.push("③：送ったあとも下書きの知らせが残る");
   opened++;
+  // 聞き取りの前の説明と了解（受付表 No.62・No.173）：録音の前に必ず出る → 相手が選ぶ → 答えどおりにしかならない
+  page.here = "③ 相手への説明と了解";
+  await page.click('#tabbar [data-tab="record"]'); await settle(page, 500);
+  const startAsk = async () => { await page.click('[data-rc="rec"]'); await settle(page, 300); if (!(await page.locator("#csAsk[open]").count())) problems.push("③：了解をもらう前に、録音が始まる"); };
+  await startAsk(); if ((await page.inputValue("#csLang")) !== "th") problems.push("③：説明の言葉が、調査の国の言葉にならない"); await shot(page, "student-consent-set");
+  for (const l of ["en", "vi", "hi", "ja", "th"]) {
+    await page.selectOption("#csLang", l); await page.click('[data-cs="show"]'); await settle(page, 200);
+    const w = await page.evaluate(() => { const d = document.querySelector("#csAsk"); return d.scrollWidth - d.clientWidth; }); if (w > 1) problems.push(`③：説明の画面が横にはみ出す（${l}・${w}px）`);
+    await shot(page, `student-consent-${l}`); await page.click('[data-cs="back"]');
+  }
+  await page.click('[data-cs="show"]'); await page.click('[data-csans="norec"]'); await settle(page, 200); await shot(page, "student-consent-back"); await page.click('[data-cs="fin"]'); await settle(page, 300);
+  if (!/録音はしない/.test(await page.innerText(".csbox.done"))) problems.push("③：相手の答えが、記録の画面に残らない");
+  await page.click('[data-rc="rec"]'); await settle(page, 300); if (await page.locator('[data-rc="stop"]').count() || !/録音はしない」と答えて/.test(await page.innerText("#recCard .msg"))) problems.push("③：録音しないと答えた相手を録音できてしまう");
+  await page.fill("#rText", "見本：週に3回、家で作ると話していた。"); await page.waitForTimeout(900);
+  await page.click('[data-rc="ask"]'); await settle(page, 200); if (await page.locator("#csAsk[open]").count()) problems.push("③：送っていない記録があるのに、次の相手の説明が始まる");
+  await shot(page, "student-consent-done"); await login(); await page.click('#tabbar [data-tab="record"]'); await settle(page, 800);
+  if (!(await page.locator(".csbox.done").count())) problems.push("③：開き直すと、了解の答えが消える");
+  await page.fill("#rText", ""); await settle(page, 200); await page.click('[data-rc="ask"]'); await settle(page, 200); await page.click('[data-cs="talk"]'); await settle(page, 200); await shot(page, "student-consent-talk"); await page.click('[data-csans="no"]'); await page.click('[data-cs="fin"]'); await settle(page, 300);
+  if (await page.locator(".csbox.done").count() || !/協力しないと答えました/.test(await page.innerText("#recCard .msg"))) problems.push("③：協力しないと答えた相手の了解が残る");
   // 立替の記録（v53・受付表 No.231）：撮るだけで送れる。読めなかったときだけ金額を入れる
   page.here = "③ 立替の記録";
   await page.click('#tabbar [data-tab="home"]'); await settle(page, 400);
