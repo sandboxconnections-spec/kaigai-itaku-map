@@ -18,6 +18,9 @@ import { willMask } from '../contacts.js';
 import { isNetErr, NET_MSG } from '../net.js';
 import { say } from './words.js';
 import { after, canAuto, clearMe, clearTyping, daysBetween, KEEP_DAYS, loadBox, loadMe, loadTyping, makeItem, putItem, sameReport, saveBox, saveMe, saveTyping } from './outbox.js';
+import { canSend, dropRec, loadRecs, makeRec, priceNotes, pushRec, resultOf, rowOf, saveRec, toPrice } from './rec_box.js';
+import { layerHtml, notesHtml, readFields, readResp, recBoxHtml, respHtml } from './rec_ui.js';
+import { isPerson, parseResp } from '../resp_layers.js';
 import { fromType, guideFor, TALK_RULES, STUDENT_TEXT_OK } from '../mkt_types.js';
 import { saveDraft, loadDraft, clearDraft, draftHasContent } from './draft.js';
 const CFG = window.APP_CONFIG || {};
@@ -29,7 +32,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const daysTo = (d) => (d ? Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000) : null);
 const jdate = (d) => (d ? `${Number(d.slice(5, 7))}月${Number(d.slice(8, 10))}日` : '');
-const S = { sb: null, user: null, me: null, projects: [], deadlines: [], materials: [], subs: [], reports: [], tasks: [], records: [], photos: [], trips: [], assigns: [], surveys: [], notices: [], purpose: {}, act: null, alog: null, refl: null, forceTask: '', push: 'unknown', seenSent: false, trip: null, showReport: false, rc: { cap: null, result: null, files: [], msg: '', busy: false, sec: 0 }, rep: { mode: 'idle', cap: null, result: null, text: '', sec: 0, msg: '' }, box: [], boxLost: false, sending: false, offline: false, retry: false, delQ: '' };
+const S = { recs: [], recNow: '', recGo: new Set(), recDel: '', recLost: false, recLoaded: false, recOpen: new Set(), recUrl: new Map(), svResp: [], sb: null, user: null, me: null, projects: [], deadlines: [], materials: [], subs: [], reports: [], tasks: [], records: [], photos: [], trips: [], assigns: [], surveys: [], notices: [], purpose: {}, act: null, alog: null, refl: null, forceTask: '', push: 'unknown', seenSent: false, trip: null, showReport: false, rc: { cap: null, result: null, files: [], msg: '', busy: false, sec: 0 }, rep: { mode: 'idle', cap: null, result: null, text: '', sec: 0, msg: '' }, box: [], boxLost: false, sending: false, offline: false, retry: false, delQ: '' };
 // 学生の現地の日付（日付は現地時間で区切る。データベースも同じ区切りで日付を付ける）
 const localToday = () => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: S.me?.timezone || 'Asia/Bangkok' }).format(new Date()); } catch { return today(); } };
 const hm = (iso) => { try { return new Intl.DateTimeFormat('ja-JP', { timeZone: S.me?.timezone || 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch { return ''; } };
@@ -122,9 +125,10 @@ const api = {
     await loadExpenses(expCtx()).catch(() => { /* 立替だけ読めなかったときは、ほかの画面をそのまま出す */ });
   },
   async submitSurvey(svId, answers, respondent, place) {
-    if (DEMO) { const sv = demo.surveys.find((x) => x.id === svId); if (sv) sv.my_count += 1; return; }
+    const keepLayer = async () => { const p = parseResp(respondent); if (!p.age && !p.sex) return; S.svResp = [...S.svResp, p.age + p.sex].slice(-300); if (!DEMO) await saveDraft('layers:' + boxNo(), S.svResp); };   // 年代と性別だけを、この端末で数える
+    if (DEMO) { const sv = demo.surveys.find((x) => x.id === svId); if (sv) sv.my_count += 1; await keepLayer(); return; }
     const { error } = await S.sb.rpc('submit_survey_response', { p_survey_id: svId, p_answers: answers, p_respondent: respondent, p_place: place });
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(error.message); await keepLayer();
   },
   async activity() {
     if (DEMO) return [structuredClone(demo.activity), demoLog(addDays(0)), { ...demo.reflection }];
@@ -203,79 +207,26 @@ const api = {
     const { error } = await S.sb.rpc('student_submit_task', { p_task_key: key });
     if (error) throw new Error(error.message);
   },
-  // C-7：1つの入口から入れる。種類は classify() が決める
-  async saveRecord({ type, text, respondent, store = '', result, files, pos, meeting = null }) {
+  // C-7：1つの入口から入れる。種類は classify() が決める。ここでは送る1件を作るだけ（通信しない）。送るのは pushRecord
+  async makeRecord({ type, text, respondent, store = '', result, files, pos, meeting = null }) {
     const cur = recTask();
     const proj = S.projects.find((p) => p.project_id === (cur?.project_id || recNone())) || S.projects[0];
     if (!proj) throw new Error('担当企業がまだ決まっていません。運営にご連絡ください。');
-    const planId = cur ? cur.task_key : null;
-    const day = localToday(); const rnd = () => `${day}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    if (type === 'photo') {
-      const shrunk = [];
-      for (const f of files.slice(0, 3)) shrunk.push(await shrinkPhoto(f));
-      let ext = {}; let readErr = '';
-      if (DEMO) ext = { product_name: '（デモ）写真から読み取った商品名', brand: '', price: null, currency: '' };
-      else {
-        const r = await S.sb.functions.invoke('ocr-extract', { body: { mode: 'field_survey', images: shrunk.map((x) => ({ image_base64: x.b64, media_type: 'image/jpeg' })), country_hint: proj.country || '' } });
-        if (r.error || r.data?.error) { readErr = r.data?.error || '読み取りできませんでした'; try { const j = await r.error?.context?.json?.(); if (j?.error) readErr = j.error; } catch { /* そのまま */ } }
-        else ext = r.data || {};
-      }
-      const pick = (k) => (typeof ext[k] === 'string' ? ext[k] : '');
-      const row = { student_id: S.me.id, project_id: proj.project_id, plan_item_id: planId, country: proj.country || '', city: proj.city || '', store: maskContacts(store.trim()).slice(0, 80),
-        product_name: pick('product_name'), brand: pick('brand'), manufacturer_name: pick('manufacturer_name'), manufacturer_address: pick('manufacturer_address'),
-        importer_name: pick('importer_name'), importer_address: pick('importer_address'), importer_country: pick('importer_country'),
-        price: typeof ext.price === 'number' ? ext.price : null, currency: pick('currency'), barcode: pick('barcode'),
-        note: maskContacts(text.trim()) + (readErr ? `${text.trim() ? '\n' : ''}（写真の読み取りができませんでした。運営が確認します）` : ''), raw: readErr ? { error: readErr } : ext };
-      if (DEMO) { demo.photos.unshift({ id: 'oD' + Date.now(), ...row, created_at: new Date().toISOString() }); bumpDemo(planId); return { label: LABEL.photo, readErr }; }
-      const paths = [];
-      for (const x of shrunk) { const path = `${S.me.id}/photos/${rnd()}.jpg`; const up = await S.sb.storage.from('student-photos').upload(path, x.blob, { contentType: 'image/jpeg', upsert: false }); if (up.error) throw new Error('写真を送れませんでした（' + up.error.message + '）。'); paths.push(path); }
-      const ins = await S.sb.from('field_observations').insert(row).select('id').single();
-      if (ins.error) throw new Error(ins.error.message);
-      await this.savePrivate('field_observations', ins.data.id, { photo_paths: paths, pos });
-      return { label: LABEL.photo, readErr };
-    }
-    // 資料・見本の写真（机上調査）：確認の欄がある調査記録にして、写真は運営だけが見る場所に置く。読み取り（OCR）はしない
-    if (type === 'material') {
-      const rec = toResearchRecord('material', { text });
-      const row = { ...rec, project_id: proj.project_id, plan_item_id: planId, student_id: S.me.id, recorded_on: day, country: proj.country || '', city: proj.city || '' };
-      if (DEMO) { demo.records.unshift({ id: 'rrD' + Date.now(), ...row, status: '未確認', review_note: '', created_at: new Date().toISOString() }); bumpDemo(planId); return { label: LABEL.material }; }
-      const paths = [];
-      for (const f of files.slice(0, 3)) {
-        const x = await shrinkPhoto(f); const path = `${S.me.id}/photos/${rnd()}.jpg`;
-        const up = await S.sb.storage.from('student-photos').upload(path, x.blob, { contentType: 'image/jpeg', upsert: false });
-        if (up.error) throw new Error('写真を送れませんでした（' + up.error.message + '）。'); paths.push(path);
-      }
-      const ins = await S.sb.from('research_records').insert(row).select('id').single();
-      if (ins.error) throw new Error(ins.error.message);
-      await this.savePrivate('research_records', ins.data.id, { photo_paths: paths, pos });
-      return { label: LABEL.material };
-    }
-    const rec = toResearchRecord(type, { text, transcript: result?.text || '', respondent: maskContacts(respondent.trim()), taskKind: cur?.kind, meeting });
-    const row = { ...rec, project_id: proj.project_id, plan_item_id: planId, student_id: S.me.id, recorded_on: day, country: proj.country || '', city: proj.city || '' };
-    if (type === 'meeting' && store.trim()) row.place = maskContacts(store.trim()).slice(0, 80);
-    if (DEMO) { demo.records.unshift({ id: 'rrD' + Date.now(), ...row, status: '未確認', review_note: '', created_at: new Date().toISOString() }); bumpDemo(planId); return { label: LABEL[type] }; }
-    // 打ち合わせに付けた写真は、その記録に付ける（写真の読み取りはしない。運営だけが見る場所に置く）
-    const paths = [];
-    if (type === 'meeting') for (const f of files.slice(0, 3)) {
-      const x = await shrinkPhoto(f); const path = `${S.me.id}/photos/${rnd()}.jpg`;
-      const up = await S.sb.storage.from('student-photos').upload(path, x.blob, { contentType: 'image/jpeg', upsert: false });
-      if (up.error) throw new Error('写真を送れませんでした（' + up.error.message + '）。'); paths.push(path);
-    }
-    let audio = '';
-    if (result?.blob?.size) {
-      audio = `${S.me.id}/records/${rnd()}.${result.ext}`;
-      const up = await S.sb.storage.from('student-audio').upload(audio, result.blob, { contentType: result.mime, upsert: false });
-      if (up.error) throw new Error('録音を送れませんでした（' + up.error.message + '）。通信の良い所で、もう一度「記録する」を押してください。');
-    }
-    const ins = await S.sb.from('research_records').insert(row).select('id').single();
-    if (ins.error) throw new Error(ins.error.message);
-    await this.savePrivate('research_records', ins.data.id, { audio_path: audio, photo_paths: paths, pos });
-    return { label: LABEL[type] };
+    const day = localToday(), sid = S.me.id, planId = cur ? cur.task_key : null; const photos = []; const shop = maskContacts(store.trim()).slice(0, 80);
+    if (['photo', 'material', 'meeting'].includes(type)) for (const f of files.slice(0, 3)) photos.push((await shrinkPhoto(f)).blob);
+    const base = { project_id: proj.project_id, plan_item_id: planId, student_id: sid, country: proj.country || '', city: proj.city || '' };
+    if (type === 'photo') return makeRec({ table: 'field_observations', type, sid, day, pos, photos, row: { ...base, store: shop, note: maskContacts(text.trim()) } });
+    // 資料・見本の写真（机上調査）と、打ち合わせに付けた写真は、調査の記録に付けて、運営だけが見る場所に置く。読み取り（OCR）はしない
+    const rec = type === 'material' ? toResearchRecord('material', { text }) : toResearchRecord(type, { text, transcript: result?.text || '', respondent: maskContacts(respondent.trim()), taskKind: cur?.kind, meeting });
+    return makeRec({ table: 'research_records', type, sid, day, pos, photos, audio: type === 'material' ? null : result, row: { ...rec, ...base, recorded_on: day, ...(type === 'meeting' && shop ? { place: shop } : {}) } });
   },
-  async savePrivate(table, id, { audio_path = '', photo_paths = [], pos = null }) {
-    if (!audio_path && !photo_paths.length && !pos) return;
-    const { error } = await S.sb.from('student_record_private').insert({ student_id: S.me.id, record_table: table, record_id: id, audio_path, photo_paths, lat: pos?.lat ?? null, lng: pos?.lng ?? null, accuracy_m: pos?.accuracy_m ?? null });
-    if (error) throw new Error('記録は入りましたが、録音・写真・位置の保存に失敗しました（' + error.message + '）。運営にご連絡ください。');
+  async pushRecord(x) {
+    const keep = async () => { if (!DEMO) S.recLost = !(await saveRec(boxNo(), x, S.recs)); };
+    if (!DEMO) return pushRec(S.sb, x, { sid: S.me.id, toB64: b64Of, keep, wait: within });
+    await new Promise((ok) => setTimeout(ok, 350)); if (demo.weak) throw new Error(NET_MSG);
+    if (x.table === 'field_observations' && !x.read) { x.read = { ext: { product_name: '（デモ）写真から読み取った商品名', brand: '', price: 189, currency: 'THB' }, err: '' }; if (x.ask) return 'check'; }
+    const row = { ...rowOf(x), created_at: x.at }; if (x.table === 'field_observations') demo.photos.unshift(row); else demo.records.unshift({ ...row, status: '未確認', review_note: '' });
+    bumpDemo(x.row.plan_item_id); return 'done';
   },
   async editReport(id, body) {
     if (DEMO) { const r = demo.reports.find((x) => x.id === id); const m = maskDemo(body); Object.assign(r, { body: m, masked: r.masked || m !== body, is_off: isOffText(body) }); return; }
@@ -401,7 +352,7 @@ function reportHtml() {
    <details class="offhelp"><summary>電波が無いときは？</summary>${offHelp()}</details>`;
 }
 // 電波が無いときの使い方（ホームの報告の欄と、アカウントの画面で同じもの）
-const offHelp = () => `<ul><li><b>いつもどおり書いて「送信する」。</b>届くまで、このスマホに残ります。</li><li><b>電波が戻ったら、アプリを開く。</b>書いた日の報告として、自動で送ります。閉じたままでは送れません。</li><li><b>自動で送るのは、報告だけ。</b>写真・録音・メモの記録は、電波が戻ったら自分で「記録する」を押してください。</li><li>${KEEP_DAYS}日より前の報告は送れません。</li></ul><p class="note" data-offready role="status">このスマホの準備を確認しています。</p>`;
+const offHelp = () => `<ul><li><b>いつもどおり書いて「送信する」。</b>届くまで、このスマホに残ります。</li><li><b>写真・録音・メモの記録も同じです。</b>いつもどおり「記録する」を押してください。</li><li><b>電波が戻ったら、アプリを開く。</b>自動で送ります。閉じたままでは送れません。</li><li>${KEEP_DAYS}日より前の報告は送れません。</li></ul><p class="note" data-offready role="status">このスマホの準備を確認しています。</p>`;
 // このスマホで、電波が無くてもアプリが開くか（sw.js の控えが、全部そろっているか）
 async function fillReady() {
   const l = document.querySelectorAll('[data-offready]'); if (!l.length) return; let st = 'none';
@@ -502,7 +453,7 @@ async function flushBox(only = null) {
   if (S.tab === 'home' && S.rep.mode === 'idle' && !S.trip && !document.querySelector('dialog[open]')) viewHome(); else renderReport();
 }
 // 電波が無いときに開いても、報告だけは書けるように覚えておく
-const rememberMe = () => { if (!DEMO && S.me) saveMe(S.user?.id || '', S.me, S.reports.map((r) => r.report_date)); };
+const rememberMe = () => { if (!DEMO && S.me) saveMe(S.user?.id || '', S.me, S.reports.map((r) => r.report_date), { projects: S.projects, tasks: S.tasks }); };
 
 async function onRep(e) {
   const b = e.target.closest('[data-rep]'); if (!b) return;
@@ -669,14 +620,13 @@ function recordHtml() {
       <button type="button" class="qbtn" data-rc="memo">${icon('pen', 'qic')}<b>メモ</b><small>文字・貼り付け</small></button>
     </div><input type="file" id="rPhoto" accept="image/*" multiple hidden>
     ${recTaskHtml()}
-    <p class="note">写真か録音かメモかは、アプリが判定します。入力した内容は、送るまでこの端末に下書きとして残ります。</p>
+    <p class="note">写真か録音かメモかは、アプリが判定します。電波が無くても記録できます。送り終わるまで、このスマホに残ります。</p>
     ${S.forceTask && cur ? `<p class="asnow"><b>運営からの課題に付けます：</b>${esc((S.assigns.find((a) => a.plan_item_id === S.forceTask) || {}).title || topicOf(cur))} <button type="button" class="link" data-asstop>いつもの課題に戻す</button></p>` : ''}
     ${geoPref() ? '' : `<div class="consent"><p><b>位置情報について</b><br>記録した時点の位置だけを保存します。確認できるのは運営だけです（企業の方には表示されません）。</p>
       <div class="row"><button type="button" class="btn sm primary" data-geo="yes">位置を付ける</button><button type="button" class="btn sm" data-geo="no">付けない</button></div></div>`}
     <label class="f" for="rText">メモ・貼り付け・リンク</label>
     <textarea id="rText" rows="5" maxlength="8000" placeholder="例：スーパーで日本のみそは3種類だけでした。／ 企業とのメールをそのまま貼り付け ／ AIとの会話の共有リンク">${esc(text)}</textarea>
-    ${cur?.kind === '打ち合わせ' ? meetingHtml() : `<label class="f" for="rResp">相手の属性（聞き取り・メールのとき。氏名は書かない）</label>
-    <input id="rResp" maxlength="80" placeholder="例：30代女性・会社員／輸入業者の購買担当" value="${esc($('#rResp')?.value ?? R.resp ?? '')}">`}
+    ${cur?.kind === '打ち合わせ' ? meetingHtml() : `${respHtml('r', readResp('r') ?? R.resp ?? '', isPerson(cur), isPerson(cur) ? '会社員' : '輸入業者の購買担当')}${isPerson(cur) ? layerHtml(respList()) : ''}`}
     <p class="note pcaution">写真は、<b>人の顔を写さず</b>、お店の中では<b>お店の了解を取ってから</b>撮ってください。値札は商品名・容量・価格が読めるように。</p>
     ${R.files.length && type === 'photo' ? `<label class="f" for="rStore">お店の名前（値札を撮ったとき。価格表に使います）</label>
     <input id="rStore" maxlength="80" placeholder="例：Tops セントラルワールド店" value="${esc($('#rStore')?.value ?? R.store ?? '')}">` : ''}
@@ -714,7 +664,7 @@ const judgeHtml = (type) => (type === 'empty' ? '' : `判定：<b>${esc(LABEL[ty
 function qualOf(type, text) {
   if (type === 'empty' || S.rc.cap) return null;
   if (type === 'photo') { const ok = !!String($('#rStore')?.value ?? S.rc.store ?? '').trim(); return { items: [{ id: 'place', label: 'お店の名前', how: 'お店の名前を入力する', ok }], lack: ok ? [] : [{ id: 'place', label: 'お店の名前', how: 'お店の名前を入力する' }], usable: ok }; }
-  const cur = recTask(); const rec = toResearchRecord(type, { text, transcript: S.rc.result?.text || '', respondent: String($('#rResp')?.value ?? S.rc.resp ?? '').trim(), taskKind: cur?.kind, meeting: type === 'meeting' ? readMeeting() : null });
+  const cur = recTask(); const rec = toResearchRecord(type, { text, transcript: S.rc.result?.text || '', respondent: String(readResp('r') ?? S.rc.resp ?? '').trim(), taskKind: cur?.kind, meeting: type === 'meeting' ? readMeeting() : null });
   return quality(rec);
 }
 function qualHtml(type, text) {
@@ -723,7 +673,7 @@ function qualHtml(type, text) {
   return `${rep}<div class="qual${q.usable ? ' ok' : ''}"><b>${q.usable ? 'そのまま報告書に使えます' : `あと${q.lack.length}つ足すと、そのまま使えます`}</b><ul>${q.items.map((x) => `<li class="${x.ok ? 'on' : ''}"><span aria-hidden="true">${x.ok ? '✓' : '○'}</span>${esc(say(x.label))}${x.ok ? '<span class="sr">（入っている）</span>' : `<small>${esc(say(x.how))}</small>`}</li>`).join('')}</ul></div>`;
 }
 function renderRecord() { const el = $('#recCard'); if (el) el.innerHTML = recordHtml(); }
-function keepRecordInputs() { S.rc.text = $('#rText')?.value ?? S.rc.text; S.rc.resp = $('#rResp')?.value ?? S.rc.resp; S.rc.store = $('#rStore')?.value ?? S.rc.store; S.rc.m = readMeeting(); }
+function keepRecordInputs() { S.rc.text = $('#rText')?.value ?? S.rc.text; S.rc.resp = readResp('r') ?? S.rc.resp; S.rc.store = $('#rStore')?.value ?? S.rc.store; S.rc.m = readMeeting(); }
 const draftKey = () => 'record:' + (S.me?.login_no || '');
 let draftT = null;
 // 入れた内容を少し待ってから下書きに残す（空になったら消す）
@@ -777,21 +727,76 @@ async function onRecord(e) {
     const q = qualOf(type, text);
     const lack = [...(recTaskOpen() ? ['どの課題の記録か'] : []), ...(q?.lack || []).map((x) => x.label)];
     if (lack.length && !R.sure) { R.sure = true; R.ok = false; R.msg = `まだ入っていないもの：${lack.join('・')}。聞けていなければ、もう一度「記録する」を押すとこのまま送ります。`; renderRecord(); return; }
-    R.busy = true; R.msg = ''; renderRecord();
+    R.busy = true; R.msg = ''; renderRecord(); let x;
     try {
       const pos = geoPref() === 'yes' ? await currentPosition() : null;
-      const r = await api.saveRecord({ type, text, respondent: R.resp || '', store: R.store || '', result: R.result, files: R.files, pos, meeting: type === 'meeting' ? R.m : null });
-      resetRecord(); clearTimeout(draftT); await clearDraft(draftKey()); S.hasDraft = false;
-      await api.load(); viewHome();
-      toast(`記録しました（判定：${r.label}）。${r.readErr ? '写真の読み取りはできませんでしたが、写真は届いています。' : ''}${geoPref() === 'yes' && !pos ? '位置は取れませんでした。' : ''}`);
-    } catch (err) {
-      const net = !navigator.onLine || /fetch|network|load failed|timeout/i.test(err.message || '');
-      R.busy = false; R.ok = false; keepDraft(true);
-      R.msg = net ? '送れませんでした。電波がつながったら、もう一度「記録する」を押してください。入力した内容は、この端末に下書きとして残っています。' : say(err.message);
-      renderRecord();
-    }
+      x = await api.makeRecord({ type, text, respondent: R.resp || '', store: R.store || '', result: R.result, files: R.files, pos, meeting: type === 'meeting' ? R.m : null });
+    } catch (err) { R.busy = false; R.ok = false; keepDraft(true); R.msg = say(err.message || '写真を開けませんでした。別の写真を選んでください。'); renderRecord(); return; }
+    // 送る前に、この端末に残す。残せたら、下書きは消してよい
+    S.recs.push(x); S.recLost = DEMO ? false : !(await saveRec(boxNo(), x, S.recs));
+    resetRecord(); clearTimeout(draftT); if (!S.recLost) await clearDraft(draftKey()); S.hasDraft = false;
+    if (S.offline) { renderRecord(); paintRecBox(); toast('このスマホに残しました。電波が戻ると、自動で送ります。'); if (navigator.onLine) boot(true); return; }
+    S.recGo.add(x.id); viewHome(); window.scrollTo(0, 0); await flushRecs();
   }
 }
+
+// ---- 記録の送る箱（rec_box.js・画面は rec_ui.js）----
+const b64Of = (blob) => new Promise((ok, ng) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => ng(r.error); r.readAsDataURL(blob); });
+const recThumb = (x) => { const b = x.photos[0]?.blob; if (!b) return ''; if (!S.recUrl.has(x.id)) S.recUrl.set(x.id, URL.createObjectURL(b)); return S.recUrl.get(x.id); };
+const freeThumb = (id) => { const u = S.recUrl.get(id); if (u) { URL.revokeObjectURL(u); S.recUrl.delete(id); } };
+const recBox = () => recBoxHtml(S.recs, { now: S.recNow, del: S.recDel, lost: S.recLost, thumb: recThumb, others: S.photos, hm, open: S.recOpen });
+function paintRecBox(force = false) { const el = $('#recBox'); if (el && (force || !el.contains(document.activeElement) || document.activeElement.tagName === 'BUTTON')) el.innerHTML = recBox(); }
+// 画面を描き直してよいか（入力している途中・録音中・申請書を書いている途中は、動かさない）
+const quietNow = () => !S.trip && !S.rc.cap && !S.rep.cap && S.rep.mode === 'idle' && !document.querySelector('dialog[open]') && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+// 起動したとき：残っている記録を戻す。確認を待っていたもの・断られたものも、もう一度送ってみる
+async function openRecs() { if (DEMO || S.recLoaded) return; S.recLoaded = true; S.recs = (await loadRecs(boxNo())).map((x) => ({ ...x, hold: '', ask: false })); const l = await loadDraft('layers:' + boxNo()); S.svResp = Array.isArray(l) ? l : []; }
+/** 送れるものを、古い順に送る。S.recGo に入っているもの（本人が押したもの）は、止まっていても送る */
+async function flushRecs() {
+  if (!S.me || S.offline || S.recNow || !S.recs.length) { paintRecBox(); return; }
+  const sent = []; let st = '', mine = false;
+  for (;;) {
+    const x = S.recs.find((y) => S.recGo.has(y.id)) || S.recs.find((y) => canSend(y, Date.now())); if (!x) break;
+    const go = S.recGo.delete(x.id); mine ||= go; S.recNow = x.id; paintRecBox(go); let err = null; st = '';
+    try { st = await api.pushRecord(x); } catch (e) { err = e; } st ||= resultOf(err); S.recNow = '';
+    if (st === 'done') { S.recs = S.recs.filter((y) => y !== x); sent.push(x); freeThumb(x.id); if (!DEMO) await dropRec(boxNo(), x.id, S.recs); continue; }
+    x.ask = false; x.hold = st === 'check' ? 'check' : st === 'ng' ? 'ng' : ''; x.checkAt = st === 'check' ? Date.now() : 0; x.err = err?.message || '';
+    if (!DEMO) S.recLost = !(await saveRec(boxNo(), x, S.recs)); if (st === 'wait') { S.recGo.clear(); break; }
+  }
+  if (sent.length) { await reload(); toast(sent.length === 1 ? `記録しました（判定：${LABEL[sent[0].type]}）。` : `残っていた記録を${sent.length}件送りました。`); }
+  else if (mine && st === 'wait') toast('電波が弱いため、このスマホに残しました。戻ると自動で送ります。');
+  if (sent.length && ['home', 'record', 'tasks'].includes(S.tab) && quietNow()) { viewHome(); if (mine && S.tab === 'record') window.scrollTo(0, 0); } else paintRecBox(mine);
+}
+// 確認の欄・「今すぐ送る」・「削除する」
+async function onRec(e) {
+  const f = e.target.closest('[data-rbf]');
+  if (e.type === 'toggle') { const d = e.target.closest('[data-rbo]'); if (d) S.recOpen[d.open ? 'add' : 'delete'](d.dataset.rbo); return; }
+  if (e.type !== 'click') {
+    const x = f && S.recs.find((y) => y.id === f.dataset.rbf); if (!x) return; const v = readFields(f); x.draft = v; const price = toPrice(v.price, v.currency);
+    f.querySelector('.rbal').innerHTML = notesHtml(priceNotes({ price, currency: v.currency }, x.row.country, S.photos));
+    if (x.hold === 'check') x.checkAt = Date.now();   // 入力しているあいだは、自動で送らない
+    x.fix = { full: x.hold === 'check', product_name: maskContacts(v.product_name), price, currency: price == null ? '' : v.currency, store: maskContacts(v.store) }; clearTimeout(S.recT); S.recT = setTimeout(() => { if (!DEMO && S.recs.includes(x)) saveRec(boxNo(), x, S.recs); }, 500); return;
+  }
+  const b = e.target.closest('[data-rb]'); if (!b) return; const x = S.recs.find((y) => y.id === b.dataset.r); if (!x) return; const k = b.dataset.rb;
+  if (k === 'del') {
+    if (S.recDel !== x.id) { S.recDel = x.id; keepFields(x); paintRecBox(true); return; }
+    S.recDel = ''; S.recs = S.recs.filter((y) => y !== x); freeThumb(x.id); if (!DEMO) await dropRec(boxNo(), x.id, S.recs); paintRecBox(true); return;
+  }
+  if (k === 'ok') { const v = keepFields(x); const price = toPrice(v.price, v.currency); x.fix = { full: true, product_name: maskContacts(v.product_name), price, currency: price == null ? '' : v.currency, store: maskContacts(v.store) }; if (!DEMO) await saveRec(boxNo(), x, S.recs); }
+  demo.weak = false; x.hold = ''; S.recDel = ''; if (S.offline) { boot(); return; }
+  if (S.recNow) { S.recGo.add(x.id); paintRecBox(true); return; } S.recGo.add(x.id); await flushRecs();
+}
+const keepFields = (x) => { const el = document.querySelector(`[data-rbf="${CSS.escape(x.id)}"]`); return (x.draft = el ? readFields(el) : x.draft || { product_name: '', price: '', currency: '', store: '' }); };
+function wireRecord() {
+  const rc = $('#recCard'); if (!rc) return;
+  renderRecord();
+  rc.addEventListener('click', onRecord);
+  rc.addEventListener('input', (e) => { const ql = () => { $('#rQual').innerHTML = qualHtml(recType(S.rc.text), S.rc.text); }; if (e.target.id === 'rStore') { keepRecordInputs(); keepDraft(); ql(); return; } if (!['rText', 'rResp', 'rAge', 'rSex'].includes(e.target.id) && !e.target.closest('.meet')) return; keepRecordInputs(); keepDraft(); $('#rJudge').innerHTML = judgeHtml(recType(S.rc.text)); ql(); });
+  rc.addEventListener('change', (e) => { if (e.target.id === 'rTask') { keepRecordInputs(); S.forceTask = ''; S.recTask = e.target.value; S.rc.sure = false; S.rc.msg = ''; renderRecord(); keepDraft(); return; } if (e.target.closest('.meet')) { keepRecordInputs(); keepDraft(); return; } if (e.target.id !== 'rPhoto') return; keepRecordInputs(); S.rc.files = [...S.rc.files, ...e.target.files].slice(0, 6); renderRecord(); keepDraft(true); });
+  restoreDraft();
+}
+function wireRecBox() { const el = $('#recBox'); if (!el) return; paintRecBox(true); for (const ev of ['click', 'input', 'change']) el.addEventListener(ev, onRec); el.addEventListener('toggle', onRec, true); }
+// 聞いた人の層：自分の聞き取り（直近30件）と、この端末で集めた聞き取り票の分
+const respList = () => [...S.records.filter((r) => r.kind === 'インタビュー' && r.status !== '差し戻し').map((r) => r.respondent), ...S.recs.filter((x) => x.row.kind === 'インタビュー').map((x) => x.row.respondent), ...S.svResp];
 
 function recordsHistory() {
   // 課題名（調査計画のどの課題に付いた記録か）
@@ -1135,7 +1140,7 @@ function homeHtml() {
   ${assignHtml()}
   ${alertsHtml()}
   ${expenseNote()}
-  ${boxCard}
+  ${boxCard}<div id="recBox"></div>
   ${sent ? '' : repCard}
   ${weekHtml()}
   <section class="hero" aria-label="今取り組む調査課題">
@@ -1175,6 +1180,7 @@ function tasksTabHtml() {
 
 function recordTabHtml() {
   return `<h1 class="pt">記録する</h1>
+  <div id="recBox"></div>
   ${borderkunSays('どの課題の記録かだけ選んでね。写真・録音・メモの仕分けは、ボクがやるよ。', { size: 70 })}
   <p class="kind-hint" data-hint="record">記録は<b>気づくたびに何回でも</b>。1件ずつが調査課題の材料になります。その日のまとめは、ホームの「本日の活動報告」で1日1回送ります。</p>
   ${introSeen() ? '' : introHtml()}
@@ -1381,7 +1387,7 @@ function viewHome() {
       const svt = e.target.closest('[data-svtake]');
       if (svt) {
         const sv = S.surveys.find((x) => x.id === svt.dataset.svtake); if (!sv) return;
-        openSurveyTake(sv, { demo: DEMO, submit: async (ans, resp, place) => { await api.submitSurvey(sv.id, ans, resp, place); await api.load(); viewHome(); toast('聞き取り票の回答を送りました。'); } });
+        openSurveyTake(sv, { demo: DEMO, asked: respList, submit: async (ans, resp, place) => { await api.submitSurvey(sv.id, ans, resp, place); await api.load(); viewHome(); toast('聞き取り票の回答を送りました。'); } });
         return;
       }
       const ps = e.target.closest('[data-push]');
@@ -1394,14 +1400,7 @@ function viewHome() {
       S.tab = t.dataset.tab; viewHome(); window.scrollTo(0, 0);
     });
   }
-  const rc = $('#recCard');
-  if (rc) {
-    renderRecord();
-    rc.addEventListener('click', onRecord);
-    rc.addEventListener('input', (e) => { const ql = () => { $('#rQual').innerHTML = qualHtml(recType(S.rc.text), S.rc.text); }; if (e.target.id === 'rStore') { keepRecordInputs(); keepDraft(); ql(); return; } if (e.target.id !== 'rText' && e.target.id !== 'rResp' && !e.target.closest('.meet')) return; keepRecordInputs(); keepDraft(); $('#rJudge').innerHTML = judgeHtml(recType(S.rc.text)); ql(); });
-    rc.addEventListener('change', (e) => { if (e.target.id === 'rTask') { keepRecordInputs(); S.forceTask = ''; S.recTask = e.target.value; S.rc.sure = false; S.rc.msg = ''; renderRecord(); keepDraft(); return; } if (e.target.closest('.meet')) { keepRecordInputs(); keepDraft(); return; } if (e.target.id !== 'rPhoto') return; keepRecordInputs(); S.rc.files = [...S.rc.files, ...e.target.files].slice(0, 6); renderRecord(); keepDraft(true); });
-    restoreDraft();
-  }
+  wireRecBox(); wireRecord();
   $('#taskCard')?.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-task]'); if (!b) return;
     b.disabled = true;
@@ -1439,7 +1438,7 @@ async function route(quiet = false) {
   const u = S.user;
   if (!u) { viewLogin(); return; }
   if (u.user_metadata?.must_change_password) { viewSetPassword(); return; }
-  try { await within(api.load(), 30000); S.offline = false; await openBox(); rememberMe(); if (!S.tab) S.tab = hashTab(); viewHome(); toReport(); refreshPush(); keepShell(); flushBox(); flushExpenses(); }
+  try { await within(api.load(), 30000); S.offline = false; await openBox(); await openRecs(); rememberMe(); if (!S.tab) S.tab = hashTab(); viewHome(); toReport(); refreshPush(); keepShell(); flushBox(); flushRecs(); flushExpenses(); }
   catch (err) { if (!err.stopped) { viewRetry(err, quiet); return; } await api.signOut(); S.user = null; viewLogin(say(err.message)); }   // ログアウトさせるのは、使えないアカウントのときだけ
 }
 
@@ -1450,7 +1449,7 @@ function viewRetry(err, quiet = false) {
   $('#main').innerHTML = `<section class="card login"><div class="bk-hero">${borderkun({ size: 132, mood: 'think' })}</div>
    <h1>${net ? '電波が弱いみたいです' : '読み込めませんでした'}</h1>
    <p role="status">${net ? '電波のよい所で、もう一度読み込んでください。電波が戻ると、自動で読み込みます。' : `少し待ってから、もう一度読み込んでください。直らないときは、運営にご連絡ください。（${esc(say(err.message))}）`}</p>
-   <p class="note">ログインはそのままです。書きかけの記録も、このスマホに残っています。<span id="canRep" hidden><b>本日の活動報告は、今でも書けます。</b></span></p>
+   <p class="note">ログインはそのままです。書きかけの記録も、このスマホに残っています。<span id="canRep" hidden><b>本日の活動報告と調査の記録は、今でも入力できます。</b></span></p>
    <button type="button" class="btn primary wide" id="bRetry">もう一度読み込む</button>${net ? '' : '<button type="button" class="btn sm" id="bRelogin">ログインし直す</button>'}</section>`;
   $('#bRelogin')?.addEventListener('click', async () => { await api.signOut().catch(() => {}); S.user = null; viewLogin(); });
   $('#bRetry').addEventListener('click', () => boot()); if (net && !DEMO) offlineReport();
@@ -1462,8 +1461,8 @@ const storedUid = () => { try { return JSON.parse(localStorage.getItem('crossbor
 // 電波が無くても、本日の報告だけは書けるようにする（送るのは、電波が戻ってから）
 async function offlineReport() {
   const m = await loadMe(); const uid = S.user?.id || storedUid(); if (!S.retry || !m?.me || !uid || m.uid !== uid || $('#repCard')) return;
-  S.me = m.me; S.offline = true; S.reports = m.days.map((d) => ({ report_date: d, body: '' })); await openBox();
-  $('#main').insertAdjacentHTML('beforeend', '<div id="repBox"></div><section class="card rep pin" id="repCard" aria-label="本日の活動報告"></section>'); wireRep(); const c = $('#canRep'); if (c) c.hidden = !!todayReport();
+  S.me = m.me; S.offline = true; S.reports = m.days.map((d) => ({ report_date: d, body: '' })); S.projects = m.rec?.projects || []; S.tasks = m.rec?.tasks || []; await openBox(); await openRecs();
+  $('#main').insertAdjacentHTML('beforeend', '<div id="repBox"></div><section class="card rep pin" id="repCard" aria-label="本日の活動報告"></section><div id="recBox"></div>' + (S.projects.length ? '<section class="card" aria-label="調査の記録"><h2>調査の記録</h2><div id="recCard"></div></section>' : '')); wireRep(); wireRecBox(); wireRecord(); const c = $('#canRep'); if (c) c.hidden = false;
 }
 function wireRep() {
   if (!$('#repCard')) return; renderReport();
@@ -1478,7 +1477,7 @@ function keepShell() {
 }
 let booting = false;
 async function boot(quiet = false) {
-  if (booting || S.rep.cap) return; booting = true; quiet = quiet === true; const b = quiet ? null : $('#bRetry'); if (b) { b.disabled = true; b.textContent = '読み込んでいます…'; }
+  if (booting || S.rep.cap || S.rc.cap) return; booting = true; quiet = quiet === true; const b = quiet ? null : $('#bRetry'); if (b) { b.disabled = true; b.textContent = '読み込んでいます…'; }
   try {
     if (!DEMO) {
       // ログインの期限が切れていて、更新の通信に失敗したときは session が空で返る。ログイン画面に戻さない（ログインの情報は端末に残っている）
@@ -1491,7 +1490,7 @@ async function boot(quiet = false) {
 
 if (DEMO) { const b = document.createElement('p'); b.className = 'demobar'; b.textContent = 'デモ版：見本のデータだけで動きます。本番のデータには触れません（ログイン番号 2400001・パスワードは何でも可）。'; document.querySelector('.bar').after(b); }
 $('#acct').addEventListener('click', () => { if (!S.me || S.retry) return; S.tab = 'me'; S.act = null; viewHome(); window.scrollTo(0, 0); });
-$('#logout').addEventListener('click', async () => { S.act = null; S.refl = null; resetExpenses(); S.rep.cap?.cancel(); S.rc.cap?.cancel(); clearMe(); resetRep(); resetRecord(); const left = S.box.length; S.box = []; S.boxLost = false; await pushOffOnLogout(); await api.signOut(); S.user = null; viewLogin(); if (left) toast('まだ届いていない報告が、このスマホに残っています。同じ番号でログインすると送れます。'); });
+$('#logout').addEventListener('click', async () => { S.act = null; S.refl = null; resetExpenses(); S.rep.cap?.cancel(); S.rc.cap?.cancel(); clearMe(); resetRep(); resetRecord(); const left = S.box.length, leftR = S.recs.length; S.box = []; S.boxLost = false; for (const x of S.recs) freeThumb(x.id); S.recs = []; S.recGo.clear(); S.recLoaded = false; S.recLost = false; S.svResp = []; await pushOffOnLogout(); await api.signOut(); S.user = null; viewLogin(); if (left || leftR) toast('まだ届いていない報告か記録が、このスマホに残っています。同じ番号でログインすると送れます。'); });
 
 (async () => {
   if (!DEMO) {
@@ -1500,8 +1499,8 @@ $('#logout').addEventListener('click', async () => { S.act = null; S.refl = null
     S.sb = createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { storageKey: 'crossborder-student-auth', persistSession: true, detectSessionInUrl: false } });
   }
   // 電波が戻ったら：開けていなければ読み直し、開けていれば残っている報告を送る。「戻った」の合図が来ない端末もあるので、ときどき自分でも試す
-  const again = () => { if (document.hidden) return; if (S.retry) { if (['idle', 'text', 'review'].includes(S.rep.mode) && document.activeElement?.id !== 'repText') boot(true); } else { flushBox(); flushExpenses(); } };
-  window.addEventListener('online', again); document.addEventListener('visibilitychange', again); setInterval(() => { if (navigator.onLine && (S.retry || S.box.some((x) => !x.hold))) again(); }, 45000);
+  const again = () => { if (document.hidden) return; if (S.retry) { if (['idle', 'text', 'review'].includes(S.rep.mode) && document.activeElement?.id !== 'repText' && !S.rc.cap && !S.rc.busy && !draftHasContent(S.rc) && !document.activeElement?.closest?.('#recCard,#recBox')) boot(true); } else { flushBox(); flushRecs(); flushExpenses(); } };
+  window.addEventListener('online', again); document.addEventListener('visibilitychange', again); setInterval(() => { if (navigator.onLine && (S.retry || S.box.some((x) => !x.hold) || S.recs.some((x) => canSend(x, Date.now())))) again(); }, 45000);
   await boot();
   // 電波が戻ったら、送っていない下書きがあることを知らせる
   window.addEventListener('online', async () => { if (!S.me) return; const d = await loadDraft(draftKey()); if (d && draftHasContent(d)) toast('つながりました。送っていない記録があります。「記録する」から送れます。'); });

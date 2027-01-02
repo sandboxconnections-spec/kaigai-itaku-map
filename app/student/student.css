@@ -409,3 +409,9 @@ html[data-fontsize="xl"] .stats4{grid-template-columns:repeat(2,minmax(0,1fr));g
 input[type=date],input[type=time],input[type=month]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;box-sizing:border-box}
 input::-webkit-date-and-time-value{text-align:left;margin:0}
 body{overflow-x:clip}dialog{overflow-x:hidden}
+/* 記録の送る箱・読み取った値段の確認・聞いた人の層（受付表 No.61・194・193） */
+#recBox .draftnote{display:block}#recBox .boxi+.boxi{border-top:1px solid var(--amber-line);margin-top:14px;padding-top:14px}#recBox h2{margin:0 0 6px}#recBox .boxi p{margin:0 0 8px}
+.rbn{margin:0 0 10px}.rbimg{display:block;max-width:100%;max-height:170px;border-radius:10px;margin:0 0 8px;object-fit:contain}
+.rbal p{margin:8px 0 0!important;padding:8px 12px;border-radius:10px;border:1.5px solid var(--red-line);background:var(--red-soft);font-size:16px;line-height:1.5}
+.rbcheck .btn.wide{margin:12px 0}.resp{grid-template-columns:1fr 1fr!important}.rbf select,.rbf input,.resp select{width:100%;box-sizing:border-box}
+.layers{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:10px 0}.layers p{margin:0}.layers p .note{display:block}.layers .lk{margin-top:6px}

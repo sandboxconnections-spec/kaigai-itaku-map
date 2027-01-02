@@ -1,14 +1,14 @@
 // 記録の「要確認」の印（受付表 No.195）：届いた記録のうち、書きまちがいや二重の記録かもしれないものを自動で見つける
 // 印は「見てほしい所」を知らせるだけ。直す・差し戻すのは人が決める。人が「確認済み」にした記録には出さない
 // quality.js は「足りないもの」、ここは「おかしいかもしれないもの」。計算だけの部品（画面も通信も持たない）。試験：supabase/checks/record_alerts_check.mjs
-const CUR = { タイ: 'THB', ベトナム: 'VND', インド: 'INR' };
+export const CUR = { タイ: 'THB', ベトナム: 'VND', インド: 'INR' };
 // 店頭の値札として、ふつうは無い値段（その通貨で）。VND は千の位を落として書きやすい
-const RANGE = { THB: [1, 100000], VND: [1000, 100000000], INR: [1, 200000], JPY: [1, 1000000], USD: [0.05, 10000] };
+export const RANGE = { THB: [1, 100000], VND: [1000, 100000000], INR: [1, 200000], JPY: [1, 1000000], USD: [0.05, 10000] };
 export const FAR = 10, MIN_N = 5;   // ほかの値段の真ん中と、10倍以上ちがうとき。比べる相手が5件より少ないときは見ない
 const norm = (s) => String(s ?? '').normalize('NFKC').replace(/[\s・、。,.\-－_（）()「」]/g, '').toLowerCase();
 const num = (v) => (v == null || v === '' || !Number.isFinite(+v) ? null : +v);
 const show = (v) => v.toLocaleString('ja-JP', { maximumFractionDigits: 2 });
-const median = (a) => { const v = [...a].sort((x, y) => x - y), m = Math.floor(v.length / 2); return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+export const median = (a) => { const v = [...a].sort((x, y) => x - y), m = Math.floor(v.length / 2); return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
 // 値札の写真（field_observations）と調査の記録（research_records）を、同じ形にそろえる。日付は日本の日
 const jst = (iso) => (iso ? new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(0, 10) : '');
 const fromObs = (o) => ({ id: o.id, pid: o.project_id, st: o.review_status || '未確認', shelf: true, store: o.store, product: o.product_name, price: num(o.price), cur: o.currency || '', country: o.country, day: jst(o.captured_at || o.created_at), at: o.created_at || o.captured_at || '', text: '' });

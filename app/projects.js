@@ -21,6 +21,7 @@ import { suggestPlan, isField, overlaps, overlapGroups } from './plan_match.js';
 import { openBulk } from './bulk_plan.js';
 import { openMerge } from './plan_merge.js';
 import { nextSteps } from './next_step.js';
+import { afterAsk, afterDue, repeatRates } from './after.js';
 import { checkProfile, cleanProfile, shrinkToFit, applyAlt, draftNote, fromForm, kindBars, mergeDraft, PF_NAME, profileForm, readForm as readProfForm, sheetDoc, sheetHtml, SHEET_CSS } from './company_sheet.js';
 import { NONE as ROAD_NONE, ROAD_CSS, autoDone, fairLabel, pickRound, plan, roadDoc, roadHtml, roadRow, roadText, rounds } from './road.js';
 import { agendaItems, agendaText, buildMeet, meetSection, movedWith, nextMeet, openDec, overdue, readRun, runHtml } from './meets.js';
@@ -633,7 +634,9 @@ function nudgeItems() {
   const runP = P.csReady ? P.projects.filter((p) => RUN.includes(p.stage)) : []; const mlate = runP.map((p) => [p, overdue(meetsOf(p.id), today()).length]).filter((x) => x[1]);
   const msoon = runP.filter((p) => { const x = nextMeet(slotOf(p.id), meetsOf(p.id), today()); return x && x <= addDays(today(), 7); }); const nofin = runP.filter((p) => !slotOf(p.id)?.final_on); const one = (l) => (nCo(l) === 1 ? l[0].id : '');
   const rlate = P.roadReady ? P.projects.filter((p) => { const x = p.stage !== '失注' && roadPlan(p); return x && (x.late.length || x.over); }) : [];
+  const aft = P.projects.filter((p) => afterDue(p, stepsOf(p.id), today()));
   return [
+    aft.length && { nd: 'after', pid: one(aft), n: nCo(aft), unit: '社', label: '納品から3か月たった（その後どうなったかを聞く）', title: aft.map((p) => p.client_name).join('、') },
     rlate.length && { nd: 'road', pid: one(rlate), n: nCo(rlate), unit: '社', label: '展示会に出るまでの準備が、予定より遅れている', warn: 1, title: rlate.map((p) => p.client_name).join('、') },
     mlate.length && { nd: 'mlate', pid: one(mlate.map((x) => x[0])), n: mlate.reduce((a, x) => a + x[1], 0), unit: '件', label: '企業との打ち合わせの約束が、期限を過ぎている', warn: 1, title: mlate.map((x) => x[0].client_name).join('、') },
     msoon.length && { nd: 'msoon', pid: one(msoon), n: nCo(msoon), unit: '社', label: '7日以内に、企業との打ち合わせがある（議題を確かめる）', title: msoon.map((p) => p.client_name).join('、') },
@@ -693,6 +696,7 @@ export function preset(k, pid) {
   else if (k === 'noitem' || k === 'alert') { P.view = 'rec'; P.recPid = ''; P.recKind = 'すべて'; P.recSt = 'すべて'; P.recNoItem = k === 'noitem'; P.recLack = false; P.recAlert = k === 'alert'; }
   else if (k === 'late') P.view = 'tasks';
   else if (k === 'dlv') P.view = 'month';
+  else if (k === 'after') { P.view = 'goal'; P.goalF = '納品のあと'; if (pid) P.pend = pid; }
   else if (k === 'lead' || k === 'cost') P.view = k;
   else { P.view = 'steps'; P.yr = '進行中'; if (['mlate', 'msoon', 'nofinal', 'road'].includes(k) && pid) P.pend = pid; }
 }
@@ -718,11 +722,12 @@ function openDetail(pid) {
   const own = ovOf(pid);
   const rel = P.overviews.filter((o) => o.project_id !== pid && ctys.includes(o.country) && (o.industry === p.industry || o.level === '国の産業概況')).sort((a, b) => (b.industry === p.industry) - (a.industry === p.industry));   // 同じ業界を先に
   const relS = rel.filter((o) => o.industry === p.industry), relO = rel.filter((o) => o.industry !== p.industry);
-  const g = progOf(pid); const ot = openTasks(pid);
+  const g = progOf(pid); const ot = openTasks(pid); const aft = afterDue(p, stepsOf(pid), today());
   const prog = (p.program || '').replace(/^\d{4}年度\s*/, '');
   // この企業の調査（年度・国ごと）。押すと、下の中身がその調査に変わる
   const svRows = co.surveys.map((x) => { const r = progOf(x.id); return `<tr class="${x.id === pid ? 'sel' : ''}"><td><button type="button" class="chip" data-dsv="${esc(x.id)}" aria-pressed="${x.id === pid}">${esc(surveyLabel(x, null))}</button></td><td>${esc(x.product_name || '—')}</td><td>${esc(x.stage)}</td><td>${r.recs ? `${r.recs}件` : '—'}</td></tr>`; }).join('');
   d.innerHTML = `<div class="dhead"><h2>${esc(co.name)}</h2><button class="btn" data-dclose aria-label="閉じる">×</button></div>
+    ${aft ? `<section class="aftbox" id="dAfter"><h3>納品から3か月たった：その後を聞く</h3><p>納品した日は ${esc(md(aft.on))}。下の文をコピーして、企業に聞く。聞いた結果は「結果を入れる」から残す（どれか1つ入れると、この知らせは消える）。</p><textarea id="aftText" rows="13" readonly aria-label="企業に聞く文">${esc(afterAsk(p))}</textarea><p class="note">宛名と、送る人の名前は入っていない。送る前に足す。</p><div class="row"><button type="button" class="btn primary" data-aftcopy>文をコピーする</button><button type="button" class="btn" data-aftin="${esc(pid)}">結果を入れる</button></div></section>` : ''}
     ${P.csReady ? `<nav class="dnav" aria-label="この画面の中"><button type="button" class="chip" data-djump="csBox">企業概要</button>${lead ? '' : '<button type="button" class="chip" data-djump="cmWrap">打ち合わせ</button>'}${P.ctx.internal() ? '<button type="button" class="chip" data-djump="ncWrap">名刺</button>' : ''}<button type="button" class="chip" data-djump="dSurv">調査</button>${p.stage === '納品完了' || p.stage === '失注' ? '' : '<button type="button" class="chip" data-djump="fmWrap">展示会</button>'}${lead ? `<button type="button" class="btn primary" data-dedit="${esc(pid)}">商談を編集する</button>` : ''}</nav>
     <div id="csBox" class="csbox"></div>
     ${lead ? '' : `<h3 class="dsec" id="cmWrap">企業との打ち合わせ<span class="cnt">${esc(surveyLabel(p, co))}</span></h3><div id="cmHost"></div>`}
@@ -775,6 +780,8 @@ function openDetail(pid) {
       const sv = e.target.closest('[data-dsv]'); if (sv) { openDetail(sv.dataset.dsv); return; }
       const ad = e.target.closest('[data-dadd]'); if (ad) { const x = proj(ad.dataset.dadd); d.close(); openEditor(null, { client_name: groupOf(x).name, industry: x.industry || '', sales_org: x.sales_org || 'SandBoxConnections', country: '', stage: 'STEP1' }); return; }
       const dv = e.target.closest('[data-ddlv]'); if (dv) { d.close(); openDelivery(dv.dataset.ddlv); return; }
+      const ac = e.target.closest('[data-aftcopy]'); if (ac) { navigator.clipboard.writeText($('#aftText').value).then(() => { ac.textContent = 'コピーした'; }, () => { $('#aftText').select(); ac.textContent = 'コピーできなかった'; }).finally(() => setTimeout(() => { ac.textContent = '文をコピーする'; }, 1600)); return; }
+      const ai = e.target.closest('[data-aftin]'); if (ai) { d.close(); openEditor(ai.dataset.aftin); $('#pjNextO')?.scrollIntoView({ block: 'center' }); return; }
       const ed = e.target.closest('[data-dedit]'); if (ed) { d.close(); openEditor(ed.dataset.dedit); return; }
       const ik = e.target.closest('[data-intake]'); if (ik) { d.close(); editIntake(ik.dataset.intake); return; }
       const ia = e.target.closest('[data-intakeask]'); if (ia) { copyAsk(ia); return; }
@@ -966,7 +973,7 @@ function costView() {
   const rev = sum(withCost, (x) => x.m.rev); const cost = sum(withCost, (x) => x.m.cost); const recs = sum(withCost, (x) => x.m.recs);
   const done = rows.filter((x) => x.p.stage === '納品完了' || x.p.outcome_next);
   const nextRate = done.length ? done.filter((x) => NEXT_OK.includes(x.p.outcome_next)).length / done.length : null;
-  const savings = rows.filter((x) => x.m.saving != null);
+  const savings = rows.filter((x) => x.m.saving != null); const rep = repeatRates(visible(), P.companies, curFY(), (p) => [...RUN, '契約', '納品完了'].includes(p.stage));
   const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)}%`);
   const tiles = [
     ['費用を入れた調査', `${withCost.length}件`, `対象 ${rows.length}件（${nCo(rows.map((x) => x.p))}社）`],
@@ -975,6 +982,7 @@ function costView() {
     ['記録1件あたりの原価', recs ? man(cost / recs).replace('万円', '万円') : '—', `記録 ${recs}件`],
     ['調査の期間（平均）', avg(withCost, (x) => x.m.days) != null ? `${Math.round(avg(withCost, (x) => x.m.days))}日` : '—', `現地 ${avg(rows, (x) => (x.p.travel_days != null ? +x.p.travel_days : null)) != null ? Math.round(avg(rows, (x) => (x.p.travel_days != null ? +x.p.travel_days : null))) + '日' : '—'}`],
     ['次の段階に進んだ割合', pct(nextRate), '展示会・アリババ・商談・取引'],
+    ['翌年も続けた企業の割合', rep.length ? pct(rep[0].rate) : '—', rep.length ? `${rep[0].y}年度 ${rep[0].base}社のうち${rep[0].kept}社` : '2年分の調査がまだない'],
     ['企業様の節約（外部委託との差）', savings.length ? man(sum(savings, (x) => x.m.saving) / savings.length) : '—', savings.length ? `調査1件の平均・${savings.length}件` : '外部委託の目安が未入力'],
   ];
   const totalCat = COST_CATS.map((k, i) => ({ k, i, v: sum(withCost, (x) => x.m.byCat[k]) })).filter((x) => x.v > 0);
@@ -983,6 +991,7 @@ function costView() {
     <div class="chips pyears">${['すべて', ...years].map((y) => `<button class="chip" data-cyr="${esc(y)}" aria-pressed="${P.costYr === y}">${y === 'すべて' ? 'すべての年度' : esc(y) + '年度'}</button>`).join('')}</div>
     <div class="ctiles">${tiles.map(([a, b, c]) => `<div class="kpi"><span>${a}</span><b>${b}</b><span>${c}</span></div>`).join('')}</div>
     ${totalCat.length ? `<section class="cmix"><h3>原価の内訳</h3>${stack(Object.fromEntries(totalCat.map((x) => [x.k, x.v])), cost)}<ul>${totalCat.map((x) => `<li><i style="background:${COST_COLORS[x.i]}"></i>${esc(x.k)} <b>${man(x.v)}</b>（${Math.round(x.v / cost * 100)}%）</li>`).join('')}</ul></section>` : ''}
+    ${rep.length ? `<section class="crep"><h3>翌年も続けた企業</h3><ul>${rep.map((x) => `<li><b>${x.y}年度 → ${x.y + 1}年度</b><span class="crb" aria-hidden="true"><i style="width:${Math.round(x.rate * 100)}%"></i></span><span>${pct(x.rate)}（${x.base}社のうち${x.kept}社）</span>${x.names.length ? `<small>${esc(x.names.join('・'))}</small>` : ''}${x.open ? '<small>今年度は、まだ増えることがある</small>' : ''}</li>`).join('')}</ul></section>` : ''}
     ${rows.length ? `<div class="mxwrap"><table class="stack ctable"><thead><tr><th>参加企業</th><th>年度</th><th>国</th><th>売上</th><th>原価</th><th>粗利率</th><th>記録</th><th>記録1件あたり</th><th>現地日数</th><th>期間</th><th>外部委託との差</th><th>その後</th></tr></thead><tbody>${rows.map(({ p, m }) => `<tr data-cost="${esc(p.id)}" tabindex="0">
       <td><b>${esc(p.client_name)}</b>${p.product_name ? `<br><small>${esc(p.product_name)}</small>` : ''}</td><td>${esc(p.fiscal_year || '')}</td><td>${esc(p.country || '—')}</td>
       <td>${m.rev ? man(m.rev) : '—'}</td>
@@ -1027,7 +1036,7 @@ const goalRow = (p, open = true) => goalCard({ p, name: surveyName(p), goal: goa
 const VORD = { unset: 0, wait: 1, stop: 2, fix: 3, go: 4 };
 function goalView() {
   if (!P.goalReady) return '<div class="empty">データベースの準備がまだ。管理者が Supabase で <code>supabase/v39_project_goals.sql</code> を実行すると使えるようになる。</div>';
-  const all = visible().filter((p) => (P.goalF === '納品のあと' ? p.stage === '納品完了' && (goalOf(p.id) || p.outcome_next || p.outcome_meetings != null) : RUN.includes(p.stage)));
+  const all = visible().filter((p) => (P.goalF === '納品のあと' ? p.stage === '納品完了' && (goalOf(p.id) || p.outcome_next || p.outcome_meetings != null || afterDue(p, stepsOf(p.id), today())) : RUN.includes(p.stage)));
   const rows = all.map((p) => ({ p, goal: goalOf(p.id), e: evalOf(p) })).sort((a, b) => (b.e.late.length - a.e.late.length) || (VORD[a.e.verdict.id] - VORD[b.e.verdict.id]) || a.p.client_name.localeCompare(b.p.client_name, 'ja'));
   const extra = [];
   if (P.ctx.internal() && P.cready !== false) { const c = all.filter((p) => costsOf(p.id).length); const ids = new Set(c.map((p) => p.id)); const use = summary(P.records.filter((x) => ids.has(x.project_id) && x.status === '確認済み'), P.obs.filter((o) => ids.has(o.project_id) && o.review_status === '確認済み')).ok + P.sresp.filter((x) => ids.has(x.project_id)).length;

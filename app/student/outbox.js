@@ -31,7 +31,9 @@ export const saveBox = (no, box) => (box.length ? saveDraft(boxKey(no), box) : c
 export const saveTyping = (no, v) => saveDraft(typeKey(no), { ...v, saved_at: Date.now() });
 export const loadTyping = (no) => loadDraft(typeKey(no));
 export const clearTyping = (no) => clearDraft(typeKey(no));
-// 電波が無いときに開いても報告だけは書けるように、だれの端末かを覚える（番号・時間帯・送った日だけ。名前は持たない）
-export const saveMe = (uid, me, days) => saveDraft(ME, { uid, me: { id: me.id, login_no: me.login_no, timezone: me.timezone }, days: days.slice(0, 10) });
+// 電波が無いときに開いても報告だけは書けるように、だれの端末かを覚える（番号・時間帯・送った日。学生の名前は持たない）。記録を付けるための担当企業と課題の名前（rec）も控える。ログアウトで消える
+const only = (o, ks) => Object.fromEntries(ks.map((k) => [k, o[k] ?? '']));
+export const saveMe = (uid, me, days, rec = { projects: [], tasks: [] }) => saveDraft(ME, { uid, me: { id: me.id, login_no: me.login_no, timezone: me.timezone }, days: days.slice(0, 10),
+  rec: { projects: rec.projects.map((p) => only(p, ['project_id', 'client_name', 'country', 'city'])), tasks: rec.tasks.map((t) => only(t, ['task_key', 'project_id', 'client_name', 'kind', 'target', 'topic', 'goal', 'record_count', 'status', 'is_current'])) } });
 export const loadMe = () => loadDraft(ME);
 export const clearMe = () => clearDraft(ME);

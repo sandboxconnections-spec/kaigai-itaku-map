@@ -220,6 +220,14 @@
  ],
  "steps": [
   {
+   "project_id": "pjs8",
+   "step": 5,
+   "start_date": "2026-09-01",
+   "end_date": "2026-09-20",
+   "report_date": "2026-09-20",
+   "status": "報告済み"
+  },
+  {
    "project_id": "pjs1",
    "step": 1,
    "start_date": "2026-08-01",
