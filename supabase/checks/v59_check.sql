@@ -14,7 +14,7 @@ insert into public.cases (id, pref, org, title, cat) values ('tc9','17','見本�
 select pg_temp.login('a9@t.invalid');
 -- 公募の1枚
 select pg_temp.run($q$insert into case_sheets (case_id, sheet, files) values ('tc9', '{"title":"見本の商談会","budget":{"text":"上限 4,508,194円（税込）","page":2},"days":[{"what":"提案書の締切","on":"2027-04-15","tm":"17:00","page":3}],"quals":[{"text":"県の名簿に載っていること","kind":"名簿","page":1}],"points":[{"name":"バイヤーの選び方","pt":15,"page":8}],"docs":[{"name":"企画提案書","copies":"正本1部・副本6部","page":4}]}', '募集要項.pdf')$q$, '運営：公募の1枚を残せる（日付・金額が、連絡先とまちがわれない）');
-select pg_temp.run($q$update case_sheets set sheet = '{"title":"x","note":"問い合わせ 076-225-1111"}' where case_id = 'tc9'$q$, '電話番号が入った1枚は残せない', 'check');
+select pg_temp.run($q$update case_sheets set sheet = '{"title":"x","note":"問い合わせ 076-000-0000"}' where case_id = 'tc9'$q$, '電話番号が入った1枚は残せない', 'check');
 select pg_temp.run($q$update case_sheets set sheet = '{"title":"x","points":{"a":1}}' where case_id = 'tc9'$q$, '形の違う1枚は残せない', 'check');
 -- 出す・見送るの確かめ（運営だけの表）
 select pg_temp.run($q$insert into case_tracking (case_id, status, go) values ('tc9', '検討中', '{"checks":{"reg":{"s":"ng","note":"名簿に無い"}},"docs":{"0":true}}')$q$, '運営：出せるかの確かめを残せる');
