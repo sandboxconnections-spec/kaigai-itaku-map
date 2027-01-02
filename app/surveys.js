@@ -4,6 +4,7 @@ import { esc } from './worldmap.js';
 import { hasContact } from './contacts.js';
 import { LANGS, TYPES, TEMPLATE, UI, CHARTS, chartOf, langOfCountry, optCount, optLabelJa, summarize, csvRows, toCsv } from './survey_core.js';
 import { typeOf } from './mkt_types.js';
+import { layers, layerText } from './resp_layers.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const pct = (x) => `${Math.round(x * 100)}%`;
@@ -14,9 +15,10 @@ export function surveyBoxHtml(project, surveys, responses, { internal = false, i
   const head = `<h3>聞き取り票（数字で答える）<span>${list.length}票</span>${internal ? `<button class="chip" data-svnew="${esc(project.id)}">聞き取り票を作る</button>` : ''}</h3>`;
   if (!list.length) return `<section class="svbox">${head}<p class="note">相手に学生のスマホを渡し、${esc(LANGS[langOfCountry(project.country)])}で5段階・はい／いいえ・選択肢で答えてもらう票。回答は数字で集計して、報告書の「消費者の評価」などに使う。</p></section>`;
   return `<section class="svbox">${head}${list.map((s) => {
-    const sum = summarize(s, responses);
+    const sum = summarize(s, responses); const ly = layers(responses.filter((r) => r.survey_id === s.id).map((r) => r.respondent));
     return `<div class="svitem"><p class="svt"><b>${esc(s.title)}</b> <span class="tag ${s.status === '使う' ? 'ok' : ''}">${esc(s.status)}</span> <span class="note">${esc(LANGS[s.lang] || s.lang)}・${(s.questions || []).length}問・回答 <b>${sum.n}</b>人${s.report_item_id ? `・報告書「${esc(itemName(s.report_item_id))}」` : ''}</span>
         ${internal ? `<button class="chip" data-svedit="${esc(s.id)}">直す</button>` : ''}${sum.n ? `<button class="chip" data-svcsv="${esc(s.id)}">CSVで保存</button>` : ''}</p>
+      ${ly.n ? `<p class="note">答えた人の内訳（年代か性別が分かる${ly.n}人）：${esc(layerText(ly))}${ly.lack.length ? `　<b>まだ0人：${esc(ly.lack.join('・'))}</b>` : ''}</p>` : ''}
       ${sum.n ? `<table class="sttable svsum"><thead><tr><th>質問</th><th>答えた人</th><th>結果</th></tr></thead><tbody>${sum.qs.map(({ q, n, dist, mean, yes }, i) => `<tr><td>Q${i + 1} ${esc(q.ja)}<br><small>${esc(TYPES[q.type])}</small></td><td class="num">${n}</td><td>
         ${mean != null ? `<b>平均 ${mean.toFixed(1)}</b>／5　` : ''}${yes != null ? `<b>はい ${pct(yes)}</b>　` : ''}
         <span class="svbars">${dist.map((c, k) => `<span class="svbar" title="${esc(optLabelJa(q, k + 1))}：${c}人"><i style="width:${n ? Math.round(c / n * 100) : 0}%"></i><em>${esc(optLabelJa(q, k + 1))}</em><b>${c}</b></span>`).join('')}</span></td></tr>`).join('')}</tbody></table>` : '<p class="note">まだ回答はない。</p>'}</div>`;

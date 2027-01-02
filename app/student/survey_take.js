@@ -1,6 +1,7 @@
 // 聞き取り票（v22・学生アプリ）：相手にスマホを渡し、現地の言葉で1問ずつ答えてもらう → 返してもらって、学生が相手の属性を入れて送る
 // 相手の氏名・連絡先は聞かない。答えは数字だけ（1〜5・はい=1／いいえ=2・選択肢の番号）
 import { LANGS, UI, optCount } from '../survey_core.js';
+import { layerHtml, readResp, respHtml } from './rec_ui.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = (s, r = document) => r.querySelector(s);
@@ -14,7 +15,7 @@ export function surveyListHtml(surveys) {
 }
 
 // 相手に見せる画面 → 学生の画面。submit(answers, respondent, place) が成功したら閉じる
-export function openSurveyTake(survey, { submit, demo = false }) {
+export function openSurveyTake(survey, { submit, demo = false, asked = () => [] }) {
   const ui = UI[survey.lang] || UI.en; const qs = survey.questions || [];
   const st = { i: -1, ans: {}, phase: 'resp' };   // i = -1 はあいさつ。phase: resp（相手）→ back（学生）
   let d = $('#svTake');
@@ -27,7 +28,7 @@ export function openSurveyTake(survey, { submit, demo = false }) {
       const n = Object.keys(st.ans).length;
       d.innerHTML = `<div class="svt-in student"><h2>ありがとうございました（学生の画面）</h2>
         <p class="note">${n}問に答えてもらいました。相手の属性と場所を入力して送ってください（<b>氏名・電話番号・メールは書かない</b>）。</p>
-        <label class="f" for="svResp">相手の属性（任意）</label><input id="svResp" maxlength="80" placeholder="例：30代女性・会社員">
+        ${respHtml('sv', st.resp || '')}${layerHtml(asked())}
         <label class="f" for="svPlace">場所（任意）</label><input id="svPlace" maxlength="80" placeholder="例：Tops セントラルワールド店の前">
         <div class="row"><button type="button" class="btn primary wide" data-svsend>送る</button></div>
         <button type="button" class="link" data-svdrop>この回答を捨てる</button>
@@ -67,8 +68,9 @@ export function openSurveyTake(survey, { submit, demo = false }) {
     const send = t.closest('[data-svsend]');
     if (send) {
       send.disabled = true;
-      try { await submit(st.ans, $('#svResp').value.trim(), $('#svPlace').value.trim()); d.close(); }
-      catch (err) { const r = $('#svResp').value, p = $('#svPlace').value; paint('送れませんでした：' + err.message); $('#svResp').value = r; $('#svPlace').value = p; }
+      st.resp = readResp('sv', d) || '';
+      try { await submit(st.ans, st.resp, $('#svPlace').value.trim()); d.close(); }
+      catch (err) { const p = $('#svPlace').value; paint('送れませんでした：' + err.message); $('#svPlace').value = p; }
     }
   };
   return { answered: () => ({ ...st.ans }), count: optCount };

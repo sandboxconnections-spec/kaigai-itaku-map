@@ -833,6 +833,19 @@ for (const role of ["admin", "partner"]) {
   await login();
   if (await page.locator("#draftNote .draftnote").count()) problems.push("③：送ったあとも下書きの知らせが残る");
   opened++;
+  // 読み取った値段の確認と、聞いた人の年代・性別（受付表 No.194・193）
+  page.here = "③ 写真の値段の確認";
+  await page.click('#tabbar [data-tab="record"]'); await settle(page, 500); if (await page.locator('[data-geo="no"]').count()) { await page.click('[data-geo="no"]'); await settle(page, 200); }
+  await page.selectOption("#rTask", "rpD2"); await settle(page, 200); await page.setInputFiles("#rPhoto", [{ name: "t.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64") }]); await settle(page, 300);
+  await page.fill("#rStore", "見本の店"); await page.click('[data-rc="save"]'); await settle(page, 1200);
+  if (!(await page.locator(".rbcheck").count())) problems.push("③：写真を送る前に、読み取った値段の確認が出ない");
+  else {
+    for (const w of [390, 320]) { await page.setViewportSize({ width: w, height: 800 }); await settle(page, 200); const o = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (o > 0) problems.push(`③ 値段の確認：${w}px で横に ${o}px はみ出す`); } await page.setViewportSize({ width: 390, height: 844 });
+    await page.fill('.rbcheck [data-k="price"]', "9999999"); await settle(page, 150); if (!/桁が違う/.test(await page.innerText(".rbal"))) problems.push("③：桁がおかしい値段に注意が出ない"); await shot(page, "student-price-check");
+    await page.fill('.rbcheck [data-k="price"]', "189"); await page.click('[data-rb="ok"]'); await settle(page, 1200); if (await page.locator("#recBoxCard").count()) problems.push("③：確認した写真が送られない");
+  }
+  await page.selectOption("#rTask", "rpD3"); await settle(page, 200); if (!(await page.locator("#rAge").count())) problems.push("③：消費者の聞き取りで、年代の欄が出ない");
+  opened++;
   // 立替の記録（v53・受付表 No.231）：撮るだけで送れる。読めなかったときだけ金額を入れる
   page.here = "③ 立替の記録";
   await page.click('#tabbar [data-tab="home"]'); await settle(page, 400);
