@@ -14,7 +14,7 @@ let ng = 0; const ck = (n: string, ok: boolean, got: unknown = "") => { if (!ok)
 const P = (o: object = {}) => ({ text: "", file: 1, page: 2, ...o });
 const base = {
   title: "見本県 ベトナム商談会 運営業務委託", org: "見本県 産業振興課", purpose: "県産品の販路を広げる", budget: P({ text: "上限 4,508,194円（税込）", yen: 4508194 }), term: P({ text: "契約の日から令和10年3月31日まで", page: 2 }),
-  join: P({ state: "可", text: "代表者を1社決める" }), resub: P({ text: "業務の全部または主な部分の再委託は認めない", page: 3 }), pass: P({ text: "100点満点で60点以上", page: 8 }), submit: P({ text: "電子メール。担当 見本太郎 076-225-1111 a@example.com", page: 4 }), talk: P({ text: "2名まで。説明20分・質疑15分", page: 5 }),
+  join: P({ state: "可", text: "代表者を1社決める" }), resub: P({ text: "業務の全部または主な部分の再委託は認めない", page: 3 }), pass: P({ text: "100点満点で60点以上", page: 8 }), submit: P({ text: "電子メール。担当 見本太郎 076-000-0000 a@example.com", page: 4 }), talk: P({ text: "2名まで。説明20分・質疑15分", page: 5 }),
   days: [{ what: "質問の締切", on: "2027-03-20", tm: "17:00", note: "", file: 1, page: 3 }, { what: "提案書の締切", on: "2027-04-15", tm: "17時", note: "必着", file: 1, page: 3 }, { what: "審査", on: "2027-04-31", tm: "", note: "4月下旬", file: 1, page: 5 }, { what: "", on: "2027-04-01", tm: "", note: "", file: 1, page: 1 }],
   quals: [{ text: "県の入札参加資格者名簿に載っていること", kind: "名簿", file: 1, page: 1 }, { text: "ベトナムに拠点があること", kind: "拠点", file: 1, page: 1 }, { text: "ほかの決まり", kind: "なぞ", file: 9, page: -1 }],
   points: [{ name: "バイヤーの選び方", pt: 15, note: "選んだ理由", file: 1, page: 8 }, { name: "商談の方式", pt: 15, note: "", file: 1, page: 8 }, { name: "費用", pt: "5", note: "", file: 1, page: 8 }, { name: "こわれた行", pt: -3, note: "", file: 1, page: 8 }],
