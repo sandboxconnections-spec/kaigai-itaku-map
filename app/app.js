@@ -247,7 +247,7 @@ function mapView() {
   if (S.mv === 'sub' && S.member) import('./subsidies.js').then((m) => m.show(ctxOf())).catch((err) => state('補助金の画面を読み込めなかった：' + (err.message || '')));
 }
 function pick(c) { S.sel = c; render(); }
-function ctxOf() { return { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo', internal: () => !!S.internal, refreshBadge, badge: () => S.badge, go: (t) => setTab(t), can: canOpen, caseRows, soonCases, inboxNew: nInbox }; }
+function ctxOf() { return { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo', internal: () => !!S.internal, refreshBadge, badge: () => S.badge, go: (t) => setTab(t), can: canOpen, caseRows, soonCases, inboxNew: nInbox, openMe }; }
 // ホーム：締切が30日以内の、検討中・応募予定の自治体案件（国内自治体案件の「締切が近い案件」と同じ決まり）
 function soonCases() {
   return all().filter((c) => ['検討中', '応募予定'].includes(stOf(c)) && c.deadline && daysLeft(c.deadline) >= 0 && daysLeft(c.deadline) <= 30)
@@ -418,7 +418,7 @@ function form() {
 let lMode = 'in';
 function authUi() {
   $('#who').textContent = S.demo ? 'デモ' : S.user ? `${S.user.email}${S.member ? '' : '（承認待ち）'}` : '';
-  $('#bLogin').hidden = S.demo;
+  $('#bLogin').hidden = S.demo; $('#bMe').hidden = !S.member;
   $('#bLogin').textContent = S.user ? 'ログアウト' : 'ログイン';
 }
 function setLoginMode(m) {
@@ -431,6 +431,8 @@ function setLoginMode(m) {
   $('#lSend').textContent = up ? '登録する' : 'ログイン';
   $('#lMsg').textContent = '';
 }
+const openMe = async () => (await import('./mfa.js')).openMine(ctxOf(), { password: S.demo ? null : openPassword, changed: (lock) => { if (lock) refreshPrivate().catch((err) => state(err.message)); else if (S.internal) import('./members_admin.js').then((m) => m.refresh?.(ctxOf())).catch(() => {}); } });
+$('#bMe').addEventListener('click', () => openMe().catch((err) => state(err.message)));
 function openLogin(m) { if (S.demo) return; setLoginMode(m); $('#dLogin').showModal(); }
 document.querySelectorAll('[data-lmode]').forEach((b) => b.addEventListener('click', () => setLoginMode(b.dataset.lmode)));
 $('#bLogin').addEventListener('click', async () => {
@@ -507,6 +509,9 @@ async function showGate() {
   $('#gateSignup').hidden = !!S.user;
   $('#gateLogin').textContent = S.user ? '別のアドレスでログインし直す' : 'ログインする';
   if (!S.user) { $('#gateMsg').textContent = '社内ツールのため、運営が承認したメンバーだけが使える。初めて利用する人は、新規登録をしてください。'; return; }
+  // 二段階認証：登録した人は6桁を入れるまで、必須の役割の人は登録するまで、データベースが何も見せない（v55）
+  $('#gateMsg').textContent = '確認中…'; let mf = null, mm = null; try { mm = await import('./mfa.js'); mf = await mm.mine(ctxOf()); } catch (err) { $('#gateMsg').textContent = `${isNetErr(err) ? NET_MSG : 'ログインの状態を確認できなかった。'} ページを開き直してください。`; return; }
+  if (mm.paintGate(ctxOf(), mf, { msg: $('#gateMsg'), box, done: () => refreshPrivate() })) { $('#who').textContent = S.user.email; return; }
   let req = null;
   try { const { data } = await S.sb.from('member_requests').select('status,name,created_at').eq('user_id', S.user.id).maybeSingle(); req = data; } catch { /* 表がまだ無いときは申し込みなしとして扱う */ }
   if (req?.status === '停止') { $('#gateMsg').textContent = `${S.user.email} は利用が停止されている。心当たりがなければ運営（中村）に連絡してほしい。`; return; }

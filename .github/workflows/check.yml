@@ -45,6 +45,9 @@ jobs:
       - name: 電波が無いときの活動報告（本物の Supabase にはつながない）
         run: node offline_report.mjs
         working-directory: scripts
+      - name: 二段階認証の画面（本物の Supabase にはつながない）
+        run: node mfa_ui.mjs
+        working-directory: scripts
       - name: 先に読むファイルの一覧が、いまの import とそろっているか
         run: node preload.mjs
         working-directory: scripts
