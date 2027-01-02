@@ -52,7 +52,7 @@ function paint(keep) {
   const opts = (v) => `<option value="">課題を選ぶ</option>${items.map((x) => `<option value="${esc(x.id)}"${x.id === v ? ' selected' : ''}>${esc(label(x))}（${C.done(x)}/${x.goal}）</option>`).join('')}`;
   const row = (r) => { const t = String(r.findings || '（分かったことが空）'); const long = t.length > 90;
     return `<li data-brow="${esc(r.id)}"><label class="bkck"><input type="checkbox" data-bsel="${esc(r.id)}"${S.sel.has(r.id) ? ' checked' : ''}><span class="bkmeta">${esc(C.meta(r))}</span></label>
-      <div class="bktx">${long ? `<details><summary>${esc(t.slice(0, 90))}…<span class="linkish">全文</span></summary><p>${esc(t)}</p></details>` : `<p>${esc(t)}</p>`}${!r._obs && looksReport(t) ? '<p class="note warn">活動報告の文に見える。調査の記録でなければ、「続けて確認する」で差し戻す。</p>' : ''}</div>
+      <div class="bktx">${long ? `<details><summary>${esc(t.slice(0, 90))}…<span class="linkish">全文</span></summary><p>${esc(t)}</p></details>` : `<p>${esc(t)}</p>`}${!r._obs && looksReport(t) ? '<p class="note warn">活動報告の文に見える。調査の記録でなければ、「続けて確認する」で再提出を依頼する。</p>' : ''}</div>
       <select data-bpick="${esc(r.id)}" aria-label="この記録の課題">${opts(S.pick.get(r.id))}</select></li>`; };
   d.innerHTML = `${head}
     <p class="note">選んだ記録・値札の写真に課題を付けると、調査計画の実績に入る。<b>「確認済み」にはならない</b>（確認は「続けて確認する」で行う）。おすすめは文から推したもの。違うときは選び直す。</p>

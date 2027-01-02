@@ -123,7 +123,7 @@ for (const role of ["admin", "partner"]) {
   if (role !== "admin") { if (await page.locator("[data-hrole]").count()) problems.push(`④ ${role}：ホームに担当の切り替えが出ている`); }
   else {
     const cnt = async () => +((await page.locator("#hTodo .hcount").textContent({ timeout: 1000 }).catch(() => "0")) || 0); const allN = await cnt(); const seenN = {};
-    for (const [k, want, no] of [["stu", /学生の管理画面（渡航手続き）[\s\S]*書類審査/, /参加企業の概要|締切が近い自治体案件/], ["co", /参加企業の概要[\s\S]*/, /締切が近い自治体案件|学生の管理画面/], ["ec", /EC担当が使う画面/, /参加企業の概要|締切が近い自治体案件/]]) {
+    for (const [k, want, no] of [["lead", /全体統括が使う画面[\s\S]*メンバー[\s\S]*情報を消す/, /参加企業の概要|書類審査/], ["stu", /学生の管理画面（渡航手続き）[\s\S]*書類審査[\s\S]*大学の仕事[\s\S]*JASSOリスト/, /参加企業の概要|締切が近い自治体案件/], ["co", /参加企業の概要[\s\S]*/, /締切が近い自治体案件|学生の管理画面/], ["ec", /EC担当が使う画面/, /参加企業の概要|締切が近い自治体案件/]]) {
       await page.click(`.hrole [data-hrole="${k}"]`); await settle(page, 200); opened++; const t = await page.innerText("#homeRoot"); seenN[k] = await cnt();
       if (!want.test(t) || no.test(t)) problems.push(`④ ホームの担当「${k}」：出る画面がちがう`); if (seenN[k] >= allN) problems.push(`④ ホームの担当「${k}」：絞られていない（${seenN[k]}／${allN}）`);
       if (/2日以上 報告がない学生/.test(await page.evaluate(() => { document.querySelector('.hrole [data-hrole="all"]').click(); return document.querySelector("#homeRoot").innerText; }))) { await page.click(`.hrole [data-hrole="${k}"]`); if (!/2日以上 報告がない学生/.test(await page.innerText("#homeRoot"))) problems.push(`④ ホームの担当「${k}」：学生の安否が消える`); }
@@ -133,6 +133,7 @@ for (const role of ["admin", "partner"]) {
     await page.click('.hrole [data-hrole="stu"]'); await page.locator('[data-hpre="who"]').click(); await settle(page, 800); if ((await page.getAttribute('#stRoot [data-stview="who"]', "aria-pressed")) !== "true") problems.push("④ ホームの学生担当：「学生と担当企業」が開かない");
     await page.click('.nav [data-group="home"]'); await settle(page, 800); if ((await page.getAttribute('[data-hrole="stu"]', "aria-pressed")) !== "true") problems.push("④ ホーム：選んだ担当を覚えていない");
     await page.click('.hrole [data-hrole="co"]'); await page.locator('[data-hpre="unchecked"]').click(); await settle(page, 800); if (await page.locator("#viewProjects[hidden]").count()) problems.push("④ ホームの企業担当：「調査の記録」が開かない");
+    for (const [r, pre, re] of [["co", "lead", /申し込みの質問|見込み/], ["lead", "cost", /原価|受注額/]]) { await page.click('.nav [data-group="home"]'); await settle(page, 600); await page.click(`.hrole [data-hrole="${r}"]`); await page.locator(`[data-hpre="${pre}"]`).click(); await settle(page, 800); if (!re.test(await page.innerText("#viewProjects"))) problems.push(`④ ホームの担当「${r}」：「${pre}」の画面が開かない`); }
     await page.click('.nav [data-group="home"]'); await settle(page, 600); await page.click('.hrole [data-hrole="all"]'); await settle(page, 200);
   }
   // 事業のカードと1社ごとの進み（2026-12-31）
@@ -146,13 +147,21 @@ for (const role of ["admin", "partner"]) {
   const hc = page.locator("#homeRoot .hcard[data-hgo]").first();
   if (await hc.count()) { const to = await hc.getAttribute("data-hgo"); await hc.click(); await settle(page); if (!(await page.locator(`#view${to === "map" ? "Map" : to === "inbox" ? "Inbox" : to[0].toUpperCase() + to.slice(1)}:not([hidden])`).count())) problems.push(`④ ${role}：ホームのカードから ${to} が開かない`); }
   const goTab = async (g, t) => { await page.click(`.nav [data-group="${g}"]`); await settle(page, 300); const b = page.locator(`.nav [data-tab="${t}"]:visible`); if (await b.count()) await b.first().click(); await settle(page); };
+  // インテリジェンスの契約（v54）：参加企業は無料・参加企業以外は年30万円。有料だけ締結日が要る
+  await goTab("intel", "intel"); page.here = `④ ${role} › インテリジェンスの契約`; await page.click('#inRoot [data-inview="contracts"]'); await settle(page, 300);
+  { const T = () => page.innerText("#inRoot"); if (!/参加企業（無料）/.test(await T()) || !/年300,000円/.test(await T())) problems.push(`${page.here}：無料と年額が出ない`); if (/月100,000円|月300,000円/.test(await T())) problems.push(`${page.here}：前の月額が出ている`);
+    if (role === "admin") { await page.click('#inRoot [data-inedit=""]'); await settle(page, 200); const d = page.locator("#dInCon"); if (await d.locator("#cCo").isVisible() || (await d.locator("#cYen").inputValue()) !== "0") problems.push(`${page.here}：はじめは参加企業（0円）のはず`);
+      await d.locator('input[name="cWho"][value="out"]').check(); if ((await d.locator("#cYen").inputValue()) !== "300000" || await d.locator("#cPjCo").isVisible()) problems.push(`${page.here}：参加企業以外にしても30万円にならない`); if ((await d.locator("#cMenu option").count()) !== 1) problems.push(`${page.here}：停止したメニューが選べる`);
+      await d.locator("#cCo").fill("試験の会社（架空）"); await d.locator("#cSt").selectOption("契約中"); await d.locator('button[type="submit"]').click(); await settle(page, 200); if (!/締結した日/.test(await d.locator("#cMsg").innerText())) problems.push(`${page.here}：締結日なしで契約中にできる`); if (process.env.SHOT_DIR) await d.screenshot({ path: join(process.env.SHOT_DIR, "intel-contract.png") });
+      await d.locator("#cSt").selectOption("準備中"); await d.locator('button[type="submit"]').click(); await settle(page, 300); if (!/試験の会社（架空）/.test(await T())) problems.push(`${page.here}：参加企業以外の契約が作れない`); }
+    if (process.env.SHOT_DIR) await page.locator("#inRoot").screenshot({ path: join(process.env.SHOT_DIR, `intel-contracts-${role}.png`) }); }
   // 概況報告：下書き → 紙の見本 → 残っている所 → 書き残しがあれば「確認済み」にしない → 作り直しは2回押す
-  await goTab("intel", "intel"); page.here = `④ ${role} › 概況報告`; await page.click('#inRoot [data-inview="report"]'); await settle(page, 300);
+  await goTab("intel", "intel"); page.here = `④ ${role} › 概況報告`; await page.click('#inRoot [data-inview="report"]'); await settle(page, 300); await page.selectOption("#inPick", "icD1"); await settle(page, 300);
   if (role !== "admin") { if (await page.locator("[data-indraft]").count()) problems.push(`④ ${role} › 概況報告：下書きのボタンが出ている`); }
   else {
     const chk = () => page.innerText("#inChk"); const paper = () => page.frameLocator("#inPrev").locator("main");
     await page.locator("[data-indraft]").first().click(); await page.waitForSelector("#inChk summary", { timeout: 5000 }); await settle(page, 300);
-    if (!/まだ書いていない所 \d+つ/.test(await chk()) || !/長さ：約\dページ（契約は5ページ/.test(await chk())) problems.push(`④ 概況報告：残っている所か長さが出ない「${(await chk()).slice(0, 60)}」`);
+    if (!/まだ書いていない所 \d+つ/.test(await chk()) || !/長さ：約\dページ（契約は2ページ/.test(await chk())) problems.push(`④ 概況報告：残っている所か長さが出ない「${(await chk()).slice(0, 60)}」`);
     if (!/タイの概況/.test(await paper().innerText()) || !/店頭の価格/.test(await paper().innerText())) problems.push("④ 概況報告：紙の見本に概況か値札が出ない");
     if (!/未確認の記録・値札 \d+件は入れていない/.test(await page.innerText("#inMsg"))) problems.push("④ 概況報告：未確認の件数を知らせない");
     await page.click("#inChk summary"); await page.locator("[data-injump]").first().click(); const sel = await page.$eval("#inRepBody", (b) => b.value.slice(b.selectionStart, b.selectionEnd)); if (!/^［書く：.*］$/.test(sel)) problems.push(`④ 概況報告：押しても、書く所が選ばれない「${sel}」`);
@@ -226,26 +235,26 @@ for (const role of ["admin", "partner"]) {
     page.here = "④ admin › 調査の型";
     await goTab("survey", "projects");
     if ((await page.locator(".mkt3 .mktc").count()) !== 3) problems.push("④ admin › 参加企業：調査の型が3つ出ない");
-    if (!/調査の型がまだ/.test(await page.textContent("#viewProjects"))) problems.push("④ admin › 参加企業：型が未定の企業のお知らせが出ない");
+    if (!/調査の目的が未選択/.test(await page.textContent("#viewProjects"))) problems.push("④ admin › 参加企業：型が未定の企業のお知らせが出ない");
     await page.evaluate(() => { document.querySelector(".mkt3").open = true; }); await shot(page, "types");
     const openEd = async () => { await page.locator('[data-plan="pjs2"]').first().click(); await settle(page, 400); };
     await page.click('.pviews [data-pview="steps"]'); await settle(page, 300); await openEd();
     const gate = (k, v) => page.check(`#pjTypeBox input[name="gt_${k}"][value="${v}"]`);
     await gate("product", "no"); await gate("go", "yes"); await gate("fit", "yes");
-    if (!/まだ型に入れない/.test(await page.innerText("#pjTypeHint")) || (await page.locator("[data-tyuse]").count())) problems.push("④ 調査の型：商品が未定なのに型をすすめている");
+    if (!/まだ受けられない/.test(await page.innerText("#pjTypeHint")) || (await page.locator("[data-tyuse]").count())) problems.push("④ 調査の型：商品が未定なのに型をすすめている");
     await gate("product", "yes"); await gate("go", "no"); await gate("rule", "no"); await gate("owner", "yes");
-    if (!/すすめる型：見極め型/.test(await page.innerText("#pjTypeHint"))) problems.push("④ 調査の型：行くか未定なのに見極め型をすすめない");
+    if (!/合う目的：進出するかを決める/.test(await page.innerText("#pjTypeHint"))) problems.push("④ 調査の型：行くか未定なのに見極め型をすすめない");
     await page.click("[data-tytask]"); await settle(page, 300);
     if (!/確認事項に入っている/.test(await page.innerText("#pjTypeHint"))) problems.push("④ 調査の型：確認事項に入らない");
     await page.click("[data-tyuse]"); await shot(page, "type-editor");
-    if ((await page.innerText("#pjStdPlan")) !== "見極め型の計画を入れる") problems.push("④ 調査の型：計画のボタンが型の名前にならない");
+    if ((await page.innerText("#pjStdPlan")) !== "「進出するかを決める」の計画を入れる") problems.push("④ 調査の型：計画のボタンが型の名前にならない");
     await page.click("#pjStdPlan"); await settle(page, 400);
     const nPlan = await page.locator("#pjRPlan tr[data-pi]").count(); if (nPlan !== 6) problems.push(`④ 調査の型：見極め型の計画が ${nPlan} 行（6 のはず）`);
     await page.click("#pjSave"); await settle(page, 500);
     await page.locator('[data-recpid="pjs2"]').first().click(); await settle(page, 500); await openEd();
     if ((await page.inputValue("#pjType")) !== "見極め型" || !(await page.isChecked('#pjTypeBox input[name="gt_go"][value="no"]'))) problems.push("④ 調査の型：保存して開きなおすと消えている");
     await page.locator("#dProject .dhead button").click(); await settle(page, 300); await shot(page, "type-records");
-    if (!/見極め型で要るもの/.test(await page.innerText(".rmeter")) || (await page.locator(".rmeter > .rmgrid .rmi").count()) !== 7 || (await page.locator(".rmrest .rmi").count()) !== 8) problems.push("④ 調査の型：報告書の項目が、型で要る7つと後回し8つに分かれない");
+    if (!/「進出するかを決める」で要るもの/.test(await page.innerText(".rmeter")) || (await page.locator(".rmeter > .rmgrid .rmi").count()) !== 7 || (await page.locator(".rmrest .rmi").count()) !== 8) problems.push("④ 調査の型：報告書の項目が、型で要る7つと後回し8つに分かれない");
     await page.click('[data-svnew="pjs2"]'); await settle(page, 300); await page.click("[data-qtpl]"); await settle(page, 300);
     if (!/最近1年で/.test(await page.inputValue("#dSurvey .qJa >> nth=0"))) problems.push("④ 調査の型：聞き取り票のひな形が型のものにならない");
     await page.locator("#dSurvey [data-svclose]").first().click(); await settle(page, 200); opened += 4;
@@ -296,8 +305,20 @@ for (const role of ["admin", "partner"]) {
       if (!/録音を消した/.test(await page.innerText("#stKeep"))) problems.push(`${page.here}：消えない`);
       opened++;
     } else problems.push(`${page.here}：期限が過ぎた録音が出ない`);
+    // 立替経費（v53）：確かめる → 支払い済み → まとめ
+    page.here = "④ admin › 学生 › 立替経費"; await page.click('[data-stview="exp"]'); await settle(page, 400); opened += 3;
+    { const st = async () => (await page.locator("#exSec [role=status]").allInnerTexts()).join(""); const sum = async () => page.$$eval(".extot b", (b) => b.map((x) => +x.textContent.replace(/[^0-9]/g, "")));
+      if (!/確認待ち（2件）/.test(await page.innerText("#exSec"))) problems.push(`${page.here}：確認待ちが2件出ない`);
+      await page.click('[data-exok="SBC"]'); await settle(page, 200); if (!/SBCが持つ/.test(await st())) problems.push(`${page.here}：「SBCが持つ」にならない`);
+      await page.click('[data-exact="ask"]'); await page.click("[data-exback] .primary"); if (!(await page.locator("[data-exback]").count())) problems.push(`${page.here}：理由なしで再提出を頼めてしまう`); await page.click('[data-exact="noask"]');
+      const pays = await page.locator("[data-expay]").count(); await page.click("[data-expay]"); await settle(page, 100); if ((await page.locator("[data-expay]").count()) !== pays) problems.push(`${page.here}：1回押しただけで支払い済みになる`); await page.click("[data-expay]"); await settle(page, 200); if ((await page.locator("[data-expay]").count()) !== pays - 1) problems.push(`${page.here}：支払い済みにならない`);
+      await page.click('[data-extab="sum"]'); await settle(page, 200); const [all, paid, due, wait] = await sum(); if (!all || all !== paid + due + wait) problems.push(`${page.here}：まとめの合計が合わない（${all} と ${paid}＋${due}＋${wait}）`);
+      for (const b of ["student", "project", "kind", "month"]) { await page.click(`[data-exby="${b}"]`); const t = await page.$$eval(".exg .t b", (x) => x.reduce((a, y) => a + +y.textContent.replace(/[^0-9]/g, ""), 0)); if (t !== all) problems.push(`${page.here}：「${b}」で分けた合計が合わない`); }
+      await page.click("[data-exopen]"); await settle(page, 100); await shot(page, "expense-sum"); const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 });
+      for (const tb of ["check", "sum", "rate"]) { await page.click(`[data-extab="${tb}"]`); await settle(page, 200); const o = await page.evaluate(() => { const r = document.querySelector("#exSec").getBoundingClientRect(); return [document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll("#exSec *")].map((x) => Math.round(x.getBoundingClientRect().right - r.right))].reduce((a, b) => Math.max(a, b), 0); }); if (o > 1) problems.push(`${page.here}：スマホで「${tb}」が ${o}px はみ出す`); await shot(page, `expense-${tb}-sp`); }
+      await page.setViewportSize(vp); await settle(page, 200); }
     page.here = "④ admin › 学生の切り替え";
-    for (const v of ["who", "learn", "notice", "day"]) {
+    for (const v of ["who", "learn", "exp", "notice", "day"]) {
       await page.click(`[data-stview="${v}"]`); await settle(page, 300); opened++;
       const on = await page.$$eval("#stRoot [data-stv]", (els) => els.filter((e) => !e.hidden).map((e) => e.dataset.stv));
       if (on.join() !== v) problems.push(`④ admin › 学生：「${v}」を押したのに ${on.join("・")} が出ている`);
@@ -377,7 +398,7 @@ for (const role of ["admin", "partner"]) {
   { const h = page.here; page.here = `${h} 受け入れシート`; await page.click('.pviews [data-pview="steps"]'); await settle(page, 200);
     const row = page.locator('.colist tr[data-open="pjs2"]'); if (!/担当者・時期を決める/.test(await row.innerText())) problems.push(`④ ${role} › 受け入れシート：次にやることに、足りないものが出ない`);
     await row.locator('[data-intake="pjs2"]').click(); await settle(page, 300); const d = page.locator("#dIntake");
-    if (!/見極めから始める/.test(await d.locator("#itkNow").innerText())) problems.push(`④ ${role} › 受け入れシート：時期がまだの売り込みに、すすめが出ない`);
+    if (!/「進出するかを決める」から始める/.test(await d.locator("#itkNow").innerText())) problems.push(`④ ${role} › 受け入れシート：時期がまだの売り込みに、すすめが出ない`);
     await d.locator('input[name="owner_state"][value="いる"]').check(); await d.locator("#it_owner_role").fill("営業 090-1234-5678"); await d.locator('input[name="when_state"][value="進出する日"]').check(); await d.locator("#it_when_on").fill("2027-10-01");
     if (process.env.SHOT_DIR) await d.screenshot({ path: join(process.env.SHOT_DIR, `intake-${role}.png`) });
     await d.locator(".btn.primary").click(); await settle(page, 200); if (!/連絡先は書かない/.test(await d.innerText())) problems.push(`④ ${role} › 受け入れシート：電話番号が入ったまま保存できる`);
@@ -396,11 +417,11 @@ for (const role of ["admin", "partner"]) {
     else { await page.click("[data-rreview]"); await settle(page, 300); await shot(page, "review");
       if (!(await page.locator("#rvPlan").count())) problems.push(`${page.here}：課題を選ぶ欄が無い`);
       await page.click("#dReview [data-rvback]"); await page.fill("#rvNote", ""); await page.click('#dReview [data-rvsave="差し戻し"]'); await settle(page, 200);
-      if (!/直してほしい点を書いて/.test(await page.innerText("#rvMsg"))) problems.push(`${page.here}：理由なしで差し戻せてしまう`);
+      if (!/修正が必要な点/.test(await page.innerText("#rvMsg"))) problems.push(`${page.here}：理由なしで差し戻せてしまう`);
       const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 300); await shot(page, "review-sp");
       const over = await page.evaluate(() => { const d = document.querySelector("#dReview"); return d.scrollWidth - d.clientWidth; }); if (over > 1) problems.push(`${page.here}：スマホの幅で横にはみ出す ${over}px`);
       await page.setViewportSize(vp); await settle(page, 200);
-      if (role === "partner") { await page.click('#dReview [data-rvsave="確認済み"]'); await settle(page, 300); if (!/確認済み 1件/.test((await page.innerText("#dReview")).replace(/\s+/g, " "))) problems.push(`${page.here}：確認済みにした件数が出ない`); await page.click("#dReview .dfoot [data-rvx]"); await settle(page, 300); if (await page.locator("[data-rreview]").count()) problems.push(`${page.here}：確認が済んだのにボタンが残る`); }
+      if (role === "partner") { await page.click('#dReview [data-rvsave="確認済み"]'); await settle(page, 300); await page.click("#dReview [data-rvskip]"); await settle(page, 200); if (!/確認済み 1件.*あとで見る 1件/.test((await page.innerText("#dReview")).replace(/\s+/g, " "))) problems.push(`${page.here}：確認済みにした件数が出ない`); await page.click("#dReview .dfoot [data-rvx]"); await settle(page, 300); if (!/1件/.test(await page.innerText("[data-rreview]"))) problems.push(`${page.here}：確認したのに、残りの件数が減らない`); }
       else {
       await page.click("#dReview [data-rvskip]"); await settle(page, 200); await page.click("#dReview [data-rvx]"); await settle(page, 300); } await page.click('[data-rstf="すべて"]'); await settle(page, 300); }
     page.here = h; opened++; }
@@ -431,8 +452,18 @@ for (const role of ["admin", "partner"]) {
     if (!(few > 0 && few < all) || await page.locator(".ql.q-ok").count()) problems.push(`④ ${role} › 調査の記録：「足りない記録だけ」で絞れない（${all}→${few}）`); await page.click("[data-rlack]"); await settle(page, 300);
     const bad = page.locator("tr", { has: page.locator(".ql.q-ng, .ql.q-near") }).first(); await bad.locator("[data-rst]").selectOption("差し戻し"); await settle(page, 300);
     if (!/次を足してください/.test(await page.inputValue("#rcNote"))) problems.push(`④ ${role} › 調査の記録：差し戻しの理由の下書きが入らない`);
-    await page.locator("#dRecord .dhead button").click(); await settle(page, 200); }
-  opened += 4;
+    await page.locator("#dRecord .dhead button").click(); await settle(page, 200);
+    // 要確認の印（No.195）：絞り込むと、印の付いた記録と値札だけになる。続けて確認する画面にも出る
+    await page.click("[data-ralert]"); await settle(page, 300); const rw = await page.locator("table.recs tbody tr").count(), rq = await page.locator("table.recs tbody tr .qal").count(), ob = await page.locator(".qalist li .qal").allInnerTexts();
+    if (!rw || rw !== rq || ob.length !== 2 || !ob.some((x) => /もう1件/.test(x)) || !ob.some((x) => /桁がちがう/.test(x))) problems.push(`④ ${role} › 調査の記録：要確認の印（記録 ${rq}/${rw}・値札 ${ob.join("／")}）`);
+    await shot(page, `alerts-${role}`); await page.locator("[data-rreview]").click(); await settle(page, 300); for (let i = 0; i < 9 && !(await page.locator("#dReview .rval").count()) && await page.locator("#dReview [data-rvskip]").count(); i++) { await page.click("#dReview [data-rvskip]"); await settle(page, 150); }
+    if (!/通貨がない/.test(await page.locator("#dReview .rval").innerText().catch(() => ""))) problems.push(`④ ${role} › 続けて確認する：要確認の印が出ない`);
+    else { await page.click("#dReview [data-rvback]"); if (!/値札の通貨を入れる/.test(await page.inputValue("#rvNote"))) problems.push(`④ ${role} › 続けて確認する：再提出の理由に、印の中身が入らない`); await shot(page, `alerts-review-${role}`); }
+    await page.locator("#dReview .dhead [data-rvx]").click(); await settle(page, 200); await page.click("[data-ralert]"); await settle(page, 200);
+    // 見込み客の登録（No.69）：はじめは3つの欄だけ。残りは開くと出て、閉じたままでも保存の中身に入る
+    if (role === "admin") { await page.evaluate(() => document.querySelector("#pjNew, [data-pnew], #pjAdd")?.click()); await settle(page, 300); const f = page.locator("#pjForm"); if (!(await f.count())) problems.push("④ admin › 見込み客の登録が開かない");
+      else { const vis = await f.locator("input:visible, select:visible, textarea:visible").count(); if (vis > 4) problems.push(`④ admin › 見込み客の登録：はじめの欄が ${vis} 個ある`); await shot(page, "lead-new"); await f.locator(".pjmore > summary").click(); await settle(page, 150); if (!(await f.locator("#pjStage:visible").count())) problems.push("④ admin › 見込み客の登録：くわしくを開いても、段階が出ない"); await f.locator(".dhead button").click(); await settle(page, 200); } } }
+  opened += 7;
   // 報告書：数字と判定から下書きが入る（admin だけ）。人が書いた文は残る
   page.here = `④ ${role} › 報告書の下書き`;
   { await page.click('.pviews [data-pview="month"]'); await settle(page, 300); await page.click('[data-monpid="pjs1"] [data-open]'); await settle(page, 400); await page.click("#dDetail [data-dreport]"); await settle(page, 600);
@@ -440,7 +471,24 @@ for (const role of ["admin", "partner"]) {
     if (role === "admin") { await r.locator('[data-pg="P8"] .rkc').fill("人が書いた文"); await r.locator("[data-rkfill]").click(); await settle(page, 400);
       if (!/見立ては/.test(await r.locator('[data-pg="P2"] .rkc').inputValue()) || !/名中/.test(await r.locator('[data-pg="P5"] .rkc').inputValue())) problems.push("④ admin › 報告書：下書きが入らない");
       if (await r.locator('[data-pg="P8"] .rkc').inputValue() !== "人が書いた文") problems.push("④ admin › 報告書：人が書いた文が消えた");
-      if (!/まだ保存していない/.test(await r.locator("#rkMsg").innerText())) problems.push("④ admin › 報告書：まだ保存していないと出ない"); }
+      if (!/まだ保存していない/.test(await r.locator("#rkMsg").innerText())) problems.push("④ admin › 報告書：まだ保存していないと出ない");
+      // 結論の1枚・90日の計画（No.151・156）：理由は入るが、結論は人が選ぶまで空
+      if (await r.locator('input[name="rkPick"]:checked').count() || !/名中/.test(await r.locator(".rkdr").first().inputValue())) problems.push("④ admin › 報告書：結論の下書きがおかしい（自動で選んだか、理由が空）");
+      { const t1 = await r.locator("h2").innerText(); await r.locator('input[name="rkPick"][value="fix"]').check(); await r.locator("[data-rkstd]").click(); await settle(page, 300); const w = await r.locator(".rkta").evaluateAll((a) => a.filter((x) => x.value).length);
+        if (w < 4 || t1 === await r.locator("h2").innerText()) problems.push(`④ admin › 報告書：標準の動きか結論の1枚が入らない（${w}件）`); await r.locator(".rktc").first().fill("1.5"); await r.locator(".rkd").scrollIntoViewIfNeeded(); await shot(page, "report-decide"); await r.locator(".rkst").scrollIntoViewIfNeeded(); await shot(page, "report-plan90"); }
+      // 取引先の候補：選ぶ → 理由と順番が残る → 保存して開き直しても残る
+      const t0 = await r.locator("h2").innerText(); const names = await r.locator(".rkbs b").allInnerTexts();
+      if (!names.length) problems.push("④ admin › 報告書：合いそうな会社が出ない");
+      else { await r.locator("[data-rkbadd]").first().click(); await settle(page, 200); await r.locator(".rkb .rkbw").first().fill("試食ができる"); const o2 = r.locator("#rkbSel option").nth(1); names[1] = await o2.innerText(); await r.locator("#rkbSel").selectOption(await o2.getAttribute("value")); await settle(page, 200);
+        await r.locator('[data-rkbup="1"]').click(); await settle(page, 200); await r.locator("[data-rksave]").click(); await settle(page, 300);
+        await r.locator("[data-rkclose]").click(); await settle(page, 200); await page.click('[data-monpid="pjs1"] [data-open]'); await settle(page, 400); await page.click("#dDetail [data-dreport]"); await settle(page, 600);
+        const got = await r.locator(".rkb .rkbn").allInnerTexts(); const why = await r.locator(".rkb .rkbw").nth(1).inputValue();
+        if (got.length !== 2 || !got[0].includes(names[1]) || !got[1].includes(names[0]) || why !== "試食ができる") problems.push(`④ admin › 報告書：候補の順番か理由が残らない（${got.join("・")}・${why}）`);
+        if (!(await r.locator('input[name="rkPick"][value="fix"]').isChecked()) || await r.locator(".rktc").first().inputValue() !== "1.5") problems.push("④ admin › 報告書：結論か費用が、保存して開き直すと消える");
+        if (t0 === await r.locator("h2").innerText()) problems.push("④ admin › 報告書：候補を選んでも枚数が増えない");
+        if (await r.locator('[data-pg="P8"] .rkc').inputValue() !== "人が書いた文") problems.push("④ admin › 報告書：候補を選ぶと、書いた文が消える");
+        if (process.env.SHOT) { await r.locator(".rkb").first().scrollIntoViewIfNeeded(); await page.screenshot({ path: process.env.SHOT }); } } }
+    else if (await r.locator("[data-rkbadd],[data-rkbdel],#rkbSel").count()) problems.push("④ partner › 報告書：候補を選ぶ欄が出ている");
     await r.locator("[data-rkclose]").click(); await settle(page, 200); }
   opened++;
   // 国内自治体案件：4つの切り替え（追加は admin だけ）。カレンダーの月を押すと一覧に移る
@@ -594,7 +642,7 @@ for (const role of ["admin", "partner"]) {
   const data = () => page.evaluate(() => { for (const k of Object.keys(localStorage)) { try { const v = JSON.parse(localStorage.getItem(k)); if (v?.plan) return v; } catch { /* ほかの値 */ } } return { plan: [], assigns: [] }; });
   const nPlan = d.plan.length; const D = page.locator("#dAssign"); await page.locator('[data-ptask="rpS3"]').click(); await settle(page, 300); opened++;
   if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, "assign-plan.png") });
-  const note = D.locator("#asNote"); if (!/^今回は、1人あたり2件です。.*値札/.test(await note.inputValue())) bad(`下書きが違う：${await note.inputValue()}`);   // 残り3件を2人で
+  const note = D.locator("#asNote"); if (!/^今回は、1人あたり1件です。.*値札/.test(await note.inputValue())) bad(`下書きが違う：${await note.inputValue()}`);   // 残り2件を2人で
   await D.locator("#asN").fill("4"); if (!/1人あたり4件/.test(await note.inputValue())) bad("件数を変えても、下書きが変わらない");
   await note.fill("自分で直した文"); await D.locator("#asN").fill("1"); if ((await note.inputValue()) !== "自分で直した文") bad("人が直した文を、書き換えてしまう");
   await D.locator("#asGo").click(); await settle(page, 200); if (!/帰国の日より後/.test(await D.locator("#asMsg").innerText())) bad("期限が帰国より後でも、知らせない");
@@ -642,6 +690,9 @@ for (const role of ["admin", "partner"]) {
     const [w] = await Promise.all([page.context().waitForEvent("page"), D.locator('[data-cs="print"]').click()]); await w.waitForFunction(() => window.printed, null, { timeout: 5000 }); const pdf = await w.pdf({ preferCSSPageSize: true, printBackground: true }); const nP = (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) || []).length; if (nP !== 1) bad(`A3の印刷が${nP}ページになる${long ? "（内容が多いとき）" : ""}`); if (process.env.SHOT_DIR) writeFileSync(join(process.env.SHOT_DIR, `sheet-a3${long ? "-long" : ""}.pdf`), pdf); await w.close(); }
   }
   await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 300); for (const [q, nm] of [["#dDetail", "企業の画面"], ["html", "ページ"]]) { const o = await page.evaluate((x) => { const e = document.querySelector(x); return e.scrollWidth - e.clientWidth; }, q); if (o > 1) bad(`${nm}：スマホで横にはみ出す ${o}px`); }
+  // iPhone の癖をまねる：日付・時刻の欄が、もとから広い（2027-01-01 に企業の画面が横にずれた原因。Chrome では起きない）
+  { const r = await page.evaluate(() => { const st = document.createElement("style"); st.textContent = "input[type=date],input[type=time],input[type=month]{min-width:170px}"; document.head.prepend(st); const e = document.querySelector("#dDetail"); e.scrollLeft = 0; const x = { o: e.scrollWidth - e.clientWidth, n: e.querySelectorAll("input[type=time],input[type=date]").length, ox: getComputedStyle(e).overflowX }; st.remove(); return x; });
+    if (!r.n) bad("企業の画面：日付・時刻の欄が無い（試験にならない）"); if (r.o > 1 || r.ox !== "hidden") bad(`企業の画面：iPhone で横にずれる（${r.o}px・${r.ox}）`); }
   await D.locator('[data-cm="run"]').click(); await settle(page, 200); const o2 = await page.evaluate(() => { const e = document.querySelector("#dRun"); return e.scrollWidth - e.clientWidth; }); if (o2 > 1) bad(`打ち合わせ：スマホで横にはみ出す ${o2}px`); await page.context().close();
 }
 
@@ -658,9 +709,9 @@ for (const role of ["admin", "partner"]) {
   { const S = D.locator("#sbHost"); await S.locator("li").first().waitFor({ timeout: 8000 }).catch(() => bad("使えそうな補助金が出ない")); const x = await S.innerText(); if (/北の食品|店づくり/.test(x) || /石川県の制度/.test(x) !== inn || !/対象になるかは、公募ページで確かめる/.test(x)) bad("使えそうな補助金の中身がちがう"); // 人数の条件に合わないもの（見本は60名・20名以下が条件）は並べず、「外したもの」に理由を出す
     if (inn) { if (/小さな会社/.test((await S.locator("li:visible").allInnerTexts()).join())) bad("人数の合わない補助金が並んでいる"); await S.locator("details summary").click(); await settle(page, 150); if (!/20名以下が条件。この企業は60名/.test(await S.locator("details").innerText())) bad("外した補助金の理由が出ない"); }
     else if (/小さな会社/.test(x) && !/従業員の人数（20名以下が条件）/.test(x)) bad("人数の分からない企業に、人数の条件が出ない"); if (process.env.SHOT_DIR) await S.screenshot({ path: join(process.env.SHOT_DIR, `subs-${role}.png`) }); }
-  // 出展までの逆算の予定（v50）：目標を選ぶと5つの期限が出る。済みにする・回を変える・紙・やめる
+  // 出展までの逆算の予定（v50）：目標を選ぶと3つの期限が出る。完了にする・回を変える・紙・やめる
   if (!/目標の展示会を決めると/.test(await D.locator("#rdHost").innerText())) bad("目標が無いときの案内が出ない"); await D.locator('[data-rd="set"]').first().click(); await D.locator(".rds li").first().waitFor({ timeout: 5000 }).catch(() => bad("目標にしても予定が出ない"));
-  { const R = D.locator("#rdHost"); if ((await R.locator(".rds li").count()) !== 5 || !/THAIFEX/.test(await R.innerText()) || !/どの回に出るか/.test(await R.innerText())) bad("出展までの予定の中身がちがう"); if (!/目標にしている/.test(await D.locator("#fmHost").innerText())) bad("目標の印が出ない"); await R.locator('[data-rd="done"]').first().click(); await settle(page, 250); if (!/済み/.test(await R.locator(".rds li").first().innerText())) bad("済みにできない"); if (process.env.SHOT_DIR) await R.screenshot({ path: join(process.env.SHOT_DIR, `road-${role}.png`) });
+  { const R = D.locator("#rdHost"); if ((await R.locator(".rds li").count()) !== 3 || !/THAIFEX/.test(await R.innerText()) || !/どの回に出るか/.test(await R.innerText())) bad("出展までの予定の中身がちがう"); if (!/目標にしている/.test(await D.locator("#fmHost").innerText())) bad("目標の印が出ない"); await R.locator('[data-rd="done"]').first().click(); await settle(page, 250); if (!/済み/.test(await R.locator(".rds li").first().innerText())) bad("済みにできない"); if (process.env.SHOT_DIR) await R.screenshot({ path: join(process.env.SHOT_DIR, `road-${role}.png`) });
     await R.locator('.rds input[type="date"]').nth(1).fill("2027-01-02"); await R.locator('.rds input[type="date"]').nth(1).dispatchEvent("change"); await settle(page, 250); if (!/期限を直した/.test(await D.locator("#rdMsg").innerText())) bad("期限を直せない"); await R.locator('[data-rd="round"][aria-pressed="false"]').first().click(); await settle(page, 250); if (!/計算し直した/.test(await D.locator("#rdMsg").innerText())) bad("回を変えられない");
     await page.evaluate(() => { window.__o = window.open; window.open = (...a) => { const w = window.__o(...a); w.print = () => { w.printed = true; }; return w; }; }); const [w] = await Promise.all([page.context().waitForEvent("page"), R.locator('[data-rd="print"]').click()]); await w.waitForFunction(() => window.printed, null, { timeout: 5000 }); const pdf = await w.pdf({ preferCSSPageSize: true, printBackground: true }); const nP = (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) || []).length; if (nP !== 1) bad(`予定の紙が${nP}ページになる`); if (process.env.SHOT_DIR) writeFileSync(join(process.env.SHOT_DIR, "road.pdf"), pdf); await w.close();
     if (!/の申込（\d{4}年\d+月）に合わせてある/.test(await D.locator('#sbHost').innerText())) bad('補助金の時期が、目標の展示会に合っていない');
@@ -668,7 +719,7 @@ for (const role of ["admin", "partner"]) {
     await R.locator('[data-rd="stop"]').click(); await R.locator('[data-rd="stop"]').click(); await settle(page, 250); if (!/目標の展示会を決めると/.test(await R.innerText())) bad("目標をやめられない"); }
   if (process.env.SHOT_DIR) await D.screenshot({ path: join(process.env.SHOT_DIR, `lead-${role}.png`) });
   await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 250); const o = await D.evaluate((e) => e.scrollWidth - e.clientWidth); if (o > 1) bad(`スマホで横にはみ出す ${o}px`); if (process.env.SHOT_DIR) await D.screenshot({ path: join(process.env.SHOT_DIR, `lead-sp-${role}.png`) });
-  await D.locator("[data-intake]").click(); await settle(page, 200); { const I = page.locator("#dIntake"); await I.locator('input[name="exp"][value="はじめて"]').check(); await I.locator('input[name="years"][value="3年"]').check(); await I.locator('input[name="fair_wish"][value="出たい"]').check(); if (!/見に行く/.test(await I.locator("#itkNow").innerText())) bad("出たい企業に、2年目からのすすめが出ない"); await I.locator('[name="road_fair"]').selectOption("2年目"); if (/見に行く/.test(await I.locator("#itkNow").innerText())) bad("2年目を選んだのに、すすめが残る"); const w = await I.evaluate((e) => e.scrollWidth - e.clientWidth); if (w > 1) bad(`受け入れシート：スマホで横にはみ出す ${w}px`); if (process.env.SHOT_DIR) await I.locator(".itks", { hasText: "計画と経験" }).screenshot({ path: join(process.env.SHOT_DIR, `intake-plan-${role}.png`) }); await I.locator(".btn.primary").click(); await settle(page, 300); }
+  await D.locator("[data-intake]").click(); await settle(page, 200); { const I = page.locator("#dIntake"); await I.locator('input[name="exp"][value="はじめて"]').check(); await I.locator('input[name="years"][value="3年"]').check(); await I.locator('input[name="fair_wish"][value="出たい"]').check(); if (!/目標の展示会を決める/.test(await I.locator("#itkNow").innerText())) bad("出たい企業に、2年目からのすすめが出ない"); await I.locator('[name="road_fair"]').selectOption("2年目"); if (/目標の展示会を決める/.test(await I.locator("#itkNow").innerText())) bad("2年目を選んだのに、すすめが残る"); const w = await I.evaluate((e) => e.scrollWidth - e.clientWidth); if (w > 1) bad(`受け入れシート：スマホで横にはみ出す ${w}px`); if (process.env.SHOT_DIR) await I.locator(".itks", { hasText: "計画と経験" }).screenshot({ path: join(process.env.SHOT_DIR, `intake-plan-${role}.png`) }); await I.locator(".btn.primary").click(); await settle(page, 300); }
   await page.locator('[data-open="pjs4"] h4').click(); await settle(page, 400); if (!/3年の計画｜経験：はじめて/.test(await D.locator(".itk").innerText())) bad("計画と経験が、企業の画面に出ない"); await D.locator(".dnav [data-dedit]").click(); await settle(page, 300); if (!(await page.locator("#dProject[open] #pjForm").count())) bad("「商談を編集する」で編集の画面が開かない"); 
   // 「全部見る」で、補助金をさがす画面が開き、地域が企業の県になる
   { await page.setViewportSize({ width: 1280, height: 900 }); await page.reload({ waitUntil: "networkidle" }); await page.click('.pviews [data-pview="lead"]'); await settle(page, 300); await page.locator('[data-open="pjs4"] h4').click(); }
@@ -812,6 +863,19 @@ for (const role of ["admin", "partner"]) {
   if (!(await page.locator(".csbox.done").count())) problems.push("③：開き直すと、了解の答えが消える");
   await page.fill("#rText", ""); await settle(page, 200); await page.click('[data-rc="ask"]'); await settle(page, 200); await page.click('[data-cs="talk"]'); await settle(page, 200); await shot(page, "student-consent-talk"); await page.click('[data-csans="no"]'); await page.click('[data-cs="fin"]'); await settle(page, 300);
   if (await page.locator(".csbox.done").count() || !/協力しないと答えました/.test(await page.innerText("#recCard .msg"))) problems.push("③：協力しないと答えた相手の了解が残る");
+  // 立替の記録（v53・受付表 No.231）：撮るだけで送れる。読めなかったときだけ金額を入れる
+  page.here = "③ 立替の記録";
+  await page.click('#tabbar [data-tab="home"]'); await settle(page, 400);
+  if (!/再提出の立替が1件/.test(await page.innerText("#main"))) problems.push("③：再提出の立替が、ホームに出ない");
+  await page.click(".expgo"); await settle(page, 400); await shot(page, "student-expense");
+  const png = { name: "r.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64") };
+  await page.setInputFiles("#exPhoto", [png, png]); await settle(page, 2200); await shot(page, "student-expense-sent");
+  if ((await page.locator(".exnew .exrow").count()) !== 2 || (await page.locator(".exnew .exam").count()) !== 1) problems.push("③：レシート2枚が届かない、または金額の欄が1つでない");
+  await page.fill(".exam input", "abc"); await page.click(".exam button"); if (!(await page.locator(".exam").count())) problems.push("③：金額でない文字が送れてしまう");
+  await page.fill(".exam input", "４０"); await page.click(".exam button"); await settle(page, 300); if (await page.locator(".exam").count()) problems.push("③：金額を入れても、入力待ちのまま");
+  await page.click('[data-ex="none"]'); await settle(page, 200); await page.click("#exForm .primary"); await settle(page, 200); if (!/まだ入っていません/.test(await page.innerText("#exForm"))) problems.push("③：空のまま送れてしまう"); await shot(page, "student-expense-form");
+  await page.fill("#exWhy", "券売機"); await page.fill("#exAm", "30"); await page.fill("#exWh", "電車"); await page.click("#exForm .primary"); await settle(page, 300); if (await page.locator("#exForm").count()) problems.push("③：レシートなしの立替が送れない");
+  for (const w of [390, 320]) { await page.setViewportSize({ width: w, height: 800 }); await settle(page, 200); const o = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (o > 0) problems.push(`③ 立替：${w}px で横に ${o}px はみ出す`); } await page.setViewportSize({ width: 390, height: 844 });
   opened++;
   await page.context().close();
 }

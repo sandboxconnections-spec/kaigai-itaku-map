@@ -13,6 +13,7 @@ import { surveyListHtml, openSurveyTake } from './survey_take.js';
 import { openConsent } from './consent_ask.js';
 import { askToConsent } from '../consent.js';
 import { langOfCountry } from '../survey_core.js';
+import { expenseAlert, expenseEntry, expenseHtml, expenseNote, flushExpenses, loadExpenses, onExpense, resetExpenses } from './expense_ui.js';
 import { activityHtml, esText, aiMarkdown, openPortfolio, demoLog, REFL } from './my_activity.js';
 import { noticeCard, NOTICE_CSS } from '../notice_card.js';
 import { VENUES, INTEREST, INTEREST_HINT, COND, NEXT, CONSENT, hasMeeting } from '../meeting.js';
@@ -78,6 +79,8 @@ const demo = {
 function bumpDemo(planId) { const t = demo.tasks.find((x) => x.task_key === planId); if (t) t.record_count += 1; demo.assigns.filter((a) => a.plan_item_id === planId).forEach((a) => { a.rec_count += 1; }); }
 function addDays(n) { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
 
+// 立替の記録（v53）に渡すもの。立替の画面を開いているときだけ描き直す
+const expCtx = () => ({ sb: S.sb, demo: DEMO, me: S.me || demo.me, projects: S.projects.length ? S.projects : (DEMO ? demo.projects : []), today: localToday, addDays, project: () => S.projects.find((p) => p.project_id === currentTask()?.project_id) || S.projects[0], repaint: () => { if (S.tab === 'exp') viewHome(); } });
 const api = {
   async signIn(no, pw) {
     if (DEMO) { if (no !== demo.me.login_no) throw new Error('ログイン番号かパスワードが違います。'); demo.user = { user_metadata: { must_change_password: true } }; return demo.user; }
@@ -93,7 +96,7 @@ const api = {
   },
   async signOut() { if (DEMO) { demo.user = null; return; } await S.sb.auth.signOut(); },
   async load() {
-    if (DEMO) { Object.assign(S, { me: demo.me, projects: demo.projects, deadlines: demo.deadlines, materials: demo.materials, subs: demo.subs, reports: demo.reports, tasks: demo.tasks, records: demo.records, photos: demo.photos, trips: demo.trips, assigns: demo.assigns, surveys: demo.surveys, notices: demo.notices, purpose: demo.purpose }); return; }
+    if (DEMO) { await loadExpenses(expCtx()); Object.assign(S, { me: demo.me, projects: demo.projects, deadlines: demo.deadlines, materials: demo.materials, subs: demo.subs, reports: demo.reports, tasks: demo.tasks, records: demo.records, photos: demo.photos, trips: demo.trips, assigns: demo.assigns, surveys: demo.surveys, notices: demo.notices, purpose: demo.purpose }); return; }
     const sb = S.sb;
     const [me, p, d, m, s, r, t, rr, ph, tq, ta, sv, nt, gp] = await Promise.all([
       // 呼ばれ方（nickname）は v25 から。まだ無ければ、無いまま読む（運営のメモなどほかの列は読まない）
@@ -119,6 +122,7 @@ const api = {
     // v14 がまだ流れていなくても、ほかの画面は使えるようにする
     Object.assign(S, { me: me.data, projects: p.data, deadlines: d.data, materials: m.data, subs: s.data, reports: r.data,
       tasks: t.error ? [] : t.data, records: rr.error ? [] : rr.data, photos: ph.error ? [] : ph.data, trips: tq.error ? [] : tq.data, assigns: ta.error ? [] : ta.data, surveys: sv.error ? [] : sv.data, notices: nt.error ? [] : nt.data, purpose: gp.error ? {} : Object.fromEntries(gp.data.map((x) => [x.project_id, x.decide])) });
+    await loadExpenses(expCtx()).catch(() => { /* 立替だけ読めなかったときは、ほかの画面をそのまま出す */ });
   },
   async submitSurvey(svId, answers, respondent, place) {
     if (DEMO) { const sv = demo.surveys.find((x) => x.id === svId); if (sv) sv.my_count += 1; return; }
@@ -1163,6 +1167,7 @@ function homeHtml() {
   ${setupHtml()}
   ${assignHtml()}
   ${alertsHtml()}
+  ${expenseNote()}
   ${boxCard}
   ${sent ? '' : repCard}
   ${weekHtml()}
@@ -1178,7 +1183,7 @@ function homeHtml() {
       <button type="button" class="qbtn" data-quick="photo">${icon('camera', 'qic')}<b>写真</b></button>
       ${canRecord() ? `<button type="button" class="qbtn" data-quick="rec">${icon('mic', 'qic')}<b>録音</b></button>` : ''}
       <button type="button" class="qbtn" data-quick="memo">${icon('pen', 'qic')}<b>メモ</b></button>
-    </div></section>
+    </div>${expenseEntry()}</section>
   <section class="card stats" aria-label="数字で見る">
     <div class="stats4">
       <div><p class="sv">${ret == null ? '—' : ret >= 0 ? `${ret}<small>日</small>` : '<small>帰国済み</small>'}</p><p class="sl">帰国まで</p></div>
@@ -1207,6 +1212,7 @@ function recordTabHtml() {
   <p class="kind-hint" data-hint="record">記録は<b>気づくたびに何回でも</b>。1件ずつが調査課題の材料になります。その日のまとめは、ホームの「本日の活動報告」で1日1回送ります。</p>
   ${introSeen() ? '' : introHtml()}
   <section class="card" id="recCard" aria-label="記録する"></section>
+  ${expenseEntry()}
   ${surveyListHtml(S.surveys)}
   ${recordsHistory()}`;
 }
@@ -1323,7 +1329,7 @@ function learnTabHtml() {
 }
 
 function navHtml() {
-  const badge = { home: !todayReport() || openAssigns().some((a) => !a.seen_at || (asDays(a) < 0 && !(a.rec_count > 0))), tasks: S.tasks.some((t) => t.is_current && t.status === '差し戻し'), plan: S.trips.some((t) => t.status === '差し戻し'), learn: S.subs.some((s) => s.status === '差し戻し') };
+  const badge = { home: !todayReport() || expenseAlert() || openAssigns().some((a) => !a.seen_at || (asDays(a) < 0 && !(a.rec_count > 0))), tasks: S.tasks.some((t) => t.is_current && t.status === '差し戻し'), plan: S.trips.some((t) => t.status === '差し戻し'), learn: S.subs.some((s) => s.status === '差し戻し') };
   return `<nav class="tabbar" aria-label="画面の切り替え">${TABS.map(([k, label, ic]) => k === 'record'
     ? `<button type="button" class="tab fab${S.tab === k ? ' on' : ''}" data-tab="${k}" aria-current="${S.tab === k ? 'page' : 'false'}"><span class="fab-in">${icon(ic)}</span><span class="tab-l">${label}</span></button>`
     : `<button type="button" class="tab${S.tab === k ? ' on' : ''}" data-tab="${k}" aria-current="${S.tab === k ? 'page' : 'false'}">${icon(ic)}<span class="tab-l">${label}</span>${badge[k] ? '<i class="badge" aria-label="お知らせあり"></i>' : ''}</button>`).join('')}</nav>`;
@@ -1334,7 +1340,7 @@ function viewHome() {
   if (!S.tab) S.tab = 'home';
   const name = S.me.nickname || S.me.display_name || S.me.login_no;
   const tripCard = '<section class="card trip" id="tripCard" aria-label="出張申請書" hidden></section>';
-  const body = { home: homeHtml, tasks: tasksTabHtml, record: recordTabHtml, plan: planTabHtml, learn: learnTabHtml, me: meTabHtml }[S.tab] || homeHtml;
+  const body = { home: homeHtml, tasks: tasksTabHtml, record: recordTabHtml, plan: planTabHtml, learn: learnTabHtml, me: meTabHtml, exp: expenseHtml }[S.tab] || homeHtml;
   $('#main').innerHTML = `
   ${S.tab === 'home' ? `<header class="hello"><div><p class="hi">${esc(greet())}、${esc(name)}さん</p><p class="date">${esc(new Intl.DateTimeFormat('ja-JP', { timeZone: S.me.timezone || 'Asia/Bangkok', month: 'long', day: 'numeric', weekday: 'short' }).format(new Date()))}</p></div><span class="avatar" aria-hidden="true">${esc(name.slice(-1))}</span></header>` : ''}
   ${tripCard}
@@ -1349,7 +1355,9 @@ function viewHome() {
   if ($('#draftNote')) loadDraft(draftKey()).then((d) => { const el = $('#draftNote'); if (!el || !d || !draftHasContent(d)) return; el.innerHTML = `<section class="card draftnote" role="status"><p><b>送っていない記録の下書きがあります</b>（${esc(new Intl.DateTimeFormat('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(d.saved_at || Date.now())))}）</p><button type="button" class="btn sm primary" data-go="record">開いて送る</button></section>`; });
   if (!S.mainWired) {
     S.mainWired = true;
+    for (const ev of ['change', 'submit']) $('#main').addEventListener(ev, (e) => { if (S.tab === 'exp') onExpense(e); });
     $('#main').addEventListener('click', async (e) => {
+      if (S.tab === 'exp' && e.target.closest('[data-ex],[data-exk]')) { onExpense(e); return; }
       const f = e.target.closest('[data-form="trip"]'); const r = e.target.closest('[data-retrip]'); const g = e.target.closest('[data-go]');
       if (f) { openTrip({}, null, false); renderTrip(); $('#tripCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
       if (r) { const t = S.trips.find((x) => x.id === r.dataset.retrip); openTrip({ ...t }, t.id, false); renderTrip(); $('#tripCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
@@ -1464,7 +1472,7 @@ async function route(quiet = false) {
   const u = S.user;
   if (!u) { viewLogin(); return; }
   if (u.user_metadata?.must_change_password) { viewSetPassword(); return; }
-  try { await within(api.load(), 30000); S.offline = false; await openBox(); rememberMe(); if (!S.tab) S.tab = hashTab(); viewHome(); toReport(); refreshPush(); keepShell(); flushBox(); }
+  try { await within(api.load(), 30000); S.offline = false; await openBox(); rememberMe(); if (!S.tab) S.tab = hashTab(); viewHome(); toReport(); refreshPush(); keepShell(); flushBox(); flushExpenses(); }
   catch (err) { if (!err.stopped) { viewRetry(err, quiet); return; } await api.signOut(); S.user = null; viewLogin(say(err.message)); }   // ログアウトさせるのは、使えないアカウントのときだけ
 }
 
@@ -1516,7 +1524,7 @@ async function boot(quiet = false) {
 
 if (DEMO) { const b = document.createElement('p'); b.className = 'demobar'; b.textContent = 'デモ版：見本のデータだけで動きます。本番のデータには触れません（ログイン番号 2400001・パスワードは何でも可）。'; document.querySelector('.bar').after(b); }
 $('#acct').addEventListener('click', () => { if (!S.me || S.retry) return; S.tab = 'me'; S.act = null; viewHome(); window.scrollTo(0, 0); });
-$('#logout').addEventListener('click', async () => { S.act = null; S.refl = null; S.rep.cap?.cancel(); S.rc.cap?.cancel(); clearMe(); resetRep(); resetRecord(); const left = S.box.length; S.box = []; S.boxLost = false; await pushOffOnLogout(); await api.signOut(); S.user = null; viewLogin(); if (left) toast('まだ届いていない報告が、このスマホに残っています。同じ番号でログインすると送れます。'); });
+$('#logout').addEventListener('click', async () => { S.act = null; S.refl = null; resetExpenses(); S.rep.cap?.cancel(); S.rc.cap?.cancel(); clearMe(); resetRep(); resetRecord(); const left = S.box.length; S.box = []; S.boxLost = false; await pushOffOnLogout(); await api.signOut(); S.user = null; viewLogin(); if (left) toast('まだ届いていない報告が、このスマホに残っています。同じ番号でログインすると送れます。'); });
 
 (async () => {
   if (!DEMO) {
@@ -1525,7 +1533,7 @@ $('#logout').addEventListener('click', async () => { S.act = null; S.refl = null
     S.sb = createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { storageKey: 'crossborder-student-auth', persistSession: true, detectSessionInUrl: false } });
   }
   // 電波が戻ったら：開けていなければ読み直し、開けていれば残っている報告を送る。「戻った」の合図が来ない端末もあるので、ときどき自分でも試す
-  const again = () => { if (document.hidden) return; if (S.retry) { if (['idle', 'text', 'review'].includes(S.rep.mode) && document.activeElement?.id !== 'repText') boot(true); } else flushBox(); };
+  const again = () => { if (document.hidden) return; if (S.retry) { if (['idle', 'text', 'review'].includes(S.rep.mode) && document.activeElement?.id !== 'repText') boot(true); } else { flushBox(); flushExpenses(); } };
   window.addEventListener('online', again); document.addEventListener('visibilitychange', again); setInterval(() => { if (navigator.onLine && (S.retry || S.box.some((x) => !x.hold))) again(); }, 45000);
   await boot();
   // 電波が戻ったら、送っていない下書きがあることを知らせる

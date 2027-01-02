@@ -1,7 +1,8 @@
-// 補助金をさがす（v47）：国内自治体案件の「補助金をさがす」。Jグランツの公開データと、AI のネット検索で見つけたものを1つの一覧にする
+// 補助金を探す（v47）：国内自治体案件の「補助金を探す」。Jグランツの公開データと、AI のネット検索で見つけたものを1つの一覧にする
 // 決まり：出典を書く・申請の前に公式で確かめる。AI が見つけたものは「確かめる前」と分かるように出す。選ぶのは人
 // 計算と組み立ての試験：supabase/checks/subsidies_ui_check.mjs
 import { esc } from './worldmap.js';
+import { calUrl } from './cal_link.js';
 
 export const THEMES = ['海外の展示会に出る', '海外で売る・輸出する', '越境EC', '商品をつくる・直す', '何社かで共同で取り組む'];
 const TOPICS = [['海外・輸出', /海外|輸出|外国|国際|グローバル|越境/], ['展示会', /展示会|見本市|商談/], ['越境EC', /越境|ＥＣ|EC|ネット通販/], ['商品・ブランドづくり', /ブランド|商品開発|新商品|新製品|開発/]];
@@ -54,6 +55,8 @@ const proofLine = (x) => { const p = x.proof || {}; if (x.source !== 'AI検索')
 const wd = (s) => '日月火水木金土'[new Date(`${s}T00:00:00Z`).getUTCDay()];
 const hasSheet = (x) => !!x.sheet && Object.keys(x.sheet).some((k) => k !== 'dropped');
 const link = (x, cls = 'btn') => (/^https?:\/\//.test(x.url || '') ? `<a class="${cls}" href="${esc(x.url)}" target="_blank" rel="noopener">${x.source === 'AI検索' ? '元のページを見る' : '公式の案内を見る'}</a>` : '');
+// 締切を自分のカレンダーに入れる（No.70）。公式の締切があるものだけ（AI が見つけた締切は、確かめるまで入れない）
+const calLink = (x, today) => { const u = x.end_on && x.end_on >= today && ['open', 'soon', 'yet'].includes(phase(x, today)) ? calUrl({ title: `【締切】${x.title}`, day: x.end_on, lines: [x.org, x.url, '時刻と申請のしかたは、公式の案内で確かめる'] }) : ''; return u ? `<a class="btn ghost" href="${esc(u)}" target="_blank" rel="noopener">締切をカレンダーに入れる</a>` : ''; };
 /** カード：いちばん上に締切と地域、まん中に大きな金額、下に3つの箱（締切・補助率・受付の方法か対象） */
 export function card(x, today, { canMark = true, canAsk = true, busy = false, fresh = false } = {}) {
   const p = phase(x, today), h = x.sheet || {}; const rate = known(x.rate) || known(h.tiers?.[0]?.rate); const who = known(x.employees), moved = movedTo(x); const left = p === 'old' ? (moved ? '別の制度に変わった' : '1年以上前に終わった') : p === 'closed' ? nextHead(x, today) : p === 'yet' ? '受付はこれから' : p === 'unknown' ? '締切は公式で確かめる' : dayNo(x.end_on) === dayNo(today) ? '今日が締切' : `締切まで あと${dayNo(x.end_on) - dayNo(today)}日`;
@@ -61,10 +64,10 @@ export function card(x, today, { canMark = true, canAsk = true, busy = false, fr
   const max = x.max_yen ? `最大<em>${yen(x.max_yen)}</em>` : x.proof?.ai_max ? `<small>AI の情報では 最大${yen(+x.proof.ai_max)}（公式で確かめる）</small>` : '<small>上限は公式で確かめる</small>';
   const third = h.how ? ['受付の方法', h.how] : ['対象', who || h.who || '要確認'];
   return `<li class="sbc${x.state === '候補' ? ' pk' : ''}" data-sb="${esc(x.id)}"><p class="sbh${p === 'soon' ? ' al' : p === 'old' ? ' of' : p === 'closed' ? ' nx' : ''}"><b>${left}</b><span>${esc(area(x))}</span></p>
-    <div class="sbb"><h4>${esc(x.title)}</h4>${moved ? `<p class="sbo">いまは「${esc(moved)}」に変わっている。この内容では申し込めない。<a href="${esc(seek(x))}" target="_blank" rel="noopener">新しい制度をさがす</a></p>` : ""}${h.catch || x.purpose ? `<p class="sbs">${em(h.catch || x.purpose)}</p>` : ''}<p class="sbm">${max}</p>
+    <div class="sbb"><h4>${esc(x.title)}</h4>${moved ? `<p class="sbo">いまは「${esc(moved)}」に変わっている。この内容では申し込めない。<a href="${esc(seek(x))}" target="_blank" rel="noopener">新しい制度を探す</a></p>` : ""}${h.catch || x.purpose ? `<p class="sbs">${em(h.catch || x.purpose)}</p>` : ''}<p class="sbm">${max}</p>
     <dl class="sb3"><div><dt>${viewOf(p) === 'next' ? '前回の受付' : '受付の締切'}</dt><dd>${end}</dd></div><div><dt>補助率</dt><dd>${em(rate || '要確認')}</dd></div><div><dt>${third[0]}</dt><dd>${em(third[1])}</dd></div></dl>
     <p class="sbs">${x.state === '候補' ? '<span class="tag fit3">候補</span> ' : ''}${fresh ? '<span class="tag">今回見つけた</span> ' : ''}<span class="tag">${x.source === 'AI検索' ? 'AI が見つけた・要確認' : 'Jグランツ'}</span> ${esc(x.org)}</p>${proofLine(x)}
-    <div class="row">${hasSheet(x) ? '<button type="button" class="btn primary" data-sbopen>1枚で見る</button>' : canAsk && p !== 'old' ? `<button type="button" class="btn" data-sbsheet${busy ? ' disabled' : ''}>${busy ? 'まとめている…' : 'AI で1枚にまとめる'}</button>` : ''}${link(x)}
+    <div class="row">${hasSheet(x) ? '<button type="button" class="btn primary" data-sbopen>1枚で見る</button>' : canAsk && p !== 'old' ? `<button type="button" class="btn" data-sbsheet${busy ? ' disabled' : ''}>${busy ? 'まとめている…' : 'AI で1枚にまとめる'}</button>` : ''}${link(x)}${calLink(x, today)}
     ${canMark ? (x.state === '未確認' ? '<button type="button" class="btn ghost" data-sbs="候補">候補にする</button><button type="button" class="btn ghost" data-sbs="対象外">対象外</button>' : `<button type="button" class="btn ghost" data-sbs="未確認">${x.state === '候補' ? '候補から外す' : '一覧にもどす'}</button>`) : ''}</div></div></li>`;
 }
 /** 1枚のまとめ：国の予算資料と同じ並び（左＝目的・概要、右＝しくみ・上限と補助率・期間）。画面と A4 横の紙で同じもの */
@@ -124,12 +127,12 @@ const HINT = { ask: '締切がページから読めなかったもの。元の�
 export function groups(list, view, today) { if (view !== 'next') return [['', list]]; const m = new Map(); for (const x of list) { const n = nextTime(x, today); const k = phase(x, today) === 'old' ? '古い制度（いまは申し込めない）' : manyTimes(x) ? '年に何回かある制度' : n ? `${ymJa(n.ym)}ごろ` : '次の時期が分からないもの'; m.set(k, [...(m.get(k) || []), x]); } return [...m]; }
 function paint() {
   const el = root(); if (!el || !B.rows) return; const t = jstToday(), inn = B.ctx.internal();
-  if (B.none) { el.innerHTML = '<h2>補助金をさがす</h2><p class="note">まだ使えない。管理者が supabase/v47_subsidies.sql を流すと使える。</p>'; return; }
+  if (B.none) { el.innerHTML = '<h2>補助金を探す</h2><p class="note">まだ使えない。管理者が supabase/v47_subsidies.sql を流すと使える。</p>'; return; }
   const by = (view) => pick(B.rows, { ...B, view, today: t }); const live = by('open'), num = { ask: by('ask').length, next: by('next').length, pick: by('pick').length }; const l0 = by(B.view); const list = B.fresh?.size && B.view !== 'next' ? [...l0.filter((x) => B.fresh.has(x.id)), ...l0.filter((x) => !B.fresh.has(x.id))] : l0;
   const near = live.filter((x) => phase(x, t) === 'soon').length, left = aiLeft(B.runs, t); const last = B.runs.filter((r) => r.kind === 'sync').map((r) => r.created_at).sort().pop();
   const chip = (k, v, l) => `<button type="button" class="chip" data-sbf="${k}" data-v="${esc(v)}" aria-pressed="${B[k] === v}">${esc(l)}</button>`;
-  el.innerHTML = `<h2>補助金をさがす：いま申し込めるもの ${live.length}件</h2><p class="note">参加企業や自社が、海外の仕事に使える補助金・助成金。国のデータを1日1回読み、足りない分は AI がネットで探す。${near ? `<b class="al">締切まで14日以内が ${near}件。</b>` : ''}</p>
-    <div class="sbfil two"><label class="f">地域<select id="sbPref"><option value="">全国すべて</option>${PREFS.map((p) => `<option${B.pref === p ? ' selected' : ''}>${p}</option>`).join('')}</select></label><label class="f">言葉でさがす<input id="sbQ" type="search" value="${esc(B.q)}" placeholder="例：展示会、七尾、小規模"></label></div>
+  el.innerHTML = `<h2>補助金を探す：いま申し込めるもの ${live.length}件</h2><p class="note">参加企業や自社が、海外の仕事に使える補助金・助成金。国のデータを1日1回読み、足りない分は AI がネットで探す。${near ? `<b class="al">締切まで14日以内が ${near}件。</b>` : ''}</p>
+    <div class="sbfil two"><label class="f">地域<select id="sbPref"><option value="">全国すべて</option>${PREFS.map((p) => `<option${B.pref === p ? ' selected' : ''}>${p}</option>`).join('')}</select></label><label class="f">言葉で検索<input id="sbQ" type="search" value="${esc(B.q)}" placeholder="例：展示会、七尾、小規模"></label></div>
     <div class="chips">${chip('topic', '', 'すべての目的')}${TOPICS.map(([n]) => chip('topic', n, n)).join('')}</div>
     ${inn ? `<div class="sbai"><h3>AI でネットを探す</h3><p class="note">市や町、商工会など、国のデータに無いものを探す。1〜2分かかる。今月はあと${left}回。</p><div class="sbfil"><label class="f">目的<select id="sbTheme">${THEMES.map((x) => `<option${B.theme === x ? ' selected' : ''}>${x}</option>`).join('')}</select></label>${B.pref ? `<label class="f">市町村（無くてもよい）<input id="sbCity" maxlength="20" value="${esc(B.city)}" placeholder="例：七尾市"></label>` : ''}<button type="button" class="btn primary" data-sbai${B.busy || !left ? ' disabled' : ''}>${B.busy === 'ai' ? '探している…（1〜2分）' : `${B.pref || '全国'}の補助金を AI で探す`}</button></div></div>` : ''}
     ${B.msg ? `<p class="csnote" role="status">${esc(B.msg)}</p>` : ''}

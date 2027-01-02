@@ -6,6 +6,7 @@ import { GROUPS } from './business.js';
 import { parse as parseCand } from './cand_rules.js';
 import { isNetErr, NET_MSG } from './net.js';
 import { start as startPhone } from './phone.js';
+import { calUrl } from './cal_link.js';
 startPhone();
 
 const $ = (s) => document.querySelector(s);
@@ -155,10 +156,12 @@ function ownerField(c) {
   if (!S.members.length) return `<input data-f="owner" maxlength="40" value="${esc(v)}" placeholder="担当者名">`;
   return `<select data-f="owner"><option value="">（未定）</option>${S.members.map((m) => `<option value="${esc(m.name)}" data-email="${esc(m.email)}"${m.name === v ? ' selected' : ''}>${esc(m.name)}（${esc(m.org || '')}）</option>`).join('')}</select>`;
 }
+// 締切を自分のカレンダーに入れる（No.70）。開いた画面で本人が保存する。社内のメモ・担当・状況は入れない
+const calLink = (c) => { const u = c.deadline && daysLeft(c.deadline) >= 0 ? calUrl({ title: `【締切】${c.title}`, day: c.deadline, lines: [c.org, c.url, '時刻と提出のしかたは、公募のページで確かめる'] }) : ''; return u ? `<a class="chip gcal" href="${esc(u)}" target="_blank" rel="noopener">カレンダーに入れる</a>` : ''; };
 function memberBlock(c) {
   if (!S.member) return '';
   const t = S.tracking[c.id] || {};
-  const bits = [t.owner_name ? `<span>担当：${esc(t.owner_name)}</span>` : '', c.deadline ? `<b>${esc(dlText(c.deadline))}</b>` : '', t.memo ? '<span>メモあり</span>' : ''].filter(Boolean);
+  const bits = [t.owner_name ? `<span>担当：${esc(t.owner_name)}</span>` : '', c.deadline ? `<b>${esc(dlText(c.deadline))}</b>${calLink(c)}` : '', t.memo ? '<span>メモあり</span>' : ''].filter(Boolean);
   if (!S.internal) return bits.length ? `<div class="track">${bits.join('')}</div>` : '';   // partner は担当・締切だけ（メモと編集は SBC だけ）
   return `${bits.length ? `<div class="track">${bits.join('')}</div>` : ''}
   <details class="edit" data-id="${esc(c.id)}"><summary>担当・締切・メモ・公募ページ</summary>
@@ -207,7 +210,7 @@ function soon() {
   $('#soonBox').hidden = !S.member;
   if (!S.member) return;
   const v = all().filter((c) => ['検討中', '応募予定'].includes(stOf(c)) && c.deadline && daysLeft(c.deadline) >= 0 && daysLeft(c.deadline) <= 30).sort((a, b) => daysLeft(a.deadline) - daysLeft(b.deadline));
-  $('#soon').innerHTML = v.length ? v.map((c) => `<div class="soonrow"><span><b>${esc(c.title)}</b><br><span class="note">${esc(pname(c.pref))}｜${esc(stOf(c))}｜担当：${esc(S.tracking[c.id]?.owner_name || '未定')}</span></span><span class="d">${esc(dlText(c.deadline))}</span></div>`).join('')
+  $('#soon').innerHTML = v.length ? v.map((c) => `<div class="soonrow"><span><b>${esc(c.title)}</b><br><span class="note">${esc(pname(c.pref))}｜${esc(stOf(c))}｜担当：${esc(S.tracking[c.id]?.owner_name || '未定')}</span></span><span class="d">${esc(dlText(c.deadline))} ${calLink(c)}</span></div>`).join('')
     : '<div class="empty">締切が30日以内の検討中・応募予定の案件はない。案件の「担当・締切・メモ」で締切日を入れると、ここと通知メールに出る。</div>';
 }
 function chips() {
@@ -244,7 +247,7 @@ function mapView() {
   if (S.mv === 'sub' && S.member) import('./subsidies.js').then((m) => m.show(ctxOf())).catch((err) => state('補助金の画面を読み込めなかった：' + (err.message || '')));
 }
 function pick(c) { S.sel = c; render(); }
-function ctxOf() { return { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo', internal: () => !!S.internal, refreshBadge, badge: () => S.badge, go: (t) => setTab(t), can: canOpen, caseRows, soonCases, inboxNew: nInbox }; }
+function ctxOf() { return { sb: S.sb, demo: S.demo, members: () => S.members, email: () => S.user?.email || 'demo', internal: () => !!S.internal, refreshBadge, badge: () => S.badge, go: (t) => setTab(t), can: canOpen, caseRows, soonCases, inboxNew: nInbox, openMe }; }
 // ホーム：締切が30日以内の、検討中・応募予定の自治体案件（国内自治体案件の「締切が近い案件」と同じ決まり）
 function soonCases() {
   return all().filter((c) => ['検討中', '応募予定'].includes(stOf(c)) && c.deadline && daysLeft(c.deadline) >= 0 && daysLeft(c.deadline) <= 30)
@@ -295,13 +298,13 @@ function goGroup(g) {
 const canOpen = (t) => (S.internal ? ['home', 'projects', 'intel', 'price', 'map', 'subs', 'inbox', 'fairs', 'importers', 'companies', 'ec', 'students', 'members'] : ['home', 'projects', 'intel', 'price', 'map', 'subs', 'fairs', 'importers', 'companies']).includes(t);
 function openFind(q = '') {
   if (!S.member || document.querySelector('dialog[open]')) return;
-  import('./find.js').then((m) => m.open(ctxOf(), q)).catch((err) => state('「さがす」を開けなかった：' + (err.message || '')));
+  import('./find.js').then((m) => m.open(ctxOf(), q)).catch((err) => state('検索を開けなかった：' + (err.message || '')));
 }
 function setTab(t) {
   if (!S.member) { showGate(); return; }
   const prev = S.tab;
   S.tab = canOpen(t) ? t : 'home';
-  $('#mapH1').textContent = S.tab === 'subs' ? '補助金をさがす' : '自治体の仕事';
+  $('#mapH1').textContent = S.tab === 'subs' ? '補助金を探す' : '自治体の仕事';
   if (S.tab === 'subs') S.mv = 'sub'; else if (S.tab === 'map' && S.mv === 'sub') S.mv = 'map';   // 補助金は、自治体案件と同じ画面の中の1つの表示
   lastIn[groupOf(S.tab)] = S.tab;
   $('#viewGate').hidden = true;
@@ -411,23 +414,25 @@ function form() {
 }
 
 /* ---------- ログイン ---------- */
-// メールアドレス＋パスワード。はじめての人は自分で登録 → 運営（admin）が「メンバー」のタブで承認・停止する（v28）
+// メールアドレス＋パスワード。新しい人は自分で登録 → 運営（admin）が「メンバー」のタブで承認・停止する（v28）
 let lMode = 'in';
 function authUi() {
   $('#who').textContent = S.demo ? 'デモ' : S.user ? `${S.user.email}${S.member ? '' : '（承認待ち）'}` : '';
-  $('#bLogin').hidden = S.demo;
+  $('#bLogin').hidden = S.demo; $('#bMe').hidden = !S.member;
   $('#bLogin').textContent = S.user ? 'ログアウト' : 'ログイン';
 }
 function setLoginMode(m) {
   lMode = m; const up = m === 'up';
   document.querySelectorAll('[data-lmode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lmode === m)));
-  $('#lTitle').textContent = up ? 'はじめての人（新規登録）' : 'ログイン';
+  $('#lTitle').textContent = up ? '新規登録' : 'ログイン';
   $('#lLead').textContent = up ? 'メールアドレスとパスワードを決めて登録する。確認のメールは届きません。' : '登録したメールアドレスとパスワードでログインする。';
   $('#lUp').hidden = !up; $('#lName').required = up; $('#lPassHint').hidden = !up;
   $('#lPass').autocomplete = up ? 'new-password' : 'current-password';
   $('#lSend').textContent = up ? '登録する' : 'ログイン';
   $('#lMsg').textContent = '';
 }
+const openMe = async () => (await import('./mfa.js')).openMine(ctxOf(), { password: S.demo ? null : openPassword, changed: (lock) => { if (lock) refreshPrivate().catch((err) => state(err.message)); else if (S.internal) import('./members_admin.js').then((m) => m.refresh?.(ctxOf())).catch(() => {}); } });
+$('#bMe').addEventListener('click', () => openMe().catch((err) => state(err.message)));
 function openLogin(m) { if (S.demo) return; setLoginMode(m); $('#dLogin').showModal(); }
 document.querySelectorAll('[data-lmode]').forEach((b) => b.addEventListener('click', () => setLoginMode(b.dataset.lmode)));
 $('#bLogin').addEventListener('click', async () => {
@@ -503,7 +508,10 @@ async function showGate() {
   const box = $('#gateReq'); box.hidden = true; box.innerHTML = '';
   $('#gateSignup').hidden = !!S.user;
   $('#gateLogin').textContent = S.user ? '別のアドレスでログインし直す' : 'ログインする';
-  if (!S.user) { $('#gateMsg').textContent = '社内ツールのため、運営が承認したメンバーだけが使える。はじめての人は新規登録してほしい。'; return; }
+  if (!S.user) { $('#gateMsg').textContent = '社内ツールのため、運営が承認したメンバーだけが使える。初めて利用する人は、新規登録をしてください。'; return; }
+  // 二段階認証：登録した人は6桁を入れるまで、必須の役割の人は登録するまで、データベースが何も見せない（v55）
+  $('#gateMsg').textContent = '確認中…'; let mf = null, mm = null; try { mm = await import('./mfa.js'); mf = await mm.mine(ctxOf()); } catch (err) { $('#gateMsg').textContent = `${isNetErr(err) ? NET_MSG : 'ログインの状態を確認できなかった。'} ページを開き直してください。`; return; }
+  if (mm.paintGate(ctxOf(), mf, { msg: $('#gateMsg'), box, done: () => refreshPrivate() })) { $('#who').textContent = S.user.email; return; }
   let req = null;
   try { const { data } = await S.sb.from('member_requests').select('status,name,created_at').eq('user_id', S.user.id).maybeSingle(); req = data; } catch { /* 表がまだ無いときは申し込みなしとして扱う */ }
   if (req?.status === '停止') { $('#gateMsg').textContent = `${S.user.email} は利用が停止されている。心当たりがなければ運営（中村）に連絡してほしい。`; return; }

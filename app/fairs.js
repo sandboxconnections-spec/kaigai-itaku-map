@@ -165,7 +165,7 @@ function applyCards(list) {
 }
 
 function summary(list) {
-  if (F.only) { $('#fSum').innerHTML = `「さがす」で選んだ展示会だけを出している。<button type="button" class="btn sm" data-fonly>全部の展示会に戻す</button>`; return; }
+  if (F.only) { $('#fSum').innerHTML = `検索で選んだ展示会だけを出している。<button type="button" class="btn sm" data-fonly>全部の展示会に戻す</button>`; return; }
   const w = wanted(); const open = list.filter((x) => x.f.status === '受付中').length;
   if (!w.any) { $('#fSum').innerHTML = `ジェトロの展示会・商談会と出展支援の見本市、計<b>${F.data.fairs.length}件</b>。この条件では<b>${list.length}件</b>（うち受付中${open}件）。業態か商品を入れると、合う順に並べ替える。`; return; }
   const top = list.find((x) => x.fut) || list[0];

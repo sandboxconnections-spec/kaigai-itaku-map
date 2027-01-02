@@ -1,7 +1,7 @@
 // 聞き取りの前に相手へ伝えること・了解の記録（受付表 No.62・No.173）。社内ツールと学生アプリの両方から読む
 // 伝えること：だれが・何のため・何を集めるか・だれが見るか・どこに・いつまで・相手ができること。名前と連絡先は聞かない
 // 記録するのは「録音してよいか」だけ（research_records.consent の recording。v33 の列のまま。鍵があれば、説明して了解をもらった印）
-// survey：聞き取り票（録音しない）のときの「見る人」「保管」の文。現地の言葉は決まった文を持つ（AI にその場で訳させない）。要確認：現地の人に一度見てもらう
+// survey：聞き取り票（録音しない）のときの「見る人」「保管」の文。現地の言葉は決まった文を持つ（AI にその場で訳させない）。要確認：読める人に一度見てもらう。呼び方（2027-01-02 岡本さん）：ベトナム語の相手は anh/chị。タイ語は、男女で変わる「わたし」を使わず「質問する人は」と書く（学生の性別を聞かない・持たない）
 import { LANGS } from './survey_core.js';
 
 // 録音を残す期間（月）。相手に見せる文と、社内ツールの「消す期限」の両方がここを使う。変えるときは、下の文も一緒に直す
@@ -31,7 +31,7 @@ export const SAY = {
     thanks: 'Thank you. Please hand the phone back to the student.', bye: 'We understand. Thank you. Please hand the phone back to the student.', start: 'By pressing “Start”, you agree to the above.',
   },
   th: {
-    title: 'ขออนุญาตสอบถามข้อมูล', hello: 'ฉันเป็นนักศึกษามหาวิทยาลัยจากญี่ปุ่น กำลังช่วยทำแบบสำรวจของบริษัท SandBox Connections ในประเทศญี่ปุ่น',
+    title: 'ขออนุญาตสอบถามข้อมูล', hello: 'ผู้สอบถามเป็นนักศึกษามหาวิทยาลัยจากญี่ปุ่นที่กำลังช่วยทำแบบสำรวจของบริษัท SandBox Connections ในประเทศญี่ปุ่น',
     points: [['วัตถุประสงค์', 'เพื่อศึกษาว่าจะนำสินค้าและบริการของญี่ปุ่นมาสู่ผู้คนในประเทศนี้อย่างไรให้เหมาะสม'],
       ['ข้อมูลที่เก็บ', 'คำตอบของคุณ และข้อมูลทั่วไป เช่น ช่วงอายุและอาชีพ เราไม่ถามชื่อหรือหมายเลขโทรศัพท์'],
       ['ผู้ที่เห็นข้อมูล', 'เจ้าหน้าที่ผู้ทำการสำรวจ และบริษัทญี่ปุ่นที่มอบหมายการสำรวจนี้ เฉพาะเจ้าหน้าที่ผู้ทำการสำรวจเท่านั้นที่ฟังเสียงบันทึก'],
@@ -42,15 +42,15 @@ export const SAY = {
     thanks: 'ขอบคุณ กรุณาคืนโทรศัพท์ให้นักศึกษา', bye: 'รับทราบ ขอบคุณ กรุณาคืนโทรศัพท์ให้นักศึกษา', start: 'เมื่อกด “เริ่ม” ถือว่าคุณยินยอมตามข้อความข้างต้น',
   },
   vi: {
-    title: 'Xin phép được hỏi bạn một vài câu', hello: 'Tôi là sinh viên đại học từ Nhật Bản, đang hỗ trợ khảo sát của công ty SandBox Connections tại Nhật Bản.',
+    title: 'Xin phép được hỏi anh/chị một vài câu', hello: 'Tôi là sinh viên đại học từ Nhật Bản, đang hỗ trợ khảo sát của công ty SandBox Connections tại Nhật Bản.',
     points: [['Mục đích', 'Tìm hiểu cách đưa sản phẩm và dịch vụ của Nhật Bản đến với người dân ở đất nước này sao cho phù hợp.'],
-      ['Thông tin thu thập', 'Câu trả lời của bạn và thông tin chung như độ tuổi, nghề nghiệp. Chúng tôi không hỏi tên hoặc số điện thoại.'],
+      ['Thông tin thu thập', 'Câu trả lời của anh/chị và thông tin chung như độ tuổi, nghề nghiệp. Chúng tôi không hỏi tên hoặc số điện thoại.'],
       ['Ai xem thông tin', 'Nhân viên khảo sát và công ty Nhật Bản đã yêu cầu khảo sát này. Chỉ nhân viên khảo sát nghe bản ghi âm.'],
       ['Lưu trữ', 'Dữ liệu được lưu trên máy chủ tại Nhật Bản. Bản ghi âm có thể được chuyển thành văn bản bằng tính năng nhận dạng giọng nói của điện thoại. Bản ghi âm sẽ được xóa trong vòng 1 năm.'],
-      ['Quyền của bạn', 'Bạn có thể bỏ qua câu hỏi không muốn trả lời và dừng lại bất cứ lúc nào. Nếu sau này muốn xóa câu trả lời, xin hãy báo cho sinh viên này.']],
+      ['Quyền của anh/chị', 'Anh/chị có thể bỏ qua câu hỏi không muốn trả lời và dừng lại bất cứ lúc nào. Nếu sau này muốn xóa câu trả lời, xin hãy báo cho sinh viên này.']],
     survey: ['Nhân viên khảo sát và công ty Nhật Bản đã yêu cầu khảo sát này.', 'Dữ liệu được lưu trên máy chủ tại Nhật Bản.'],
     yes: 'Tôi đồng ý. Có thể ghi âm', norec: 'Tôi đồng ý, nhưng xin đừng ghi âm', no: 'Xin lỗi, tôi không tham gia',
-    thanks: 'Xin cảm ơn. Vui lòng trả điện thoại cho sinh viên.', bye: 'Chúng tôi hiểu. Xin cảm ơn. Vui lòng trả điện thoại cho sinh viên.', start: 'Khi nhấn “Bắt đầu”, bạn đồng ý với nội dung trên.',
+    thanks: 'Xin cảm ơn. Vui lòng trả điện thoại cho sinh viên.', bye: 'Chúng tôi hiểu. Xin cảm ơn. Vui lòng trả điện thoại cho sinh viên.', start: 'Khi nhấn “Bắt đầu”, anh/chị đồng ý với nội dung trên.',
   },
   hi: {
     title: 'क्या मैं आपसे कुछ सवाल पूछ सकता/सकती हूँ?', hello: 'मैं जापान के एक विश्वविद्यालय का/की छात्र/छात्रा हूँ और जापान की कंपनी SandBox Connections के सर्वेक्षण में मदद कर रहा/रही हूँ।',

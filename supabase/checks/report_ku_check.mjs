@@ -1,8 +1,9 @@
-// 報告書（新しい型・19枚）の確かめ：node supabase/checks/report_ku_check.mjs（「NG」が1つでもあれば失敗）
+// 報告書（新しい型・最大23枚）の確かめ：node supabase/checks/report_ku_check.mjs（「NG」が1つでもあれば失敗）
 // 見本のデータ（dev-data/projects_sample.json・架空）から中身を作り、pptxgenjs があれば PowerPoint も作る
 import fs from 'fs';
 import { createRequire } from 'module';
 import { buildReport, fileNameOf, isBuyIntent, PAGES, statusOf } from '../../app/report_ku.js';
+import { catsOf } from '../../app/buyer_match.js';
 import { renderReport } from '../../app/report_ku_pptx.js';
 const ok = (c, m) => console.log((c ? 'OK ' : 'NG ') + m);
 const d = JSON.parse(fs.readFileSync(new URL('../../dev-data/projects_sample.json', import.meta.url)));
@@ -47,12 +48,37 @@ ok(statusOf('下書き', []) === '下書き' && statusOf(undefined, []) === '下
 const p4 = m0.pages.find((p) => p.id === 'P4');
 ok(p4.name === '仮説と調査の方法（報告②）' && p4.methods.length === 4 && p4.methods[2].n === '12名＋聞き取り3件', 'P4 に調べ方ごとの だれに・何件・いつ（確認済みだけ）：' + p4.methods.map((m) => `${m.how} ${m.n}`).join('・'));
 ok(p5.small && /30名未満のため、傾向をみる参考値/.test(p5.src), '回答が30名未満なら「参考値」と出所に書く');
-ok(m0.appendix.analysis.length === 6 && m0.appendix.excluded.records === 1 && m0.appendix.excluded.obs === 2, 'A8 数字の出し方：6つの数字の出し方と、除いた記録（未確認の記録1件・値札2件）');
+ok(m0.appendix.analysis.length === 6 && m0.appendix.excluded.records === 2 && m0.appendix.excluded.obs === 4, 'A8 数字の出し方：6つの数字の出し方と、除いた記録（未確認の記録2件・値札4件）');
+// 足した3枚（No.152・154・155）
+const S1 = '調味料・食用油・ドレッシング・スパイス';
+const imp = [
+  { id: 'a', name: 'B社（架空）', country: 'タイ', city: 'バンコク', buyer_types: ['小売業'], interests: ['菓子類', S1], source: '見本の一覧' },
+  { id: 'b', name: 'A社（架空）', country: 'タイ', buyer_types: ['商社・卸売業'], interests: [S1], url: 'javascript:alert(1)', source: '見本の一覧' },
+  { id: 'c', name: '果物の会社（架空）', country: 'タイ', buyer_types: [], interests: ['野菜・フルーツ'], source: '見本の一覧' },
+  { id: 'd', name: 'ベトナムの会社（架空）', country: 'ベトナム', buyer_types: [], interests: [S1], source: '見本の一覧' }];
+ok(catsOf('ゆず塩こうじだれ').join() === S1 && catsOf('りんご').join() === '野菜・フルーツ' && !catsOf('金箔').length, '品目：ゆず味のたれは調味料だけ・りんごは果物・金箔は当てない');
+const e0 = buildReport({ ...base, importers: imp, plan: d.plan });
+ok(!e0.buyers.ok && e0.buyers.suggested.map((x) => x.id).join() === 'b,a', '候補：選ぶまで出ない。案は同じ国・品目が合う会社だけを、関心の高い順に');
+ok(e0.buyers.suggested[0].url === '', '候補：https でないリンクは出さない');
+const e1 = buildReport({ ...base, importers: imp, draft: { content: { buyers: [{ id: 'a', why: '試食ができる' }, { id: 'zz' }, { id: 'b' }] } } });
+ok(e1.buyers.list.map((x) => x.id).join() === 'a,b' && e1.buyers.list[0].why === '試食ができる' && /関心の1番目が「調味料など」/.test(e1.buyers.list[1].why), '候補：運営の順のまま・理由が空なら関心の順位・消えた会社は出さない');
+ok(buildReport({ ...base, importers: imp, draft: { content: { buyers: [{ id: 'c' }] } } }).buyers.list[0].why === '（選んだ理由がまだ）', '候補：品目が合わない会社は、理由がまだだと分かる');
+ok(e0.overview.counts.map((x) => x.big).join() === '2件,3店,12名,2件', '調査の概要：件数は確認済みだけ（' + e0.overview.counts.map((x) => x.big).join() + '）');
+const ng = e0.overview.cannot.join('／');
+ok(/30名未満/.test(ng) && /バンコク以外/.test(ng) && /50代・60代/.test(ng) && /試し売り/.test(ng), 'まだ分からないこと：数・街・年代・売れる数：' + ng);
+const many = { ...base, sresp: Array.from({ length: 40 }, (_, i) => ({ ...d.sresp[0], id: 'm' + i, respondent: `${20 + (i % 5) * 10}代女性` })) };
+ok(!/30名未満|答えた人がいない/.test(buildReport(many).overview.cannot.join()), '30名以上・全部の年代がそろえば、その2つは出ない');
+const sv9 = buildReport({ ...base, records: [...d.records, { id: 'z1', project_id: 'pjs1', kind: 'インタビュー', target: '消費者', status: '確認済み', quotes: '連絡は a.b@example.com まで', recorded_on: '2026-09-01' }, { id: 'z2', project_id: 'pjs1', kind: '机上調査', status: '確認済み', findings: '関税は協定で下がる https://www.example.go.jp/x?a=1）', recorded_on: '2026-09-01' }] }).evidence;
+ok(!JSON.stringify(sv9).includes('example.com') && sv9.sources.some((x) => x.host === 'example.go.jp') && sv9.noSource === 2, '証拠：連絡先の入った声は出さない・出典はサイトの名前・リンクのない資料を数える');
+ok(!/サンプル日系スーパー|サンプル百貨店/.test(JSON.stringify([sv9, e1.overview, e1.buyers])), '足した3枚に、店の名前は出ない');
+ok(buildReport({ ...base, records: [], obs: [], sresp: [], surveys: [] }).overview.ok === false, '記録がなければ、調査の概要は出ない');
 let PptxGen = null;
 for (const at of [import.meta.url, '/opt/npm-tools/node_modules/']) { try { PptxGen = createRequire(at)('pptxgenjs'); break; } catch { /* 次へ */ } }
 if (!PptxGen) console.log('-- pptxgenjs が無いので、PowerPoint の試験は飛ばした');
 else {
   const pres = renderReport(PptxGen, m2, { draftMark: true });
-  ok(pres.slides.length === 19, `PowerPoint は19枚（本編10・扉1・A1〜A8）（${pres.slides.length}）`);
+  ok(pres.slides.length === 21, `PowerPoint は21枚（本編10・概要・扉1・A1〜A9）（${pres.slides.length}）`);
+  ok(renderReport(PptxGen, e1).slides.length === 22, '取引先の候補を選ぶと22枚');
+  ok(renderReport(PptxGen, buildReport({ ...base, records: [], obs: [], sresp: [], surveys: [] })).slides.length === 19, '記録がなければ、もとの19枚');
   const out = process.env.OUT || '/tmp/report_ku_check.pptx'; await pres.writeFile({ fileName: out }); console.log('-- 書き出した：' + out);
 }

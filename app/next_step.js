@@ -14,7 +14,7 @@ export function nextSteps(f) {
   if (n <= 2) lack();
   if (n === 5 && f.dlv) add('dlv', '納品の前に、そろっているかを確かめる', '納品前の確認');
   if (n >= 2 && n <= 4 && !f.plan) add('plan', '調査計画がまだ無い', '計画を立てる');
-  if (n <= 2 && f.type === false) add('type', '調査の型を決めていない', '型を決める');
+  if (n <= 2 && f.type === false) add('type', '調査の目的を選んでいない', '目的を選ぶ');
   if (f.internal && f.dup) add('dup', `同じことを調べる課題が ${f.dup}組 重なっている`, '重なりをまとめる');
   if (f.field0) add('field0', '現地の調査（店頭・聞き取り）がまだ0件', f.internal ? '学生に頼む' : '計画を見る');
   if (f.unchecked) add('unchecked', `学生の記録 ${f.unchecked}件が確認待ち`, '確認する');
@@ -25,14 +25,14 @@ export function nextSteps(f) {
   return out;
 }
 
-// ホームの並べ方：[まとまり, 順, 押すと何をするか]。0＝まず確かめる（人の安全・期限切れ・待っている人がいる）／1＝今日すすめる／2＝時間のあるとき
-export const GROUP_NAME = ['まず確かめる', '今日すすめる', '時間のあるとき'];
+// ホームの並べ方：[まとまり, 順, 押すと何をするか]。0＝優先して確認する（人の安全・期限切れ・待っている人がいる）／1＝今日対応する／2＝時間のあるとき
+export const GROUP_NAME = ['優先して確認する', '今日対応する', '時間のあるとき'];
 const RULE = {
   gap: [0, 0, '安否を確かめる'], trip: [0, 1, '申請を見る'], aslate: [0, 2, '課題を見る'], late: [0, 3, '確認事項を見る'], mlate: [0, 3.5, '企業を見る'], road: [0, 3.7, '予定を見る'], members: [0, 4, '承認する'],
-  msoon: [1, -1, '議題を確かめる'], field0: [1, 0, '学生に頼む'], unchecked: [1, 1, '確認する'], noitem: [1, 2, '課題を付ける'], back: [1, 3, '差し戻しを見る'], unrep: [1, 4, '報告を見る'], latestu: [1, 5, '学生を見る'], dlv: [1, 6, '納品前の確認へ'], pace: [1, 7, '成果を見る'], quiet: [1, 8, '企業を見る'], low: [1, 9, '在庫を見る'],
+  msoon: [1, -1, '議題を確かめる'], mfa: [1, 9, '登録する'], field0: [1, 0, '学生に頼む'], unchecked: [1, 1, '確認する'], alert: [1, 1.5, '記録を見直す'], noitem: [1, 2, '課題を付ける'], back: [1, 3, '再提出の依頼を確認する'], unrep: [1, 4, '報告を見る'], expense: [1, 4.5, '立替を確かめる'], expdue: [1, 8.5, '支払いを見る'], latestu: [1, 5, '学生を見る'], dlv: [1, 6, '納品前の確認へ'], pace: [1, 7, '成果を見る'], quiet: [1, 8, '企業を見る'], low: [1, 9, '在庫を見る'],
   noplan: [2, 0, '企業を見る'], notype: [2, 1, '企業を見る'], nogoal: [2, 2, '目標を決める'], nofinal: [2, 2.5, '日を決める'], rgap: [2, 3, '報告書を見る'], inbox: [2, 4, '候補を見る'], eccheck: [2, 5, '出品項目を見る'], eclines: [2, 6, '商品を見る'],
 };
-/** items：{k, n, …}。まとまりごとに分けて返す。決まりに無いものは「今日すすめる」の最後（見落とさないため） */
+/** items：{k, n, …}。まとまりごとに分けて返す。決まりに無いものは「今日対応する」の最後（見落とさないため） */
 export function rankItems(items) {
   const rows = items.map((x, i) => { const [g, o, act] = RULE[x.k] || [1, 90 + i, '開く']; return { ...x, g, o, act }; }).sort((a, b) => a.g - b.g || a.o - b.o);
   return GROUP_NAME.map((name, g) => ({ name, rows: rows.filter((x) => x.g === g) })).filter((x) => x.rows.length);
@@ -40,14 +40,18 @@ export function rankItems(items) {
 /** 「A社、B社、C社」→「A社・B社 ほか1社」 */
 export const shortNames = (title) => { const a = String(title || '').split('、').filter(Boolean); return a.length ? `${a.slice(0, 2).join('・')}${a.length > 2 ? ` ほか${a.length - 2}社` : ''}` : ''; };
 
-// 担当ごとに見る（岡本さんの体制図 2026-12-31 のたたき台をもとにした案）。運営だけの切り替えで、見られる範囲（権限）は変えない
-export const ROLES = [['all', '全体'], ['stu', '学生'], ['co', '企業'], ['ec', 'EC']];
+// 担当ごとに見る（岡本さんの「担当ごとの年間の役割」v5・2026-12-31）。運営だけの切り替えで、見られる範囲（権限）は変えない
+// 学生担当は大学担当を兼ねる。2つの担当にまたがる仕事は、両方に出す
+export const ROLES = [['all', 'すべて'], ['lead', '全体統括'], ['stu', '学生'], ['co', '企業'], ['ec', 'EC']];
+export const roleName = (r) => (r === 'lead' ? '全体統括' : `${(ROLES.find(([k]) => k === r) || ROLES[0])[1]}担当`);
 const WHO = {
-  gap: 'stu co ec',   // 学生の安否は、どの担当を選んでも出す
-  unrep: 'stu', trip: 'stu', latestu: 'stu', aslate: 'stu co',
-  road: 'co', mlate: 'co', msoon: 'co', nofinal: 'co', nogoal: 'co', pace: 'co', notype: 'co', field0: 'co', unchecked: 'co', noitem: 'co', back: 'co', late: 'co', quiet: 'co', noplan: 'co', rgap: 'co', dlv: 'co',
+  gap: 'lead stu co ec',   // 学生の安否は、どの担当を選んでも出す
+  unrep: 'stu', trip: 'stu', latestu: 'stu',
+  aslate: 'stu co', field0: 'stu co', unchecked: 'stu co', alert: 'stu co', noitem: 'stu co', back: 'stu co', rgap: 'stu co', dlv: 'stu co',   // 調査の伴走・提出物の確認・まとめの確認は、学生担当と企業担当の2人で見る
+  road: 'co', mlate: 'co', msoon: 'co', nofinal: 'co', nogoal: 'co', pace: 'co', notype: 'co', late: 'co', quiet: 'co', noplan: 'co',
   low: 'ec', eccheck: 'ec', eclines: 'ec',
-  members: '', inbox: '',   // 全体だけ
+  expense: 'lead stu', expdue: 'lead',
+  members: 'lead', inbox: 'lead', mfa: 'lead stu co ec',   // 自分の登録なので、どの担当でも出す
 };
 export const knownKind = (k) => k in WHO;
 /** その担当の仕事だけにする。決まりに無いものは、どの担当にも出す（見落とさないため） */

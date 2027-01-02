@@ -642,8 +642,31 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; margin-right: 1
 .rkp { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
 .rkp input, .rkp textarea { width: 100%; box-sizing: border-box; }
 .rkh, .rkk, .rkt { gap: 6px; margin: 4px 0; flex-wrap: wrap; }
+.rkb, .rkbs { gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; align-items: center; }
+.rkb .rkbn, .rkbs > span { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.rkb .rkbw { flex: 1 1 260px; min-width: 0; }
 .rkh .rkht, .rkt .rkta, .rkk .rkkb { flex: 1 1 260px; }
 .rkk .rkki, .rkt .rktw { flex: 0 1 180px; }
+/* 結論の1枚・90日の計画（No.151・156） */
+.rkd { border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: grid; gap: 8px; }
+.rkd input:not([type=radio]) { width: 100%; box-sizing: border-box; }
+.rkdp { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.rkta0 .rkco { width: 110px; box-sizing: border-box; }
+.rkd textarea { width: 100%; box-sizing: border-box; }
+.row.rkt { display: grid; grid-template-columns: 190px minmax(0, 1fr) 160px 100px; align-items: center; } .rkt input { width: 100%; min-width: 0; box-sizing: border-box; }
+@media (max-width: 760px) { .row.rkt { grid-template-columns: minmax(0, 1fr) 100px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 8px 0; } .rkt .rktw, .rkt .rkta { grid-column: 1 / -1; } }
+.rkta0 { justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); padding: 6px 0; gap: 8px; }
+.rkta0 > span { flex: 1 1 220px; }
+/* 「要確認」の印（No.195） */
+.qal { display: block; margin-top: 4px; color: var(--ink); }
+.qal > b, .rval > b { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; background: #F5E9C4; color: #5A4300; font-weight: 700; }
+.rval { border: 1px solid #D9C27A; border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+.rval ul { margin: 6px 0 0; padding-left: 1.2em; } .rval small { display: block; color: var(--sub); }
+.qalist { margin: 0; padding-left: 1.2em; } .qalist li { margin: 8px 0; }
+/* 見込み客の登録：はじめは3つの欄だけ（No.69） */
+.pjmore { margin: 12px 0; border: 1px solid var(--line); border-radius: 8px; padding: 4px 12px; } .pjmore > summary { padding: 10px 0; cursor: pointer; font-weight: 700; } .pjmore .form { padding-bottom: 10px; }
+a.chip.gcal { text-decoration: none; display: inline-flex; align-items: center; white-space: nowrap; }
+.pjmore > summary::before { content: '＋ '; } .pjmore[open] > summary::before { content: '− '; }
 /* 営業資料（新しい型・21枚）：段取り4 */
 .s22grid .s22ph img { aspect-ratio: 4 / 3; object-fit: contain; background: #f3f4f6; }
 .s22grid .s22ph.off { opacity: .75; border-style: dashed; }
@@ -972,7 +995,7 @@ details.nudge,.guide5{padding:6px 18px}details.nudge[open]>div{padding:4px 0 12p
 @media(min-width:641px) and (max-width:1180px){.monask{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}.monask label:first-child{grid-column:1/-1}}
 /* ホーム：担当で絞る（運営だけ） */
 .hrole{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.hrole .chip{min-width:84px;min-height:44px;font-weight:700}.hsec a.hrow{text-decoration:none;color:var(--ink)}.hrow .ha{flex:none}
-@media (max-width:640px){.hrole{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.hrole .chip{min-width:0;padding:4px 2px}}
+@media (max-width:640px){.hrole{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.hrole .chip{min-width:0;padding:4px 2px}}
 
 /* ---------- スマホ（760px以下）で使う（2026-12-31） ---------- */
 @media (max-width:760px){
@@ -1058,3 +1081,20 @@ details.nudge,.guide5{padding:6px 18px}details.nudge[open]>div{padding:4px 0 12p
  .nav .groups .gtab .gl{display:none}.nav .groups .gtab .gs{display:inline}.nav .groups .gtab{font-size:13px}}
 .hurg{font:inherit;display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline;width:100%;text-align:left;margin:0 0 20px;padding:12px 16px;border:1.5px solid var(--mag);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer;min-height:48px}.hurg b{color:var(--mag);font-size:18px}.hurg span{font-size:16px}
 .pback{border:1px solid var(--edge);border-radius:10px;padding:4px 14px;margin:6px 0 14px;background:var(--card)}.pback summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}.pbT{max-width:520px}.pbT td{text-align:right;white-space:nowrap}.pbOut th,.pbOut td{font-weight:700;border-top:2px solid var(--ink)}
+/* iPhone のブラウザは、日付・時刻の欄を指定より広く描く。企業の画面が横にずれた原因（2027-01-01 中村さんの iPhone）。欄を枠の幅に収め、窓は横に動かさない */
+input[type=date],input[type=time],input[type=month],input[type=datetime-local]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;box-sizing:border-box}
+input::-webkit-date-and-time-value{text-align:left;margin:0}
+@media(max-width:760px){dialog,dialog.wide{overflow-x:hidden;overscroll-behavior-x:none}
+ .cmslot{grid-template-columns:repeat(2,minmax(0,1fr))}.cmslot label:nth-of-type(3){grid-column:1/-1}}
+
+/* 二段階認証（v55・No.217） */
+#dMine{max-width:520px}.mfsec{border-top:1px solid var(--line);padding:12px 0 4px;margin-top:12px}.mfsec h3{margin:0 0 8px;font-size:18px}
+.mfcode .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.mfcode input,.gateReq .mfcode input{flex:0 1 180px;width:180px;min-width:0;box-sizing:border-box;font-size:22px;letter-spacing:.18em;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+.mfsteps{padding-left:1.3em;margin:8px 0}.mfsteps>li{margin:0 0 16px}.mfsteps small{display:block;color:var(--sub);margin-top:4px}
+.mfqr{display:block;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0;box-sizing:border-box;width:190px;height:190px}.mfqr.no{display:flex;align-items:center;text-align:center;color:var(--sub);font-size:15.5px}
+.mfkey{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.mfkey span{font-family:ui-monospace,Menlo,monospace;font-weight:700;overflow-wrap:anywhere;user-select:all}
+.mfalt{margin:4px 0 12px}.mfalt summary{cursor:pointer;padding:6px 0}.mfsay{background:var(--tint);border-radius:8px;padding:8px 12px}
+.mfrule{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:8px 0;background:var(--card)}.mfrule small{display:block;color:var(--sub);margin-top:2px}
+body.side .nav #bMe{order:4}
+.nav #bMe,.nav #bLogin{white-space:nowrap;flex:none}
+@media (max-width:760px){.nav #bMe .mfl{display:none}.nav #bMe,.nav #bLogin{padding-left:12px;padding-right:12px}}

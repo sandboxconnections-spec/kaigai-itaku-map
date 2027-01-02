@@ -29,6 +29,7 @@
 //      企業のホームページを、この関数が自分で読み（同じサイトの中だけ・9ページまで・robots.txt を守る。人が指定した別のサイトは、その1ページだけ）、企業概要の下書きを作る。保存は画面がする
 //      { mode: "card", image_base64, media_type }  → { company_name, contact_name, dept, title, tel, mobile, email, fax }（運営だけ。写真も結果も、この関数は残さない）
 //      { mode: "ec_read", files: [{ kind: "image"|"pdf"|"text", data|text, media_type }], product }  → { products: [{ name_ja, items, ask }], hold, model }（運営だけ。資料も結果も残さない。ecread.ts）
+//      { mode: "receipt", image_base64, media_type, country_hint }  → { is_receipt, amount, currency, date, kind, what }（学生と運営。立替のレシート・v53。写真も結果も、この関数は残さない）
 //      { mode: "ec_fill", channel: "lazada"|"shopee"|"alibaba", facts }
 //      返す：{ fields: [{ key, value, source, state: "AI"|"推測"|"空欄" }], model }。HS コードは「推測」まで。事実が無い欄は空欄
 //
@@ -122,6 +123,7 @@ const SURVEY_SYSTEM = [
 // ---------------------------------------------------------------------------
 import { AI_MONTHLY, AI_SEARCHES, aiRows, checkAsk, cleanSheet, FIND_SYSTEM, findAsk, jgText, jstDay, PICK_SCHEMA, PICK_SYSTEM, readJgDetail, readJgrants, salvageItems, searchHits, SHEET_MONTHLY, SHEET_SCHEMA, SHEET_SYSTEM, type Row } from "./subsidy.ts";
 import { checkFiles, normalizeRead, READ_SCHEMA, READ_SYSTEM } from "./ecread.ts";
+import { normalizeReceipt, RECEIPT_SCHEMA, RECEIPT_SYSTEM } from "./receipt.ts";
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -916,6 +918,16 @@ export async function handle(req: Request, env: Env = Deno.env, f: Fetch = fetch
         messages: [{ role: "user", content: [...content, { type: "text", text: `撮影した国：${hint || "不明"}。この商品の写真から項目を読み取ってください。` }] }],
       }), f);
       return json(normalizeSurvey(parseModel(data)));
+    }
+
+    if (body.mode === "receipt") {
+      const hint = typeof body.country_hint === "string" ? body.country_hint.slice(0, 40) : "", day = jstDay(new Date().toISOString())!;
+      const data = await callAnthropic(apiKey, JSON.stringify({
+        model: modelOf(env), max_tokens: 800, system: RECEIPT_SYSTEM,
+        output_config: { format: { type: "json_schema", schema: RECEIPT_SCHEMA } },
+        messages: [{ role: "user", content: [checkImage(body.image_base64, body.media_type), { type: "text", text: `撮影した国：${hint || "不明"}。今日は ${day}。このレシートから項目を読み取ってください。` }] }],
+      }), f);
+      return json(normalizeReceipt(parseModel(data), hint, day, scrub));
     }
 
     let image = body.image_base64 as string | undefined;

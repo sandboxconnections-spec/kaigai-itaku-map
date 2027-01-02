@@ -5,7 +5,7 @@ export const BIZ = [
   { k: 'survey', name: '調査', short: '調査', tabs: ['projects', 'students'], get: '売れるかどうかを現地で確かめる' },
   { k: 'fair', name: '展示会', short: '展示会', tabs: ['fairs', 'importers'], get: '現地の買い手と商談する' },
   { k: 'ec', name: 'EC', short: 'EC', tabs: ['ec'], get: '海外の売り場で売り続ける' },
-  { k: 'intel', name: 'インテリジェンス', short: '情勢', tabs: ['intel'], get: '海外の変化に備える（年間契約）' },
+  { k: 'intel', name: 'インテリジェンス', short: '情勢', tabs: ['intel'], get: '海外の変化に備える（参加企業は無料）' },
   { k: 'pub', name: '自治体・補助金', short: '公募', tabs: ['map', 'subs', 'inbox'], get: '国と自治体の仕事を受ける・補助金で企業の負担を軽くする' },
 ];
 export const GROUPS = { home: ['home'], ...Object.fromEntries(BIZ.map((b) => [b.k, b.tabs])), more: ['companies', 'price', 'members'] };
@@ -13,11 +13,11 @@ export const GROUPS = { home: ['home'], ...Object.fromEntries(BIZ.map((b) => [b.
 /** 1社の、4つの事業の進み。ok＝済み・on＝進行中・next＝次に提案できる・off＝まだ早い
  * f：stages（その会社の調査の段階）・fair（目標の展示会を決めたか）・ec（EC に載せている商品の数）・intel（契約の状態） */
 export function progress(f) {
-  const st = f.stages || []; const done = st.includes('納品完了'), run = st.some((s) => s === '契約' || /^STEP/.test(s)), late = st.some((s) => /^STEP[45]$/.test(s));
+  const st = f.stages || []; const done = st.includes('納品完了'), run = st.some((s) => s === '契約' || /^STEP/.test(s));
   const o = { survey: run ? 'on' : done ? 'ok' : 'off' };
-  o.fair = f.fair ? 'on' : done || late ? 'next' : 'off';                      // 1年目＝調査、2年目＝展示会
+  o.fair = f.fair ? 'on' : done || run ? 'next' : 'off';                       // 出展は2年目。目標の展示会は1年目の契約のときに決める（2027-01-01 社長決定）
   o.ec = f.ec > 0 ? 'on' : done ? 'next' : 'off';                              // 調査で売れる見込みが分かってから
-  o.intel = f.intel === '契約中' || f.intel === '準備中' ? 'on' : done || run ? 'next' : 'off';   // いまの決まり：調査に参加した企業に売る
+  o.intel = f.intel === '契約中' || f.intel === '準備中' ? 'on' : done || run ? 'next' : 'off';   // 参加企業は無料（2027-01-01 決定）
   return o;
 }
 export const MARK = { ok: '済み', on: '進行中', next: '提案できる', off: 'まだ' };

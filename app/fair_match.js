@@ -1,5 +1,5 @@
 // 企業に合う海外展示会（2026-12-28 日本エージェンシーとの打ち合わせから）。企業概要の商品・調査の商品・業界と、考えている国から選ぶ
-// 決まり（12/30 中村さん・岡本さん）：1年目は調査と営業資料づくりで、展示会は見に行く。出るのは2年目から。選ぶのは人。会期と出展の条件は主催者のページで確かめる
+// 決まり（12/30 中村さん・岡本さん）：目標の展示会は1年目の契約のときに決め、出展は2年目から（2027-01-01 社長決定）。選ぶのは人。会期と出展の条件は主催者のページで確かめる
 import { esc } from './worldmap.js';
 import { applyText, series } from './fair_apply.js';
 import { expand } from './fairs.js';
@@ -31,7 +31,7 @@ const day = (s) => { const [y, m, d] = String(s).split('-'); return `${y}年${+m
 export const fairDay = (f) => (!f.start ? '会期は主催者のページで確かめる' : !f.end || f.end === f.start ? day(f.start) : f.start.slice(0, 7) === f.end.slice(0, 7) ? `${day(f.start)}〜${+f.end.slice(8)}日` : `${day(f.start)}〜${+f.end.slice(5, 7)}月${+f.end.slice(8)}日`);
 const web = (f) => [f.url, f.jetro].find((u) => /^https?:\/\//.test(u || '')) || '';
 const jst = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
-const STEP = '1年目は調査と営業資料づくり。展示会は見に行く。出るのは2年目から。';
+const STEP = '目標の展示会は、1年目の契約のときに決める。調査と並行して準備し、出展は2年目から。';
 
 /** goal：null＝目標のボタンを出さない・文字＝いまの目標（同じ展示会には「目標にしている」と出す） */
 export function fairsHtml(rows, q, canCopy = true, goal = null) {

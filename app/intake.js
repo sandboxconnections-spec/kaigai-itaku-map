@@ -3,8 +3,9 @@
 // 止めるのではなく、足りないものを知らせる。始めるかどうかは人が決める。担当の人の氏名・連絡先は持たない（部署・役職だけ）
 import { esc } from './worldmap.js';
 import { hasContact } from './contacts.js';
+import { typeName } from './mkt_types.js';
 
-export const AIMS = [['売り込み型', '今ある商品を売りたい'], ['現地化型', '現地に合う形を知りたい'], ['見極め型', '行くかどうかを決めたい'], ['学生との交流', '学生・大学とつながりたい'], ['新規事業づくり', 'これから何をするかを考えたい']];
+export const AIMS = [['売り込み型', '売り先と売り方を知りたい'], ['現地化型', '形・価格の直し方を知りたい'], ['見極め型', '行くかどうかを判断したい'], ['学生との交流', '学生・大学とつながりたい'], ['新規事業づくり', 'これから何をするかを考えたい']];
 export const OTHER = ['学生との交流', '新規事業づくり'];   // 通常の海外調査とは別のメニューで受けるもの
 export const WHEN = ['進出する日', '判断する日', 'まだ'], WHAT = ['今のまま売る', '直して売る', 'サービス・技術', 'これからつくる'], HOW = ['自社で売る', '輸入業者に任せる', 'まだ'], BUDGET = ['ある', 'これから', 'ない'];
 // v46：申し込みのときに聞くこと（2026-12-28 日本エージェンシーとの打ち合わせから）。何年で進めるか・これまでの経験・展示会への関心と、各段階の目安
@@ -17,7 +18,7 @@ const ymd = (d) => (d ? `${+d.slice(0, 4)}/${+d.slice(5, 7)}/${+d.slice(8, 10)}`
 export function intakeState(x, p = {}) {
   const v = x || {}; const j = (...a) => a.filter(Boolean).join('・');
   const items = [
-    { key: 'aim', name: '目的', q: 'なぜ', must: true, ok: !!v.aim && !!(v.why || '').trim(), text: j(v.aim, v.why) },
+    { key: 'aim', name: '目的', q: 'なぜ', must: true, ok: !!v.aim && !!(v.why || '').trim(), text: j(typeName(v.aim), v.why) },
     { key: 'owner', name: '担当者', q: 'だれが', must: true, ok: v.owner_state === 'いる', text: v.owner_state === 'いる' ? j('いる', v.owner_role) : v.owner_state },
     { key: 'when', name: '時期', q: 'いつ', must: true, ok: ['進出する日', '判断する日'].includes(v.when_state) && !!v.when_on, text: v.when_on && v.when_state !== 'まだ' ? `${v.when_state} ${ymd(v.when_on)}` : v.when_state },
     { key: 'where', name: '国', q: 'どこで', must: false, ok: !!p.country, text: j(p.country, v.where_note) },
@@ -25,19 +26,19 @@ export function intakeState(x, p = {}) {
     { key: 'how', name: '進め方', q: 'どうやって', must: false, ok: ['自社で売る', '輸入業者に任せる'].includes(v.how_state), text: j(v.how_state, v.budget && `予算 ${v.budget}`) },
   ];
   const lack = items.filter((i) => i.must && !i.ok).map((i) => i.name); const advice = [];
-  if (OTHER.includes(v.aim)) advice.push(`「${v.aim}」は、通常の海外調査とは別のメニューで受ける`);
-  if (v.aim === '売り込み型' && v.when_state === 'まだ') advice.push('進出の時期がまだなら、売り込みではなく見極めから始める');
-  if (v.aim === '売り込み型' && ['直して売る', 'これからつくる'].includes(v.what_state)) advice.push('商品を直す・つくるところからなら、現地化か見極めから始める');
+  if (v.aim === '新規事業づくり') advice.push('新規事業の相談は、海外調査では受けない。売る商品が決まってから受ける'); else if (OTHER.includes(v.aim)) advice.push(`「${v.aim}」は、通常の海外調査とは別のメニューで受ける`);
+  if (v.aim === '売り込み型' && v.when_state === 'まだ') advice.push('進出の時期がまだなら、目的は「進出するかを決める」から始める');
+  if (v.aim === '売り込み型' && v.what_state === '直して売る') advice.push('商品を直すところからなら、目的は「現地に合う形を探す」にする');
   if (v.owner_state === 'まだ') advice.push('日本側で、毎月の打ち合わせに出て決められる人を1人決めてもらう');
   if (v.when_state === 'まだ' && v.aim !== '売り込み型') advice.push('「進めるかを判断する日」だけでも決めてもらう');
-  if (v.what_state === 'これからつくる' && !OTHER.includes(v.aim)) advice.push('商品をこれからつくる場合は、範囲が広くなる。通常の調査で受けられる所までを決める');
-  if (v.road?.fair === '1年目' || (v.fair_wish === '出たい' && !v.road?.fair)) advice.push('出展は2年目から。1年目は調査と営業資料づくりをして、展示会は見に行く');
+  if (v.what_state === 'これからつくる' && !OTHER.includes(v.aim)) advice.push('商品が決まっていない企業の調査は受けない。売る商品が決まってから受ける');
+  if (v.road?.fair === '1年目' || (v.fair_wish === '出たい' && !v.road?.fair)) advice.push('出展は2年目から。1年目は調査と営業資料づくりをして、契約のときに目標の展示会を決める');
   if (v.years === '1年' && ['1年目', undefined].includes(v.road?.deal) && v.exp === 'はじめて') advice.push('1年で取引まで進むのは難しい。1年目に何ができていればよいかを決める');
   if (v.what_state === 'サービス・技術') advice.push('機械や技術など、専門の知識が要るものは、受けられるかを運営で先に確かめる');
   const plan = [v.years && (v.years === 'まだ' ? '何年で進めるかはまだ' : `${v.years}の計画`), v.exp && `経験：${v.exp}`, v.fair_wish && `展示会：${v.fair_wish}`, ...ROAD.filter(([k]) => v.road?.[k]).map(([k, n]) => `${n}：${v.road[k]}`)].filter(Boolean);
   return { plan, items, lack, ready: !lack.length, done: items.filter((i) => i.ok).length, advice, empty: !x };
 }
-// 「調査の型」の5つの質問の、分かっている答え（同じことを2回聞かない）。型の画面で入れた答えがあれば、そちらが先
+// 「調査の目的」の5つの質問の、分かっている答え（同じことを2回聞かない）。編集の画面で入れた答えがあれば、そちらが先
 export function gateFrom(x) {
   if (!x) return {}; const g = {};
   if (x.owner_state) g.owner = x.owner_state === 'いる' ? 'yes' : 'no';
@@ -77,7 +78,7 @@ export function intakeSummary(x, p, canEdit = true) {
 }
 export function openIntake({ p, name, row, save, more = true }) {
   let d = document.getElementById('dIntake'); if (!d) { d = document.createElement('dialog'); d.id = 'dIntake'; d.className = 'wide'; d.setAttribute('aria-label', '企業の受け入れシート'); document.body.appendChild(d); }
-  const v = row || {}; const radio = (n, a, cur) => `<div class="itkr">${a.map((o) => { const [val, sub] = Array.isArray(o) ? o : [o]; return `<label><input type="radio" name="${n}" value="${esc(val)}"${cur === val ? ' checked' : ''}><span>${esc(val)}${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`; }).join('')}</div>`;
+  const v = row || {}; const radio = (n, a, cur) => `<div class="itkr">${a.map((o) => { const [val, sub] = Array.isArray(o) ? o : [o]; return `<label><input type="radio" name="${n}" value="${esc(val)}"${cur === val ? ' checked' : ''}><span>${esc(typeName(val))}${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`; }).join('')}</div>`;
   const inp = (n, l, max, ph) => `<label class="f" for="it_${n}">${l}</label><input id="it_${n}" name="${n}" maxlength="${max}" value="${esc(v[n] || '')}" placeholder="${esc(ph)}">`;
   const sec = (q, t, must, body) => `<fieldset class="itks"><legend>${q}<b>${t}</b>${must ? '<em>始める前に必ず</em>' : ''}</legend>${body}</fieldset>`;
   d.innerHTML = `<form method="dialog" id="itkForm"><div class="dhead"><h2>企業の受け入れシート</h2><button type="button" class="btn" data-ix aria-label="閉じる">×</button></div>

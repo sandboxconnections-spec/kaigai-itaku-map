@@ -64,7 +64,7 @@ Deno.test("実費：未請求の合計と、請求に使うCSV", () => {
 });
 
 Deno.test("売上・年額・回数の言葉・ページ数", () => {
-  assertEquals(revenue([{ status: "契約中", monthly_yen: 300000 }, { status: "準備中", monthly_yen: 100000 }, { status: "契約中", monthly_yen: 500000 }]), { count: 2, monthly: 800000, yearly: 9600000 });
+  assertEquals(revenue([{ status: "契約中", yearly_yen: 300000 }, { status: "準備中", yearly_yen: 300000 }, { status: "契約中", yearly_yen: 0, project_id: "p" }, { status: "契約中", monthly_yen: 100000 }]), { count: 3, free: 1, yearly: 1500000 });
   assertEquals(annualYen({ price_yen: 300000, unit: "月額", min_months: 12 }), 3600000);
   assertEquals(annualYen({ price_yen: null, unit: "一式" }), null);
   assertEquals(itemTimes({ every_months: 3 }), "3か月ごと（年4回）");

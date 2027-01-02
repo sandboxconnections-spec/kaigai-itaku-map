@@ -1,6 +1,6 @@
 // 企業からのお知らせ（v26・社内ツール「学生」タブ・運営だけ）
 //   参加企業（特典）：無料。参加している年度（4月〜翌3月）の中だけ
-//   年間契約：参加企業以外。1年間の掲載で30万円（税別）・同じ時期に10社まで。契約書は法務が作って締結 → 締結日を入れて「契約中」にしてから公開
+//   年間契約：参加企業以外。1年間の掲載で30万円（税別）・同じ時期に30社まで。契約書は法務が作って締結 → 締結日を入れて「契約中」にしてから公開
 //   見せる先：調査アプリ・留学アプリ（学生）。押された回数だけ数える（誰が押したかは持たない）
 import { esc } from './worldmap.js';
 import { noticeCard, NOTICE_CSS } from './notice_card.js';
@@ -12,7 +12,7 @@ const addDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 864e5)
 const yen = (v) => `${Number(v || 0).toLocaleString('ja-JP')}円`;
 const TAX = 0.1;   // 消費税（税込の目安の表示だけに使う）
 const oneYear = (from) => { const d = new Date(from + 'T00:00:00Z'); d.setUTCFullYear(d.getUTCFullYear() + 1); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
-const LIMIT = 10;
+const LIMIT = 30;   // 2027-01-01 に10社から30社へ（v54。DB の notice_contracts_check と同じ数）
 const fyRange = (fy) => [`${fy}-04-01`, `${fy + 1}-03-31`];
 const busy = (from, to, exceptId = '') => N.contracts.filter((c) => c.id !== exceptId && ['準備中', '契約中'].includes(c.status) && c.starts_on <= to && c.ends_on >= from).length;
 const N = { ctx: null, projects: [], companies: [], list: [], contracts: [], loaded: false, ready: true, msg: '' };
@@ -55,7 +55,7 @@ function html() {
   const ct = N.contracts; const used = busy(today(), oneYear(today())); const full = used >= LIMIT;   // 今日から1年のあいだに重なる契約（準備中も数える）
   const active = ct.filter((c) => c.status === '契約中'); const sum = active.reduce((t, c) => t + Number(c.amount_yen || 0), 0);
   return `<style>${NOTICE_CSS}</style><h2>企業からのお知らせ（学生アプリに出す）</h2>
-    <p class="note"><b>参加企業は特典として無料</b>（参加している年度の中だけ）。それ以外の企業は<b>年間契約（1年間の掲載・30万円・税別）</b>で、同じ時期に<b>10社まで</b>。契約書は法務が作って締結し、締結日を入れて「契約中」にしてから公開する。企業のお知らせは学生の画面で「PR」と出る。<b>自社（${OP_CO}）のお知らせは「運営」で作る</b>（契約なし・枠を使わない・学生の画面では「運営」と出る）。押された回数だけを数える（誰が押したかは持たない）。</p>
+    <p class="note"><b>参加企業は特典として無料</b>（参加している年度の中だけ）。それ以外の企業は<b>年間契約（1年間の掲載・30万円・税別）</b>で、同じ時期に<b>${LIMIT}社まで</b>。契約書は法務が作って締結し、締結日を入れて「契約中」にしてから公開する。企業のお知らせは学生の画面で「PR」と出る。<b>自社（${OP_CO}）のお知らせは「運営」で作る</b>（契約なし・枠を使わない・学生の画面では「運営」と出る）。押された回数だけを数える（誰が押したかは持たない）。</p>
     <h3>年間契約（参加企業以外）<span class="ntslot ${full ? 'full' : ''}">これから1年の枠 ${used}／${LIMIT}社${full ? '（満枠）' : `（残り${LIMIT - used}社）`}</span></h3>
     <div class="tscroll"><table class="sttable ntc"><thead><tr><th>企業</th><th>金額（税別）</th><th>開始</th><th>終了（1年）</th><th>締結日</th><th>状態</th><th>メモ（契約書・請求・入金）</th><th></th></tr></thead><tbody>
     ${[...ct, {}].map((c) => `<tr data-ncid="${esc(c.id || '')}"><td><input class="ncCo" maxlength="60" value="${esc(c.company || '')}" placeholder="企業名" aria-label="企業"></td>
