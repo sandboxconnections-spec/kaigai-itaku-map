@@ -39,6 +39,7 @@ async function gather() {
     for (const x of await p.todayItems(ctx)) out.push({ ...x, k: x.k || x.nd, go: x.tab || 'projects', where: x.tab === 'students' ? '学生' : '参加企業' });
   } catch (e) { if (isNetErr(e)) throw e; /* 参加企業の表がまだのとき */ }
   if (ctx.internal()) {
+    const world = import('./news_store.js').then((m) => m.waiting(ctx)).catch((e) => (isNetErr(e) ? Promise.reject(e) : 0)); world.catch(() => {});
     const news = import('./newsletter.js').then((m) => m.summary(ctx)).catch((e) => (isNetErr(e) ? Promise.reject(e) : null)); news.catch(() => {});
     const mf = import('./mfa.js').then((m) => m.wantNudge(ctx)).catch(() => false);
     await ctx.badge();   // 承認待ちの人数は app.js が読む
@@ -47,6 +48,7 @@ async function gather() {
     const nNew = ctx.inboxNew();
     if (nNew) out.push({ k: 'inbox', go: 'inbox', n: nNew, unit: '件', label: '新着候補（募集中・これから確かめる公募）', where: '自治体・補助金 › 新着候補' });
     if (await mf) out.push({ k: 'mfa', go: 'me', n: 1, unit: '件', label: '自分の二段階認証がまだ（1〜2分で終わる）', where: 'ログインの設定' });
+    { const k = await world; if (k) out.push({ k: 'world', go: 'world', n: k, unit: '件', label: '確認待ちの海外ニュース', where: 'インテリジェンス › 海外ニュース' }); }
     { const nw = await news; if (nw) out.push({ k: 'news', go: 'news', n: 1, unit: '号', label: nw.label, where: 'インテリジェンス › 海外まるごと新聞' }); }
     { const x = await ex;
       if (x?.wait) out.push({ k: 'expense', go: 'students', pre: 'exp', n: x.wait, unit: '件', label: '確認待ちの立替経費', where: '学生 › 立替経費' });

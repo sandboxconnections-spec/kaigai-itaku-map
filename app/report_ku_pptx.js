@@ -7,6 +7,7 @@
 // - Appendix A8「数字の出し方」：割合・中央値・平均の出し方、除いた記録の数、回答が少ないときの読み方
 import { makeKit, palette } from './pptx_kit.js';
 import { PICKS, manText, mdJ } from './report_decide.js';
+import { fit } from './news_stock.js';
 
 const W = 13.333, MX = 0.6, CW = W - 2 * MX, FONT = 'Yu Gothic';
 const RED = 'C00000';
@@ -118,6 +119,12 @@ export function renderReport(PptxGen, model, { draftMark = true, images = {} } =
       const hs = p.hypotheses.length ? p.hypotheses : [{ text: '（仮説3案は「文を直す」で入れる）' }];
       hs.forEach((h, i) => card(s, { x: 8.6, y: y + 0.36 + i * 1.12, w: CW - 8.0, h: 1.0, top: h.chosen ? C.hi : C.line, title: `仮説${'ABC'[i]}${h.chosen ? '（選んだ仮説）' : ''}`, titleColor: h.chosen ? C.hi : C.sub, titleSize: 11.5, body: h.text, size: 11 }));
     }
+  }
+  // 最近の動き（v57）：運営が選んだ海外ニュースだけ。企業への影響は当社の見立てとして分ける
+  if (model.news?.ok) {
+    const m = model.news; const s = head({ name: '最近の動き（報告①）', conclusion: m.conclusion, points: [] }, { src: `（出所）${m.rows.map((r, i) => `${i + 1}：${r.src}`).join('　')}　（注）「貴社への影響」は当社の見立て。制度は変わることがあるため、取引の前に最新の内容を確かめる`, notes: '国の制度や市場の動きのうち、この商品に関わるものだけ。決まったことと、検討中のことを分けて話す。' });
+    const y = s.y0, n = m.rows.length;
+    table(s, [['', 'いつ', '何があったか', '貴社への影響（見立て）'], ...m.rows.map((r, i) => [String(i + 1), `${r.when}${r.stage === '決まったこと' ? '' : `\n（${r.stage}）`}`, `**${r.title}**\n${fit(r.body, n > 3 ? 90 : 130)}`, r.effect || '—'])], { x: MX, y, w: CW, colW: [0.45, 1.75, 5.9, CW - 8.1], rowH: [0.42, ...Array(n).fill(Math.min(1.15, (6.2 - y - 0.42) / n))], size: n > 3 ? 10.5 : 11.5, align: ['c', 'l', 'l', 'l'] });
   }
   // P4 仮説と調査の方法
   { const p = P.P4; const s = head(p, { src: '（注）目標は調査計画の件数。実績は確認済みの記録の件数（未確認・再提出の分は数えない）', notes: '報告②。決めた仮説と、それを確かめるために「だれに・何件・いつ・どう」調べたか。計画の表は Appendix A3、数字の出し方は A8。' });
