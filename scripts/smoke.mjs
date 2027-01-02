@@ -269,6 +269,11 @@ for (const role of ["admin", "partner"]) {
       await page.click('[data-nw="save"]'); await settle(page, 300); if (await page.locator('[data-nw="bcc"]').count() || !/下書き/.test(await page.innerText("#nwSel"))) problems.push(`${page.here}：文を直しても、下書きに戻らない`);
       await page.click('[data-nw="view"][data-v="to"]'); await settle(page, 200); opened++; await shot(page, "news-to"); const row = page.locator("[data-nwr]").filter({ hasText: "サンプル酒造" }).locator("[data-nwst]");
       if ((await row.inputValue()) !== "未定") problems.push(`${page.here}：はじめから送ることになっている`); await row.selectOption("配信停止"); await settle(page, 200); await row.selectOption("送る"); await settle(page, 200); if ((await row.inputValue()) !== "配信停止") problems.push(`${page.here}：理由なしで、配信停止から戻せる`);
+      // AIで作る：新しい号・自分で選ぶ。できた文は下書きで、確認するまで送るボタンは出ない
+      await page.click('[data-nw="view"][data-v="issue"]'); await settle(page, 200); await page.click('.nwnew [data-nw="ai"]'); await page.waitForSelector("#dNewsAi"); await settle(page, 300); opened++; await shot(page, "news-ai"); await page.click('#dNewsAi [name="naWay"][value=""]'); await settle(page, 200);
+      if (!(await page.isDisabled('[data-na="go"]'))) problems.push(`${page.here}：AIで作る：選ばなくても押せる`); const on = page.locator("[data-naon]"); if (!(await on.count())) problems.push(`${page.here}：AIで作る：使えるニュースが出ない`); else { await on.first().check(); await settle(page, 200); await page.click('[data-na="go"]'); await settle(page, 1000); }
+      if (!/AIが下書きを作った（記事1つ）/.test(await page.innerText("#nwMsg")) || !/下書き/.test(await page.innerText("#nwStep")) && await page.locator('[data-nw="bcc"]').count()) problems.push(`${page.here}：AIで作る：下書きにならない（${await page.innerText("#nwMsg")}）`);
+      await page.click('[data-nw="view"][data-v="to"]'); await settle(page, 200);
       // まとめて入れる：合う行だけ登録できる・似ている会社は選ぶまで登録しない・配信停止は「送る」にならない
       await page.click('[data-nw="imp"]'); await page.fill("#miText", "会社名\t担当者\tメール\nサンプル醸造（架空）\t見本 三郎\tsaburo@example.com\nサンプル酒造 本店\t別人\tb@example.com\nサンプル食品株式会社（架空）\t\t"); await settle(page, 400); opened++; await shot(page, "news-import");
       if (!/登録する 1件/.test(await page.innerText("#miOut")) || !/企業を選ぶ 1件/.test(await page.innerText("#miOut"))) problems.push(`${page.here}：まとめて入れる：件数が合わない`);

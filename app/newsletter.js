@@ -88,9 +88,9 @@ function stepHtml() {
 }
 function issueHtml() {
   const due = dueId(today()), next = N.issues.length && N.issues[0].id >= due ? nextId(N.issues[0].id) : due; const can = (id) => id === SAMPLE.id;
-  const head = `<div class="nwhead">${N.issues.length ? `<label>号 <select id="nwSel">${N.issues.map((x) => `<option value="${x.id}"${x.id === N.id ? ' selected' : ''}>${labelOf(x.id)}（${esc(x.status)}）</option>`).join('')}</select></label>` : ''}<button type="button" class="btn sm" data-nw="new" data-id="${next}">${labelOf(next)}を${can(next) ? '見本から' : ''}作る</button></div>`;
+  const head = `<div class="nwhead">${N.issues.length ? `<label>号 <select id="nwSel">${N.issues.map((x) => `<option value="${x.id}"${x.id === N.id ? ' selected' : ''}>${labelOf(x.id)}（${esc(x.status)}）</option>`).join('')}</select></label>` : ''}<div class="nwnew"><span>${labelOf(next)}を作る</span><button type="button" class="btn sm primary" data-nw="ai" data-id="${next}">AIで作る</button><button type="button" class="btn sm" data-nw="new" data-id="${next}">自分で書く</button>${can(next) ? `<button type="button" class="btn sm" data-nw="new" data-id="${next}" data-sample="1">見本から始める</button>` : ''}</div></div>`;
   if (!cur()) return `${head}<p class="empty">まだ号がない。</p>`;
-  return `${head}<div id="nwStep">${stepHtml()}</div><div class="nwcols"><section><h2>文を直す</h2>${formHtml()}<div class="nwsave"><button type="button" class="btn primary" data-nw="save">保存する</button>${cur().status === '下書き' ? '<button type="button" class="btn ghost" data-nw="del">この下書きを消す</button>' : ''}</div></section>
+  return `${head}<div id="nwStep">${stepHtml()}</div><div class="nwcols"><section><div class="nwsee"><h2>文を直す</h2>${cur().status === '送った' ? '' : `<button type="button" class="btn sm" data-nw="ai" data-id="${N.id}">AIで作る</button>`}</div>${formHtml()}<div class="nwsave"><button type="button" class="btn primary" data-nw="save">保存する</button>${cur().status === '下書き' ? '<button type="button" class="btn ghost" data-nw="del">この下書きを消す</button>' : ''}</div></section>
     <section><div class="nwsee"><h2>見え方</h2><button type="button" class="btn sm" data-nw="see" data-v="mail" aria-pressed="${N.see === 'mail'}">メール</button><button type="button" class="btn sm" data-nw="see" data-v="page" aria-pressed="${N.see === 'page'}">ページ</button></div><div id="nwPrev">${preview()}</div></section></div>`;
 }
 const STATES = ['未定', '送る', '送らない', '配信停止'];
@@ -126,7 +126,10 @@ async function cards(x) {
 const ACT = {
   view: async (b) => { if (b.dataset.v === N.view || !leave()) return; if (N.dirty) open(N.id); N.view = b.dataset.v; N.msg = ''; render(); },
   see: async (b) => { N.see = b.dataset.v; document.querySelectorAll('[data-nw="see"]').forEach((x) => x.setAttribute('aria-pressed', x === b)); $('#nwPrev').innerHTML = preview(); },
-  new: async (b) => { if (!leave()) return; await addIssue(b.dataset.id, b.dataset.id === SAMPLE.id ? SAMPLE : null); N.msg = '下書きを作った。'; render(); },
+  new: async (b) => { if (!leave()) return; await addIssue(b.dataset.id, b.dataset.sample ? SAMPLE : null); N.msg = '下書きを作った。'; render(); },
+  // AI で下書き：新しい号はそのまま下書きとして保存する。今ある号は、画面の文だけを替えて、人が保存する
+  ai: async (b) => { const id = b.dataset.id, mine = id === N.id && !!N.draft; if (!mine && !leave()) return; const d = N.draft, has = mine && !!(d.subject || d.content.intro || d.content.items.some((x) => x.title || x.text));
+    await (await import('./news_ai.js')).openAi(N.ctx, { id, issues: N.issues, has, done: async (r, m) => { if (mine) { N.draft = { subject: r.subject, content: { ...clean(r.content), fairs: d.content.fairs } }; N.dirty = true; N.msg = `${m}まだ保存していない。`; } else { N.dirty = false; await addIssue(id, r); N.msg = `${m}下書きとして保存した。`; } N.err = false; N.checks = [false, false]; render(); } }); },
   additem: async () => { N.draft.content.items.push({ ...ITEM0 }); N.dirty = true; render(); },
   pick: async () => { const [{ openNewsPick }, { toArticle }] = await Promise.all([import('./news_pick.js'), import('./news_stock.js')]); await openNewsPick(N.ctx, { title: '海外ニュースから、記事にする', label: '記事にする', use: (x) => { const c = N.draft.content; if (c.items.length === 1 && !Object.values(c.items[0]).some(Boolean)) c.items = []; if (c.items.length >= 6) return { ok: false, text: '記事は6つまで。' }; c.items.push(toArticle(x)); N.dirty = true; render(); return { ok: true, text: `「${x.title}」を記事に入れた。文を整えて、保存する。` }; } }); },
   delitem: async (b) => { if (!window.confirm('この記事を消すか？（保存するまで、元に戻せる）')) return; N.draft.content.items.splice(+b.dataset.n, 1); N.dirty = true; render(); },

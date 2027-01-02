@@ -30,6 +30,7 @@
 //      { mode: "card", image_base64, media_type }  → { company_name, contact_name, dept, title, tel, mobile, email, fax }（運営だけ。写真も結果も、この関数は残さない）
 //      { mode: "ec_read", files: [{ kind: "image"|"pdf"|"text", data|text, media_type }], product }  → { products: [{ name_ja, items, ask }], hold, model }（運営だけ。資料も結果も残さない。ecread.ts）
 //      { mode: "receipt", image_base64, media_type, country_hint }  → { is_receipt, amount, currency, date, kind, what }（学生と運営。立替のレシート・v53。写真も結果も、この関数は残さない）
+//      { mode: "paper", issue: "2027-03", ids: [ニュースの番号], count: 1〜4, auto }  → { subject, intro, lead, items, steps, dropped, model }（運営だけ。v57 が要る。確認済みのニュースだけを読む。保存しない。paper.ts）
 //      { mode: "ec_fill", channel: "lazada"|"shopee"|"alibaba", facts }
 //      返す：{ fields: [{ key, value, source, state: "AI"|"推測"|"空欄" }], model }。HS コードは「推測」まで。事実が無い欄は空欄
 //
@@ -124,6 +125,7 @@ const SURVEY_SYSTEM = [
 import { AI_MONTHLY, AI_SEARCHES, aiRows, checkAsk, cleanSheet, FIND_SYSTEM, findAsk, jgText, jstDay, PICK_SCHEMA, PICK_SYSTEM, readJgDetail, readJgrants, salvageItems, searchHits, SHEET_MONTHLY, SHEET_SCHEMA, SHEET_SYSTEM, type Row } from "./subsidy.ts";
 import { checkFiles, normalizeRead, READ_SCHEMA, READ_SYSTEM } from "./ecread.ts";
 import { normalizeReceipt, RECEIPT_SCHEMA, RECEIPT_SYSTEM } from "./receipt.ts";
+import { checkPaper, type News, normalizePaper, PAPER_SCHEMA, PAPER_SYSTEM, paperAsk } from "./paper.ts";
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -800,6 +802,15 @@ function b64(bytes: Uint8Array) {
   return btoa(s);
 }
 
+// 海外まるごと新聞の下書き：ニュースは画面から受け取らず、利用者の権限で「確認済み」だけを読み直す
+export async function runPaper(body: Record<string, unknown>, token: string, apiKey: string, env: Env, f: Fetch) {
+  await requireInternal(token, env, f, "新聞の下書きづくり"); const q = checkPaper(body); if (!q.ids.length) throw new HttpError(400, "使うニュースを選んでください。");
+  const r = await f(`${env.get("SUPABASE_URL")}/rest/v1/news_items?select=id,country,topic,stage,happened_on,title,body,effect,source_name,source_url&status=eq.${encodeURIComponent("確認済み")}&id=in.(${q.ids.join(",")})`, { headers: rest(env, token) }); if (!r.ok) throw new HttpError(502, `ニュースを読めませんでした（${r.status}）。`);
+  const got = (await r.json()) as News[], rows = q.ids.map((id) => got.find((x) => x.id === id)).filter((x): x is News => !!x); if (!rows.length) throw new HttpError(400, "確認済みのニュースがありません。「海外ニュース」で確認してから、もう一度お試しください。");
+  const model = modelOf(env), d = await callAnthropic(apiKey, JSON.stringify({ model, max_tokens: 6000, system: PAPER_SYSTEM, output_config: { format: { type: "json_schema", schema: PAPER_SCHEMA } }, messages: [{ role: "user", content: paperAsk(rows, q.count, q.auto, q.issue) }] }), f, 2, 600, { timeoutMs: 90_000, label: "新聞の下書きづくり" });
+  if (d.stop_reason === "refusal") throw new HttpError(422, "このニュースでは、下書きを作れませんでした。ニュースを替えてお試しください。"); if (d.stop_reason === "max_tokens") throw new HttpError(422, "文が長くなりすぎて、途中で切れました。ニュースの数を減らしてお試しください。");
+  const o = normalizePaper(parseModel(d), rows, q, scrub); if (!o.items.length) throw new HttpError(502, "記事を作れませんでした。もう一度お試しください。"); return { ...o, model };
+}
 export async function handle(req: Request, env: Env = Deno.env, f: Fetch = fetch): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -837,6 +848,7 @@ export async function handle(req: Request, env: Env = Deno.env, f: Fetch = fetch
 
     if (body.mode === "brief") return json(await runBrief(body, token, apiKey, env, f));
 
+    if (body.mode === "paper") return json(await runPaper(body, token, apiKey, env, f));
     if (body.mode === "ec_copy") {
       await requireInternal(token, env, f, "EC の文言の案");
       const use = String(body.use ?? "");
