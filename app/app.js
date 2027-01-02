@@ -250,14 +250,19 @@ function render() {
   inbox();
   $('#addSec').hidden = !S.internal;
 }
+// スマホでは切り替えの列が横に長い。別の画面に移ったとき・画面の幅が変わったときに、選んだものが見える所まで送る
+function showChip() {
+  const on = $('.chip[data-mview][aria-pressed="true"]'), bar = on?.parentElement; if (!bar || bar.scrollWidth <= bar.clientWidth) return;
+  bar.scrollLeft += on.getBoundingClientRect().left - bar.getBoundingClientRect().left - (bar.clientWidth - on.offsetWidth) / 2;
+}
+let wide0 = innerWidth; addEventListener('resize', () => { if (innerWidth !== wide0) { wide0 = innerWidth; showChip(); } });
 // 国内自治体案件は、地図・一覧・公募カレンダー・補助金・追加の5つを切り替えて見る。絞り込みは最初の3つで共通
 function mapView() {
   if (['add', 'rec'].includes(S.mv) && !S.internal) S.mv = 'map';
   $('#mvAdd').hidden = $('#mvRec').hidden = !S.internal;
   document.querySelectorAll('[data-mv]').forEach((d) => { d.hidden = d.dataset.mv !== S.mv; });
   document.querySelectorAll('[data-mview]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mview === S.mv));
-  // スマホでは切り替えの列が横に長い。別の画面に移ったら、選んだものが見える所まで送る
-  const on = $('.chip[data-mview][aria-pressed="true"]'), bar = on?.parentElement; if (bar && mapView.at !== S.mv && bar.scrollWidth > bar.clientWidth) bar.scrollLeft += on.getBoundingClientRect().left - bar.getBoundingClientRect().left - (bar.clientWidth - on.offsetWidth) / 2; mapView.at = S.mv;
+  if (mapView.at !== S.mv) { mapView.at = S.mv; showChip(); }
   $('#mFil').hidden = ['add', 'sub', 'rec'].includes(S.mv); if (S.member) loadSheets();
   if (S.mv === 'rec') import('./track_record.js').then((m) => m.show(ctxOf())).catch((err) => state('実績を数えられなかった：' + (err.message || '')));
   if (S.mv === 'sub' && S.member) import('./subsidies.js').then((m) => m.show(ctxOf())).catch((err) => state('補助金の画面を読み込めなかった：' + (err.message || '')));
