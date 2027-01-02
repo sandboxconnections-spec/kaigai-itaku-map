@@ -5,7 +5,7 @@ export const BIZ = [
   { k: 'survey', name: '調査', short: '調査', tabs: ['projects', 'students'], get: '売れるかどうかを現地で確かめる' },
   { k: 'fair', name: '展示会', short: '展示会', tabs: ['fairs', 'importers'], get: '現地の買い手と商談する' },
   { k: 'ec', name: 'EC', short: 'EC', tabs: ['ec'], get: '海外の売り場で売り続ける' },
-  { k: 'intel', name: 'インテリジェンス', short: '情勢', tabs: ['intel'], get: '海外の変化に備える（参加企業は無料）' },
+  { k: 'intel', name: 'インテリジェンス', short: '情勢', tabs: ['intel', 'news'], get: '海外の変化に備える（参加企業は無料）' },
   { k: 'pub', name: '自治体・補助金', short: '公募', tabs: ['map', 'subs', 'inbox'], get: '国と自治体の仕事を受ける・補助金で企業の負担を軽くする' },
 ];
 export const GROUPS = { home: ['home'], ...Object.fromEntries(BIZ.map((b) => [b.k, b.tabs])), more: ['companies', 'price', 'members'] };

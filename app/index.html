@@ -62,6 +62,7 @@ if (cfg.supabaseUrl && !new URLSearchParams(location.search).has('demo')) { pre(
   <button class="tab" data-tab="importers" hidden>海外インポーター</button>
   <button class="tab" data-tab="ec" data-internal hidden>EC</button>
   <button class="tab" data-tab="intel" hidden>契約と報告</button>
+  <button class="tab" data-tab="news" data-internal hidden>海外まるごと新聞</button>
   <button class="tab" data-tab="map" aria-current="page" hidden>自治体の仕事</button>
   <button class="tab" data-tab="subs" hidden>補助金を探す</button>
   <button class="tab" data-tab="inbox" id="tabInbox" data-internal hidden>新着候補<span class="badge" id="inboxN" hidden></span></button>
@@ -435,6 +436,18 @@ if (cfg.supabaseUrl && !new URLSearchParams(location.search).has('demo')) { pre(
   <button type="button" class="chip" data-ecv="fill" aria-pressed="false">記入代行（出品項目）</button>
 </div></nav>
 <main class="band"><div class="wrap" id="ecRoot"></div></main>
+</div>
+
+<div id="viewNews" hidden>
+<header class="band top">
+ <div class="wrap">
+  <p class="kicker">参加企業と過去の参加企業へ・2か月に1回</p>
+  <h1>海外まるごと新聞</h1>
+  <p class="lead">タイ・インド・ベトナムの動きを1通にまとめて届ける。書く、運営が確認する、送る、の順に進める。</p>
+  <p class="meta">このツールからは送らない。確認済みの号だけ、宛先と本文をコピーして、自分のメールから送る。この画面は SandBoxConnections だけが見る。</p>
+ </div>
+</header>
+<main class="band"><div class="wrap" id="nwRoot"></div></main>
 </div>
 
 <div id="viewMembers" hidden>

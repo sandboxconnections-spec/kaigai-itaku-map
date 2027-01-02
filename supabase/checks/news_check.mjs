@@ -1,0 +1,25 @@
+// 海外まるごと新聞（v56・app/news_core.js）：node supabase/checks/news_check.mjs
+import assert from 'node:assert/strict';
+import { bcc, BCC_MAX, clean, counts, dueId, labelOf, lackOf, linkLine, mailHtml, mailText, nextId, pageHtml, recipients } from '../../app/news_core.js';
+import { SAMPLE } from '../../app/news_sample.js';
+let n = 0; const t = (name, f) => { f(); n += 1; console.log('OK', name); };
+const S = { sender_org: '見本の会社', sender_name: '見本', address: '見本の住所', tel: '', email: 'news@example.com' };
+t('号：奇数月・2か月ごと・年をまたぐ', () => { assert.equal(dueId('2027-01-03'), '2027-01'); assert.equal(dueId('2027-02-10'), '2027-03'); assert.equal(dueId('2027-12-01'), '2028-01'); assert.equal(nextId('2027-11'), '2028-01'); assert.equal(labelOf('2027-03'), '2027年3月号'); });
+t('見本の1月号は、送り主がそろえば足りないものがない', () => assert.deepEqual(lackOf(SAMPLE, S, ['見本酒造（架空）']), []));
+t('送り主の名前・住所・メールが無ければ止める', () => { assert.match(lackOf(SAMPLE, {}).join(), /送り主：送り主の名前・住所・メール/); assert.match(lackOf(SAMPLE, { ...S, address: ' ' }).join(), /送り主：住所/); });
+t('空の号は、何が足りないかを全部言う', () => assert.equal(lackOf({ subject: '', content: {} }, S).length, 3));
+t('出典のリンクが無い記事を止める。http は出典にしない', () => { const c = structuredClone(SAMPLE); c.content.items[1].sources = '新聞 http://example.com'; assert.deepEqual(lackOf(c, S), ['記事2：出典のリンク（https）']); });
+t('本文に参加企業の名前・メール・電話が入っていれば止める（株式会社や全角のちがいも見る）', () => { const c = structuredClone(SAMPLE); c.content.items[0].text += '\nミホン酒造 の例では'; assert.match(lackOf(c, S, ['株式会社ミホン酒造']).join(), /参加企業の名前/); c.content.items[0].text = '連絡は a@example.com'; assert.match(lackOf(c, S).join(), /メールアドレスか電話番号/); });
+const P = (client_name, fiscal_year, company_id = null, stage = '納品完了') => ({ id: client_name + fiscal_year, client_name, fiscal_year, company_id, stage }); const co = ['a', 'b', 'c', 'd'].map((id) => ({ id, name: `${id}社` }));
+const ct = [{ id: '1', company_id: 'a', email: 'old@example.com' }, { id: '2', company_id: 'a', email: 'main@example.com', is_main: true }, { id: '3', company_id: 'b', email: '' }, { id: '4', company_id: 'c', email: 'MAIN@example.com' }, { id: '5', company_id: 'd', email: 'x@example.com, y@example.com' }];
+const R = (rows) => recipients({ projects: [P('a社', 2026, 'a', 'STEP2'), P('a社', 2025, 'a'), P('b社', 2025, 'b'), P('c社', 2024, 'c'), P('d社', 2024, 'd'), P('見込み', 2026, null, '提案・見積'), P('台帳なし', 2025)], companies: co, contacts: ct, rows, fy: 2026 });
+t('宛先：1社1行・参加中が先・見込み客は入らない・はじめは全社「未定」で送らない', () => { const l = R([]); assert.deepEqual(l.map((x) => x.name), ['a社', 'b社', '台帳なし', 'c社', 'd社']); assert.ok(l[0].now && !l[1].now); assert.deepEqual(l[0].years, [2026, 2025]); assert.equal(counts(l).go, 0); assert.deepEqual(bcc(l), []); });
+t('送り先：主な窓口が先。選んだ人がいればその人。メールが無い・形がおかしい名刺は使わない', () => { assert.equal(R([])[0].contact.id, '2'); assert.equal(R([{ company_id: 'a', state: '送る', contact_id: '1' }])[0].contact.id, '1'); assert.equal(R([]).find((x) => x.id === 'b').contact, null); assert.equal(R([]).find((x) => x.id === 'd').contact, null); });
+t('BCC：「送る」でメールのある企業だけ。停止・送らない・未定は入らない。同じメールは1つ', () => { const l = R([{ company_id: 'a', state: '送る' }, { company_id: 'b', state: '送る' }, { company_id: 'c', state: '送る' }, { company_id: 'd', state: '配信停止' }]); assert.equal(counts(l).go, 2); assert.equal(bcc(l)[0].toLowerCase(), 'main@example.com'); assert.ok(!/main/i.test(bcc(R([{ company_id: 'a', state: '配信停止' }, { company_id: 'c', state: '送らない' }])).join())); });
+t('BCC：多いときは分ける。抜けも重なりもない', () => { const l = Array.from({ length: BCC_MAX + 5 }, (_, i) => ({ go: true, contact: { email: `u${i}@example.com` } })); const g = bcc(l); assert.equal(g.length, 2); assert.equal(new Set(g.flatMap((x) => x.split(', '))).size, BCC_MAX + 5); });
+const url = 'https://example.com/news.html?i=2027-01';
+t('メール：送り主・住所・送る理由・配信停止・ページのリンクが、どちらの形にも入る', () => { for (const m of [mailHtml(SAMPLE, S, url), mailText(SAMPLE, S, url)]) for (const w of ['見本の会社', '見本の住所', 'news@example.com', '名刺を交換', '配信停止', url, '次号は3月']) assert.ok(m.includes(w), w); });
+t('メールとページ：入れた文字はそのまま文字として出す（タグにならない）。表は列がそろう', () => { const i = { id: '2027-03', content: { intro: '<img src=x>', items: [{ country: 'タイ', title: '<b>x', text: 'a\n\nb', table: '品|円\nA|1\nB|2', sources: '名前 https://example.com/"><script>' }] } }; const h = mailHtml(i, S, url) + pageHtml(i); assert.ok(!/<img|<b>x|<script/.test(h)); assert.equal((pageHtml(i).match(/<td>/g) || []).length, 4); });
+t('出典の1行：名前とリンクに分ける', () => { assert.deepEqual(linkLine('ジェトロ（1月）： https://example.com/a'), { label: 'ジェトロ（1月）', url: 'https://example.com/a' }); assert.equal(linkLine('名前だけ').url, ''); });
+t('保存する形：空の記事を落とし、知らない欄を持たない', () => assert.deepEqual(clean({ items: [{ country: 'タイ' }, { title: 'x', memo: '社内' }], bad: 1 }).items.map((x) => [x.title, 'memo' in x]), [['x', false]]));
+console.log(`${n}本すべて通った`);
