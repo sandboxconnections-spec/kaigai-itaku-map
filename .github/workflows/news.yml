@@ -1,0 +1,33 @@
+name: 海外ニュースの取り込み
+# 月2回の下調べ（1日・15日）が news-inbox の枝に置いた文を、社内ツールの「海外ニュース」に「未確認」で入れる
+# プログラムは main のもの、news-inbox の枝は文を読むだけ。新しいものが無ければ何もしない
+on:
+  schedule:
+    - cron: "19 23 * * *"   # 毎朝 8:19（日本時間）
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: news-intake
+jobs:
+  intake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: news-inbox
+          path: inbox
+          persist-credentials: false
+        continue-on-error: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/news_intake.mjs inbox/items
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

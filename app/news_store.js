@@ -6,7 +6,8 @@ const cols = (x) => Object.fromEntries(FIELDS.map((k) => [k, x[k]])); let demo =
 function demoList() {
   const src = (s) => srcOf(s.split('\n')[0]); const on = { ベトナム: '2026-12-25', インド: '2026-12-16', タイ: '2026-09-14' };
   const a = SAMPLE.content.items.map((x, i) => ({ id: `nwD${i}`, country: x.country, topic: '税・関税', happened_on: on[x.country], stage: x.country === 'インド' ? '見込み' : '決まったこと', title: x.title, body: x.text.split('\n\n')[0], effect: x.mail_text.split('。').slice(-2)[0] + '。', ...src(x.country === 'タイ' ? x.sources.split('\n')[1] : x.sources), status: '確認済み', confirmed_by: 'demo' }));
-  return [{ id: 'nwD9', ...parse(SAMPLE_TEXT)[0], title: '（見本）確認前のニュース', happened_on: '2026-12-20', stage: '検討中', status: '未確認' }, ...a];
+  return [{ id: 'nwD9', ...parse(SAMPLE_TEXT)[0], title: '（見本）確認前のニュース', happened_on: '2026-12-20', stage: '検討中', status: '未確認' },
+    ...[['タイ', '規制・認証', '検討中', '健康をうたう食品の表示を見直す案が出ました', '健康に関わる言葉をラベルに書くときの決まりを、見直す案が出ました。', 'ラベルの文を決めるのは、案の結果が出てからにすると安心です。'], ['インド', '展示会', '決まったこと', '食品の展示会の申し込みが始まりました', '春に開かれる食品の展示会で、出展の申し込みが始まりました。', '早めに申し込むと、場所を選べることがあります。']].map(([country, topic, stage, title, body, effect], i) => ({ id: `nwE${i}`, country, topic, stage, title: `（架空の例）${title}`, body, effect, happened_on: new Date(Date.now() - (9 + i * 6) * 864e5).toISOString().slice(0, 10), source_name: '見本の出典', source_url: `https://example.com/demo${i}`, status: '確認済み', confirmed_by: 'demo' })), ...a];
 }
 export async function loadNews(ctx) {
   if (ctx.demo) { demo ||= demoList(); return demo; }
